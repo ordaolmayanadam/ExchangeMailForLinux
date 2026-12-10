@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+  <s:Header><h:ServerVersionInfo xmlns:h="http://schemas.microsoft.com/exchange/services/2006/types" MajorVersion="15" MinorVersion="2" MajorBuildNumber="1544" MinorBuildNumber="4" Version="V2017_07_11" /></s:Header>
+  <s:Body xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages" xmlns:t="http://schemas.microsoft.com/exchange/services/2006/types">
+    <m:FindItemResponse><m:ResponseMessages>
+      <m:FindItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode>
+        <m:RootFolder IndexedPagingOffset="1" TotalItemsInView="1234" IncludesLastItemInRange="false"><t:Items><t:Message><t:ItemId Id="A1" ChangeKey="c" /></t:Message></t:Items></m:RootFolder>
+      </m:FindItemResponseMessage>
+    </m:ResponseMessages></m:FindItemResponse>
+  </s:Body>
+</s:Envelope>

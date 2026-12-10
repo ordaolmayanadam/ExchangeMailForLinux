@@ -1,0 +1,4 @@
+# Aşama 0 denemesi: atılabilir kod, sonraki aşamaların çalışma alanına taşınmaz.
+[workspace]
+resolver = "2"
+members = ["ews-probe"]

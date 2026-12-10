@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+  <s:Header><h:ServerVersionInfo xmlns:h="http://schemas.microsoft.com/exchange/services/2006/types" MajorVersion="15" MinorVersion="2" MajorBuildNumber="1544" MinorBuildNumber="4" Version="V2017_07_11" /></s:Header>
+  <s:Body xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages" xmlns:t="http://schemas.microsoft.com/exchange/services/2006/types">
+    <m:GetFolderResponse><m:ResponseMessages>
+      <m:GetFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode>
+        <m:Folders><t:Folder><t:FolderId Id="INBOX" ChangeKey="ck" /><t:DisplayName>Gelen Kutusu</t:DisplayName><t:TotalCount>1234</t:TotalCount><t:ChildFolderCount>1</t:ChildFolderCount><t:UnreadCount>56</t:UnreadCount></t:Folder></m:Folders>
+      </m:GetFolderResponseMessage>
+    </m:ResponseMessages></m:GetFolderResponse>
+  </s:Body>
+</s:Envelope>
