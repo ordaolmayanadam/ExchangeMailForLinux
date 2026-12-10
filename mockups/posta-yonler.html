@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Postacı Linux görsel yönler</title>
+<meta name="claude:search" content="Postacı e-posta istemcisinin Linux sürümü için üç görsel yön denemesi. Aynı posta ekranı yerleşimi (gezinme çubuğu, klasörler, ileti listesi, okuma bölmesi) Buzul, Atölye ve Grafit tarzlarında, açık ve koyu temada, uygulamanın kendi başlık çubuğuyla veya sistem başlık çubuğuyla gösterilir. Outlook benzeri masaüstü posta uygulaması mockup'ı.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Schibsted+Grotesk:wght@400;500;600;700;800&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE  calm, product-grade desktop mail client; three directions over one identical layout
+   IDEA   the Postacı WinUI window rebuilt as a Dioxus (HTML/CSS) window, with its own titlebar
+   PICTURE the full mail screen itself, scaled to fit, live clickable list
+   COLOUR Buzul: frosted glass over cool blues · Atölye: ultramarine rail + white sheets + coral · Grafit: charcoal + soft coral
+   TYPE   Plus Jakarta Sans · Schibsted Grotesk · Geist   LAYOUT control strip on top, window centred below */
+:root{color-scheme:light dark;--page:light-dark(#dfe3ea,#0c0d10);--pink:light-dark(#1b1e26,#e6e8ee)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--page);color:var(--pink);font:15px/1.4 "Plus Jakarta Sans",system-ui,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+svg{flex:none}
+/* ---------- control strip (not part of the app) ---------- */
+.ctl{position:fixed;inset:0 0 auto 0;height:60px;display:flex;gap:10px;align-items:center;padding:0 16px;flex-wrap:wrap;z-index:10;overflow-x:auto}
+.ctl b{font-weight:700;margin-right:6px;white-space:nowrap}
+.seg{display:flex;background:light-dark(#fff,#1b1d23);border-radius:10px;padding:3px;box-shadow:0 1px 2px #0002;flex:none}
+.seg button{padding:7px 12px;border-radius:8px;font-size:13px;font-weight:600;white-space:nowrap;min-height:34px}
+.seg button[aria-pressed=true]{background:light-dark(#1b1e26,#e6e8ee);color:light-dark(#fff,#111)}
+.seg button:focus-visible{outline:2px solid #2f6bff;outline-offset:1px}
+.stage{position:fixed;inset:60px 0 0 0;overflow:hidden}
+.scaler{position:absolute;left:50%;top:50%;width:1440px;height:880px;transform-origin:center center;transform:translate(-50%,-50%) scale(.5)}
+/* ---------- the app window ---------- */
+.win{--r:14px;width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden;border-radius:var(--r);
+  background:var(--bg);color:var(--ink);font-family:var(--font);box-shadow:0 30px 80px -20px #0007,0 0 0 1px var(--edge);position:relative;isolation:isolate}
+.win.sys{--r:6px}
+.win[data-m=light]{color-scheme:light}.win[data-m=dark]{color-scheme:dark}
+.tb{height:42px;display:flex;align-items:center;gap:10px;padding:0 6px 0 16px;flex:none;-webkit-user-select:none;user-select:none}
+.tb .logo{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;background:var(--acc);color:var(--on-acc)}
+.tb .logo svg{width:14px;height:14px}
+.tb .name{font-weight:600;font-size:13.5px}
+.tb .grow{flex:1}
+.tb .wc{width:40px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--muted)}
+.tb .wc:hover{background:var(--hover)}.tb .wc.x:hover{background:#e5484d;color:#fff}
+.tb .wc svg{width:15px;height:15px}
+.systb{display:none;height:36px;align-items:center;justify-content:center;position:relative;flex:none;font:600 13px system-ui,sans-serif;
+  background:light-dark(#ebebeb,#2b2b2b);color:light-dark(#2e2e2e,#ddd);border-bottom:1px solid light-dark(#d6d6d6,#1d1d1d)}
+.systb .dots{position:absolute;right:10px;display:flex;gap:8px}
+.systb .dots i{width:22px;height:22px;border-radius:50%;background:light-dark(#d9d9d9,#3d3d3d);display:grid;place-items:center}
+.systb .dots svg{width:12px;height:12px}
+.win.sys .systb{display:flex}.win.sys .tb{display:none}
+.body{flex:1;display:grid;grid-template-columns:60px 272px 400px minmax(0,1fr);gap:var(--gap);padding:0 var(--gap) var(--gap) 0;min-height:0}
+.win.sys .body{padding-top:var(--gap)}
+/* rail */
+.rail{display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px 0 4px;background:var(--rail);color:var(--rail-ink)}
+.rail button{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;position:relative;color:inherit;opacity:.82}
+.rail button:hover{background:var(--rail-hover);opacity:1}
+.rail button.on{background:var(--rail-on);opacity:1;color:var(--rail-on-ink)}
+.rail button.on::before{content:"";position:absolute;left:-8px;top:12px;bottom:12px;width:3px;border-radius:3px;background:var(--rail-mark)}
+.rail .sp{flex:1}
+.rail svg{width:20px;height:20px}
+/* panes */
+.pane{background:var(--panel);border-radius:var(--pr);display:flex;flex-direction:column;min-height:0;overflow:hidden;
+  box-shadow:var(--pshadow);border:1px solid var(--pedge);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
+.folders{padding:16px 12px 12px}
+.row{display:flex;gap:8px;align-items:center}
+.btn-p{height:40px;padding:0 16px;border-radius:var(--br);background:var(--acc);color:var(--on-acc);font-weight:600;display:flex;gap:8px;align-items:center;box-shadow:var(--accshadow)}
+.btn-p svg{width:17px;height:17px}
+.btn-i{width:40px;height:40px;border-radius:var(--br);display:grid;place-items:center;border:1px solid var(--line);background:var(--field)}
+.btn-i:hover{background:var(--hover)}.btn-i svg{width:17px;height:17px}
+.btn-i.on{background:var(--acc-soft);color:var(--acc-ink);border-color:transparent}
+.acct{padding:18px 8px 12px}
+.acct b{display:block;font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acct span{font-size:12.5px;color:var(--muted)}
+.fl{display:flex;flex-direction:column;gap:2px}
+.fi{display:flex;align-items:center;gap:12px;height:40px;padding:0 10px;border-radius:var(--ir);color:var(--ink);text-align:left;width:100%;position:relative}
+.fi:hover{background:var(--hover)}
+.fi.on{background:var(--sel);font-weight:600;color:var(--sel-ink)}
+.fi svg{width:18px;height:18px;flex:none;color:var(--icon)}
+.fi.on svg{color:var(--acc-ink)}
+.fi .n{margin-left:auto;font-size:12px;font-weight:700;min-width:22px;height:20px;padding:0 6px;border-radius:10px;display:grid;place-items:center;background:var(--badge);color:var(--badge-ink)}
+.fi.sub{padding-left:36px}
+.sect{font-size:11.5px;font-weight:600;color:var(--muted);padding:14px 10px 6px}
+/* list */
+.list{padding:14px 0 0}
+.search{margin:0 14px;height:40px;display:flex;align-items:center;gap:8px;padding:0 12px;border-radius:var(--br);background:var(--field);border:1px solid var(--line);color:var(--muted);font-size:13.5px}
+.search svg{width:16px;height:16px;margin-left:auto}
+.lh{display:flex;align-items:center;padding:14px 14px 8px 18px}
+.lh h2{margin:0;font:var(--hfont);font-size:24px;letter-spacing:-.01em}
+.lh .btn-i{margin-left:auto;width:36px;height:36px}
+.items{flex:1;overflow:auto;padding:2px 8px 4px}
+.it{position:relative;display:block;width:100%;text-align:left;padding:11px 12px 11px 18px;border-radius:var(--ir);margin-bottom:2px}
+.it:hover{background:var(--hover)}
+.it.on{background:var(--sel)}
+.it.u::before{content:"";position:absolute;left:6px;top:14px;bottom:14px;width:3px;border-radius:3px;background:var(--acc)}
+.it .t1{display:flex;align-items:center;gap:8px}
+.it .who{font-size:14.5px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.it .tm{font-size:12px;color:var(--muted);white-space:nowrap}
+.it .tm.u{color:var(--acc-ink);font-weight:600}
+.it .ic{display:flex;gap:4px;color:var(--muted)}.it .ic svg{width:14px;height:14px}.it .ic .hi{color:#e5484d}
+.it .su{font-size:14px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.it .pv{font-size:13px;color:var(--muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.it.u .who,.it.u .su{font-weight:700}
+.it .cnt{font-size:11px;font-weight:700;padding:1px 7px;border-radius:9px;background:var(--badge);color:var(--badge-ink)}
+.lf{padding:10px 18px;font-size:12.5px;color:var(--muted);border-top:1px solid var(--line)}
+/* reading */
+.read{min-width:0}
+.bar{display:flex;align-items:center;gap:2px;padding:10px 12px;border-bottom:1px solid var(--line);flex-wrap:nowrap;overflow:hidden}
+.bar button{height:36px;padding:0 11px;border-radius:var(--br);display:flex;align-items:center;gap:7px;font-size:13.5px;white-space:nowrap}
+.bar button:hover{background:var(--hover)}
+.bar svg{width:17px;height:17px;color:var(--icon)}
+.bar .dv{width:1px;height:22px;background:var(--line);margin:0 6px}
+.rd{flex:1;overflow:auto;padding:22px 28px 28px}
+.rd h1{margin:0 0 18px;font:var(--hfont);font-size:27px;letter-spacing:-.015em;line-height:1.15}
+.hd{display:flex;gap:14px;align-items:flex-start}
+.av{width:48px;height:48px;border-radius:var(--avr);display:grid;place-items:center;font-weight:700;font-size:16px;flex:none;
+  background:hsl(var(--h) var(--avs) var(--avl));color:hsl(var(--h) var(--avis) var(--avil))}
+.win[data-d=buzul] .av{background:linear-gradient(135deg,hsl(var(--h) 85% 62%),hsl(calc(var(--h) + 40) 85% 55%));color:#fff}
+.hd .nm{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.hd .nm b{font-size:15.5px}
+.hd .nm span{color:var(--muted);font-size:13.5px}
+.hd .meta{font-size:13px;color:var(--muted);margin-top:3px}
+.hd .meta em{font-style:normal;color:var(--ink)}
+.hd .tools{margin-left:auto;display:flex;gap:4px}
+.att{display:inline-flex;gap:12px;align-items:center;margin:18px 0 0;padding:10px 16px 10px 12px;border-radius:var(--ir);border:1px solid var(--line);background:var(--field)}
+.att .fx{width:36px;height:36px;border-radius:9px;display:grid;place-items:center;background:#1d8a4e1f;color:#1d8a4e}
+.att svg{width:19px;height:19px}
+.att b{font-size:13.5px;font-weight:600;display:block}.att span{font-size:12px;color:var(--muted)}
+.msg{margin-top:18px;padding:22px 26px;border-radius:var(--ir);background:var(--sheet);border:1px solid var(--line);font-size:15px;line-height:1.6;color:var(--sheet-ink)}
+.msg p{margin:0 0 14px}
+.banner{display:flex;gap:10px;align-items:center;padding:9px 14px;margin:0 0 16px;border-radius:var(--ir);background:var(--acc-soft);color:var(--acc-ink);font-size:13px;font-weight:500}
+.banner svg{width:16px;height:16px}
+/* ================= DIRECTIONS ================= */
+/* Buzul — frosted glass */
+.win[data-d=buzul]{--font:"Plus Jakarta Sans",system-ui,sans-serif;--hfont:700 24px "Plus Jakarta Sans",sans-serif;--gap:10px;--pr:16px;--ir:10px;--br:11px;--avr:50%;
+  --bg:radial-gradient(900px 600px at 8% 0%,#b9d4ff 0%,transparent 60%),radial-gradient(800px 700px at 100% 100%,#bdeee6 0%,transparent 55%),radial-gradient(700px 500px at 70% 10%,#dcd6ff 0%,transparent 60%),#eef2f8;
+  --ink:#16202f;--muted:#5d6b80;--icon:#4a5870;--edge:#ffffff80;--line:#16202f14;--panel:#ffffffb8;--pedge:#ffffffd0;--pshadow:0 8px 30px -12px #2b4a8040;--blur:blur(22px) saturate(1.4);
+  --field:#ffffffa0;--hover:#16202f0d;--sel:#ffffff;--sel-ink:#16202f;--acc:#2f6bff;--on-acc:#fff;--acc-soft:#2f6bff1c;--acc-ink:#1f55e0;--accshadow:0 6px 16px -6px #2f6bffaa;
+  --badge:#2f6bff;--badge-ink:#fff;--rail:transparent;--rail-ink:#33415a;--rail-hover:#ffffff80;--rail-on:#ffffffd8;--rail-on-ink:#1f55e0;--rail-mark:#2f6bff;
+  --sheet:#ffffffd8;--sheet-ink:#16202f}
+.win[data-d=buzul][data-m=dark]{--bg:radial-gradient(900px 600px at 8% 0%,#16306b 0%,transparent 60%),radial-gradient(800px 700px at 100% 100%,#0d4a45 0%,transparent 55%),radial-gradient(700px 500px at 70% 10%,#2a2363 0%,transparent 60%),#0a0f1a;
+  --ink:#e7edf7;--muted:#8d9ab0;--icon:#a3b0c6;--edge:#ffffff14;--line:#ffffff12;--panel:#121a2bb0;--pedge:#ffffff14;--pshadow:0 10px 40px -10px #0009;
+  --field:#ffffff0a;--hover:#ffffff0d;--sel:#ffffff16;--sel-ink:#fff;--acc:#4f86ff;--acc-soft:#4f86ff26;--acc-ink:#8db2ff;--badge:#4f86ff;
+  --rail-ink:#b9c4d8;--rail-hover:#ffffff10;--rail-on:#ffffff1a;--rail-on-ink:#fff;--rail-mark:#6f9cff;--sheet:#0d1422c0;--sheet-ink:#e7edf7}
+/* Atölye — ultramarine rail, white sheets, coral */
+.win[data-d=atolye]{--font:"Schibsted Grotesk",system-ui,sans-serif;--hfont:800 24px "Schibsted Grotesk",sans-serif;--gap:0px;--pr:0px;--ir:8px;--br:8px;--avr:12px;
+  --bg:#1f2a8a;--ink:#14161f;--muted:#666b7d;--icon:#3b4053;--edge:#0003;--line:#14161f1a;--panel:#ffffff;--pedge:transparent;--pshadow:none;--blur:none;
+  --field:#f3f3f6;--hover:#14161f0b;--sel:#fff0eb;--sel-ink:#14161f;--acc:#ff5b33;--on-acc:#fff;--acc-soft:#ff5b331f;--acc-ink:#d63d17;--accshadow:none;
+  --badge:#14161f;--badge-ink:#fff;--rail:#1f2a8a;--rail-ink:#dfe3ff;--rail-hover:#ffffff1c;--rail-on:#ffffff;--rail-on-ink:#1f2a8a;--rail-mark:#ff5b33;
+  --avs:70%;--avl:92%;--avis:60%;--avil:30%;--sheet:#fff;--sheet-ink:#14161f}
+.win[data-d=atolye] .tb{background:#1f2a8a;color:#fff}.win[data-d=atolye] .tb .wc{color:#dfe3ff}.win[data-d=atolye] .tb .wc:hover{background:#ffffff1f}
+.win[data-d=atolye] .tb .logo{background:#ff5b33}
+.win[data-d=atolye] .folders{background:#f6f5f2;border-right:1px solid var(--line);border-radius:16px 0 0 0}
+.win[data-d=atolye] .read{border-left:1px solid var(--line)}
+.win[data-d=atolye] .body{padding:0}
+.win[data-d=atolye] .it.on{box-shadow:inset 3px 0 0 var(--acc)}
+.win[data-d=atolye] .msg{border:0;padding:4px 2px;background:none}
+.win[data-d=atolye][data-m=dark]{--bg:#111536;--ink:#eceef6;--muted:#9297ab;--icon:#b7bbcc;--line:#ffffff14;--panel:#17192a;--field:#ffffff0b;--hover:#ffffff0c;
+  --sel:#ff5b3324;--sel-ink:#fff;--acc-ink:#ff8a6b;--badge:#eceef6;--badge-ink:#14161f;--rail:#111536;--rail-on:#2b3592;--rail-on-ink:#fff;
+  --avs:45%;--avl:26%;--avis:80%;--avil:86%;--sheet:transparent;--sheet-ink:#eceef6}
+.win[data-d=atolye][data-m=dark] .tb{background:#111536}
+.win[data-d=atolye][data-m=dark] .folders{background:#13152a}
+/* Grafit — charcoal, compact, soft coral */
+.win[data-d=grafit]{--font:"Geist",system-ui,sans-serif;--hfont:600 24px "Geist",sans-serif;--gap:8px;--pr:12px;--ir:8px;--br:9px;--avr:11px;
+  --bg:#0f1013;--ink:#ececf1;--muted:#83869a;--icon:#a7aabb;--edge:#ffffff10;--line:#ffffff10;--panel:#17181d;--pedge:#ffffff0c;--pshadow:none;--blur:none;
+  --field:#ffffff08;--hover:#ffffff0a;--sel:#ffffff12;--sel-ink:#fff;--acc:#ff7a59;--on-acc:#1a0d08;--acc-soft:#ff7a5922;--acc-ink:#ff9a80;--accshadow:none;
+  --badge:#ff7a59;--badge-ink:#1a0d08;--rail:transparent;--rail-ink:#a7aabb;--rail-hover:#ffffff0c;--rail-on:#ffffff14;--rail-on-ink:#fff;--rail-mark:#ff7a59;
+  --avs:55%;--avl:22%;--avis:90%;--avil:78%;--sheet:#1c1d23;--sheet-ink:#e2e3ea}
+.win[data-d=grafit] .it{padding-top:9px;padding-bottom:9px}
+.win[data-d=grafit] .it .who{font-size:14px}.win[data-d=grafit] .it .su{font-size:13.5px}
+.win[data-d=grafit][data-m=light]{--bg:#e9eaee;--ink:#15161b;--muted:#6c6f80;--icon:#4a4d5c;--edge:#00000014;--line:#15161b12;--panel:#ffffff;--pedge:#15161b0f;
+  --field:#f4f4f7;--hover:#15161b08;--sel:#15161b0d;--sel-ink:#15161b;--acc:#f0603c;--on-acc:#fff;--acc-soft:#f0603c1c;--acc-ink:#cf4320;--badge:#15161b;--badge-ink:#fff;
+  --rail-ink:#4a4d5c;--rail-hover:#15161b0a;--rail-on:#ffffff;--rail-on-ink:#15161b;--avs:70%;--avl:92%;--avis:55%;--avil:32%;--sheet:#fafafb;--sheet-ink:#15161b}
+.win[data-d=grafit] .tb .logo,.win[data-d=grafit][data-m=light] .tb .logo{color:#fff}
+.note{position:fixed;right:16px;bottom:10px;font-size:12px;color:light-dark(#5b6170,#8a90a0);z-index:5}
+@media (prefers-reduced-motion:no-preference){.win{transition:background .25s}}
+@media (max-width:700px){.ctl{height:auto;padding:8px 12px}.stage{top:120px}.note{display:none}}
+</style>
+</head>
+<body>
+<div class="ctl" role="toolbar" aria-label="Görünüm seçenekleri">
+  <b>Postacı · Linux</b>
+  <div class="seg" id="dir"><button data-v="buzul">Buzul</button><button data-v="atolye">Atölye</button><button data-v="grafit">Grafit</button></div>
+  <div class="seg" id="mode"><button data-v="light">Açık</button><button data-v="dark">Koyu</button></div>
+  <div class="seg" id="tbar"><button data-v="app">Uygulama başlığı</button><button data-v="sys">Sistem başlığı</button></div>
+</div>
+
+<div class="stage"><div class="scaler" id="sc">
+<div class="win" id="win" data-d="buzul" data-m="light">
+  <div class="tb">
+    <span class="logo"><i data-lucide="mail"></i></span><span class="name">Postacı</span>
+    <span class="grow"></span>
+    <button class="wc" aria-label="Simge durumuna küçült"><i data-lucide="minus"></i></button>
+    <button class="wc" aria-label="Ekranı kapla"><i data-lucide="square"></i></button>
+    <button class="wc x" aria-label="Kapat"><i data-lucide="x"></i></button>
+  </div>
+  <div class="systb">Postacı<span class="dots"><i><i data-lucide="minus"></i></i><i><i data-lucide="square"></i></i><i><i data-lucide="x"></i></i></span></div>
+
+  <div class="body">
+    <nav class="rail" aria-label="Bölümler">
+      <button aria-label="Menü"><i data-lucide="menu"></i></button>
+      <button class="on" aria-label="Posta"><i data-lucide="mail"></i></button>
+      <button aria-label="Takvim"><i data-lucide="calendar-days"></i></button>
+      <button aria-label="Kişiler"><i data-lucide="users"></i></button>
+      <span class="sp"></span>
+      <button aria-label="Ayarlar"><i data-lucide="settings"></i></button>
+    </nav>
+
+    <aside class="pane folders">
+      <div class="row">
+        <button class="btn-p"><i data-lucide="plus"></i>Yeni posta</button>
+        <button class="btn-i" aria-label="Gönder/Al"><i data-lucide="refresh-cw"></i></button>
+      </div>
+      <div class="acct"><b>deniz.kaya@kuzeylojistik.example</b><span>mail.demo.example</span></div>
+      <div class="fl" id="folders"></div>
+    </aside>
+
+    <section class="pane list">
+      <div class="search">Ara (ör. rapor, from:ali, hasattachment:yes)<i data-lucide="search"></i></div>
+      <div class="lh"><h2>Gelen Kutusu</h2><button class="btn-i" id="conv" aria-label="Konuşma görünümü" aria-pressed="false"><i data-lucide="messages-square"></i></button></div>
+      <div class="items" id="items"></div>
+      <div class="lf" id="count"></div>
+    </section>
+
+    <section class="pane read">
+      <div class="bar">
+        <button><i data-lucide="reply"></i>Yanıtla</button>
+        <button><i data-lucide="reply-all"></i>Tümünü yanıtla</button>
+        <button><i data-lucide="forward"></i>İlet</button>
+        <span class="dv"></span>
+        <button><i data-lucide="trash-2"></i>Sil</button>
+        <button><i data-lucide="folder-input"></i>Taşı</button>
+        <button><i data-lucide="mail-open"></i>Okundu / okunmadı</button>
+        <button><i data-lucide="refresh-cw"></i>Yenile</button>
+      </div>
+      <div class="rd" id="reader"></div>
+    </section>
+  </div>
+</div>
+</div></div>
+<div class="note">Örnek veriler · Dioxus aynı HTML/CSS'i çizer</div>
+
+<script>
+{
+/* Lucide icons (ISC licence), inlined: the Dioxus app will embed SVGs the same way */
+const P=(...d)=>d.map(x=>`<path d="${x}"/>`).join("");
+const DOC="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z",FOLD="M14 2v4a2 2 0 0 0 2 2h4";
+const I={
+ mail:'<rect width="20" height="16" x="2" y="4" rx="2"/>'+P("m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"),
+ minus:P("M5 12h14"),square:'<rect width="16" height="16" x="4" y="4" rx="2"/>',x:P("M18 6 6 18","m6 6 12 12"),
+ menu:P("M4 12h16","M4 6h16","M4 18h16"),
+ "calendar-days":P("M8 2v4","M16 2v4","M3 10h18","M8 14h.01","M12 14h.01","M16 14h.01","M8 18h.01","M12 18h.01","M16 18h.01")+'<rect width="18" height="18" x="3" y="4" rx="2"/>',
+ users:P("M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2","M22 21v-2a4 4 0 0 0-3-3.87","M16 3.13a4 4 0 0 1 0 7.75")+'<circle cx="9" cy="7" r="4"/>',
+ settings:P("M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z")+'<circle cx="12" cy="12" r="3"/>',
+ plus:P("M5 12h14","M12 5v14"),
+ "refresh-cw":P("M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8","M21 3v5h-5","M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16","M8 16H3v5"),
+ inbox:P("M22 12h-6l-2 3h-4l-2-3H2","M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"),
+ "file-pen-line":P("M12.5 22H18a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v9.5",FOLD,"M13.378 15.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"),
+ send:P("M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z","m21.854 2.147-10.94 10.939"),
+ "trash-2":P("M3 6h18","M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6","M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2","M10 11v6","M14 11v6"),
+ "triangle-alert":P("m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3","M12 9v4","M12 17h.01"),
+ upload:P("M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4","m17 8-5-5-5 5","M12 3v12"),
+ folder:P("M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"),
+ search:'<circle cx="11" cy="11" r="8"/>'+P("m21 21-4.3-4.3"),
+ "messages-square":P("M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z","M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"),
+ reply:P("m9 17-5-5 5-5","M20 18v-2a4 4 0 0 0-4-4H4"),
+ "reply-all":P("m7 17-5-5 5-5","m12 17-5-5 5-5","M22 18v-2a4 4 0 0 0-4-4H7"),
+ forward:P("m15 17 5-5-5-5","M4 18v-2a4 4 0 0 1 4-4h12"),
+ "folder-input":P("M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1","M2 13h10","m9 16 3-3-3-3"),
+ "mail-open":P("M21.2 8.4c.5.38.8.97.8 1.6v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V10a2 2 0 0 1 .8-1.6l8-6a2 2 0 0 1 2.4 0l8 6Z","m22 10-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 10"),
+ "circle-alert":'<circle cx="12" cy="12" r="10"/>'+P("M12 8v4","M12 16h.01"),
+ paperclip:P("m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"),
+ sun:'<circle cx="12" cy="12" r="4"/>'+P("M12 2v2","M12 20v2","m4.93 4.93 1.41 1.41","m17.66 17.66 1.41 1.41","M2 12h2","M20 12h2","m6.34 17.66-1.41 1.41","m19.07 4.93-1.41 1.41"),
+ "file-text":P(DOC,FOLD,"M10 9H8","M16 13H8","M16 17H8"),
+ "file-spreadsheet":P(DOC,FOLD,"M8 13h2","M14 13h2","M8 17h2","M14 17h2")};
+window.lucide={createIcons(){for(const el of document.querySelectorAll("i[data-lucide]")){const n=el.dataset.lucide;
+  el.outerHTML=`<svg class="${el.className}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]||""}</svg>`;}}};
+const F=[["inbox","Gelen Kutusu",3],["file-pen-line","Taslaklar"],["send","Gönderilmiş Öğeler"],["trash-2","Silinmiş Öğeler"],["triangle-alert","Gereksiz E-posta"],["upload","Giden Kutusu"],
+ ["folder","Bültenler"],["folder","Faturalar"],["folder","Projeler"],["folder","Rota Optimizasyonu",0,1]];
+const M=[
+ {w:"Elif Yıldız",e:"elif.yildiz@kuzeylojistik.example",t:"17:48",s:"YNT: Haftalık operasyon toplantısı gündemi",p:"Harika fikir, ekledim. Tabloyu toplantıdan önce ekibe de gönderirsen herkes hazırlıklı gelir.",u:1,h:210,c:3,d:"28 Ekim 2026 Çarşamba 17:48",
+  b:["Merhaba Deniz,","Harika fikir, ekledim. Tabloyu toplantıdan önce ekibe de gönderirsen herkes hazırlıklı gelir.","Teşekkürler!","Elif"]},
+ {w:"Mert Aydın",e:"mert.aydin@kuzeylojistik.example",t:"17:03",s:"Depo yönetim sistemi bu akşam güncelleniyor",p:"Merhaba, Depo yönetim sistemi bu akşam 22:00 ile 23:30 arasında erişilemeyecek.",u:1,h:20,hi:1,d:"28 Ekim 2026 Çarşamba 17:03",
+  b:["Merhaba,","Depo yönetim sistemi bu akşam 22:00 ile 23:30 arasında güncelleneceği için erişilemeyecek. Açık işlemlerinizi bu saatten önce kapatmanızı rica ederim.","Mert"]},
+ {w:"Can Öztürk",e:"can.ozturk@kuzeylojistik.example",t:"15:33",s:"Müşteri ziyareti: hazırlık toplantısı",p:"Perşembe günkü müşteri ziyaretinden önce sunumu ve teslimat planını gözden geçirelim.",u:1,h:160,mt:1,d:"28 Ekim 2026 Çarşamba 15:33",
+  b:["Merhaba Deniz,","Perşembe günkü müşteri ziyaretinden önce sunumu ve teslimat planını birlikte gözden geçirelim. Takvimine davet gönderdim.","Can"]},
+ {w:"Ayşe Demir",e:"ayse.demir@kuzeylojistik.example",t:"14:58",s:"Ekim ayı masraf raporu",p:"Merhaba Deniz, Ekim ayı masraf raporunu ekte bulabilirsin. Yakıt kalemindeki artışı kampanya dönemine bağladım.",a:["Masraf_Raporu_Ekim.xlsx","47,5 KB"],h:330,d:"28 Ekim 2026 Çarşamba 14:58",
+  b:["Merhaba Deniz,","Ekim ayı masraf raporunu ekte bulabilirsin. Yakıt kalemindeki artışı kampanya dönemine bağladım; uygunsa onaylayıp bana geri gönderebilir misin?","Ayşe"]},
+ {w:"Zeynep Arslan",e:"zeynep.arslan@kuzeylojistik.example",t:"13:13",s:"Yeni çalışanlar için oryantasyon programı",p:"Merhaba, Kasım ayında aramıza katılacak arkadaşlar için oryantasyon programını hazırladım.",a:["Oryantasyon_Programi.pdf","312 KB"],h:280,d:"28 Ekim 2026 Çarşamba 13:13",
+  b:["Merhaba,","Kasım ayında aramıza katılacak arkadaşlar için oryantasyon programını hazırladım. Depo turu için uygun gününüzü yazabilir misiniz?","Zeynep"]},
+ {w:"Burak Şahin",e:"burak.sahin@kuzeylojistik.example",t:"Sal 16:40",s:"İzmir sevkiyatında gecikme",p:"Merhaba, İzmir'e giden 3 numaralı sevkiyat yoğun trafik nedeniyle yaklaşık iki saat gecikecek.",h:45,c:2,d:"27 Ekim 2026 Salı 16:40",
+  b:["Merhaba,","İzmir'e giden 3 numaralı sevkiyat yoğun trafik nedeniyle yaklaşık iki saat gecikecek. Müşteriyi bilgilendirdim.","Burak"]},
+ {w:"Emre Çelik",e:"emre.celik@kuzeylojistik.example",t:"Pzt 09:30",s:"Parola yenileme hatırlatması",p:"Merhaba, Şirket hesabınızın parolasının süresi 7 gün içinde dolacak.",h:190,d:"26 Ekim 2026 Pazartesi 09:30",
+  b:["Merhaba,","Şirket hesabınızın parolasının süresi 7 gün içinde dolacak. Lütfen her zamanki yöntemle yenileyin.","Bilgi İşlem"]},
+ {w:"Can Öztürk",e:"can.ozturk@kuzeylojistik.example",t:"Cmt 10:20",s:"Teklif onaylandı",p:"Müjde: Ege bölgesi dağıtım teklifimiz onaylandı. Başlangıç tarihini birlikte belirleyelim.",h:160,d:"24 Ekim 2026 Cumartesi 10:20",
+  b:["Müjde!","Ege bölgesi dağıtım teklifimiz onaylandı. Başlangıç tarihini birlikte belirleyelim.","Can"]},
+ {w:"Ayşe Demir",e:"ayse.demir@kuzeylojistik.example",t:"Per 16:00",s:"2027 bütçe planlaması",p:"2027 bütçe çalışması için ekiplerin ihtiyaçlarını ay sonuna kadar iletmenizi rica ederim.",h:330,d:"22 Ekim 2026 Perşembe 16:00",
+  b:["Merhaba,","2027 bütçe çalışması için ekiplerin ihtiyaçlarını ay sonuna kadar iletmenizi rica ederim.","Ayşe"]}];
+let sel=3,fsel=0;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ini=n=>n.split(" ").map(x=>x[0]).join("").slice(0,2);
+function folders(){
+  $("folders").innerHTML=F.map((f,i)=>(i==6?'<div class="sect">Klasörler</div>':'')+
+   `<button class="fi${i==fsel?' on':''}${f[3]?' sub':''}" data-i="${i}"><i data-lucide="${f[0]}"></i>${esc(f[1])}${f[2]?`<span class="n">${f[2]}</span>`:''}</button>`).join("");
+}
+function items(){
+  const conv=$("conv").getAttribute("aria-pressed")=="true";
+  $("items").innerHTML=M.map((m,i)=>`<button class="it${m.u?' u':''}${i==sel?' on':''}" data-i="${i}">
+   <div class="t1"><span class="who">${esc(conv&&m.c?m.w+", Deniz Kaya":m.w)}</span>
+   <span class="ic">${m.hi?'<i class="hi" data-lucide="circle-alert"></i>':''}${m.mt?'<i data-lucide="calendar-days"></i>':''}${m.a?'<i data-lucide="paperclip"></i>':''}</span>
+   ${conv&&m.c?`<span class="cnt">${m.c}</span>`:''}<span class="tm${m.u?' u':''}">${esc(m.t)}</span></div>
+   <div class="su">${esc(m.s)}</div><div class="pv">${esc(m.p)}</div></button>`).join("");
+  $("count").textContent=conv?"8 konuşma":M.length+" öğe";
+}
+function reader(){
+  const m=M[sel];
+  $("reader").innerHTML=`${sel==3?'<div class="banner"><i data-lucide="sun"></i>Otomatik yanıtlar açık: 3–7 Kasım arası ofis dışındasınız.</div>':''}
+   <h1>${esc(m.s)}</h1>
+   <div class="hd"><div class="av" style="--h:${m.h}">${esc(ini(m.w))}</div>
+    <div><div class="nm"><b>${esc(m.w)}</b><span>${esc(m.e)}</span></div>
+    <div class="meta">Kime: <em>Deniz Kaya</em></div><div class="meta">${esc(m.d)}</div></div></div>
+   ${m.a?`<div class="att"><span class="fx"><i data-lucide="${m.a[0].endsWith('.pdf')?'file-text':'file-spreadsheet'}"></i></span><div><b>${esc(m.a[0])}</b><span>${esc(m.a[1])}</span></div></div>`:''}
+   <div class="msg">${m.b.map(p=>`<p>${esc(p)}</p>`).join("")}</div>`;
+}
+function draw(){folders();items();reader();window.lucide&&lucide.createIcons();}
+$("items").addEventListener("click",e=>{const b=e.target.closest(".it");if(!b)return;sel=+b.dataset.i;M[sel].u=0;draw();});
+$("folders").addEventListener("click",e=>{const b=e.target.closest(".fi");if(!b)return;fsel=+b.dataset.i;draw();});
+$("conv").addEventListener("click",e=>{const b=$("conv"),on=b.getAttribute("aria-pressed")!="true";b.setAttribute("aria-pressed",on);b.classList.toggle("on",on);draw();});
+const st={d:"buzul",m:"light",t:"app"};
+try{Object.assign(st,JSON.parse(localStorage.getItem("postaci-mock")||"{}"))}catch(e){}
+function apply(){
+  const w=$("win");w.dataset.d=st.d;w.dataset.m=st.m;w.classList.toggle("sys",st.t=="sys");
+  for(const [id,k] of [["dir","d"],["mode","m"],["tbar","t"]])for(const b of $(id).children)b.setAttribute("aria-pressed",b.dataset.v==st[k]);
+  try{localStorage.setItem("postaci-mock",JSON.stringify(st))}catch(e){}
+}
+for(const [id,k] of [["dir","d"],["mode","m"],["tbar","t"]])$(id).addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;st[k]=b.dataset.v;apply();});
+function fit(){const s=document.querySelector(".stage"),r=s.getBoundingClientRect();const k=Math.min((r.width-32)/1440,(r.height-24)/880);$("sc").style.transform=`translate(-50%,-50%) scale(${Math.max(.2,k)})`;}
+const ro=new ResizeObserver(fit);ro.observe(document.querySelector(".stage"));
+apply();draw();fit();
+}
+</script>
+</body>
+</html>
