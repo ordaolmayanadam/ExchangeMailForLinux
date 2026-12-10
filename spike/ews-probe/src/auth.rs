@@ -75,7 +75,6 @@ pub fn next(phase: Phase, status: Option<u16>, www_authenticate: &[&str]) -> Nex
             None => Next::Unexpected("sunucu NTLM sorusunu (Type 2) göndermedi".into()),
         },
         (Phase::SentType3 | Phase::SentBasic, 401) => Next::PasswordRejected,
-        (_, 401) => Next::Unexpected("beklenmeyen 401".into()),
         (_, 200..=299 | 500) => Next::Done,
         (_, other) => Next::Unexpected(format!("HTTP {other}")),
     }
