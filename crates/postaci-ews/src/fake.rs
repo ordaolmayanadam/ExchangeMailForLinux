@@ -19,6 +19,8 @@ pub const EWS_URL: &str = "https://mail.test.local/EWS/Exchange.asmx";
 pub enum FakeReply {
     /// An HTTP status and the raw body.
     Status(u16, String),
+    /// A redirect (301, 302...) to this address.
+    Redirect(u16, String),
     /// The transport fails.
     Error(TransportError),
     /// No answer, ever (to hold a request in flight).
@@ -43,6 +45,7 @@ struct State {
     http_headers: Vec<Vec<(String, String)>>,
     anchors: Vec<Option<String>>,
     urls_seen: Vec<String>,
+    url_bodies: Vec<String>,
 }
 
 #[derive(Clone, Default)]
@@ -139,6 +142,11 @@ impl FakeEwsServer {
         self.requests().into_iter().map(|r| r.name).collect()
     }
 
+    /// The body of every request answered by an `on_url` reply, in order.
+    pub fn url_bodies(&self) -> Vec<String> {
+        self.state.lock().unwrap().url_bodies.clone()
+    }
+
     /// The address of every request, SOAP or not.
     pub fn urls(&self) -> Vec<String> {
         self.state.lock().unwrap().urls_seen.clone()
@@ -152,6 +160,7 @@ impl FakeEwsServer {
         if let Some(q) = s.urls.get_mut(&url)
             && let Some(r) = q.pop_front()
         {
+            s.url_bodies.push(req.body.clone());
             return Entry::Reply(r);
         }
         let doc = xml::parse(req.body.as_bytes()).expect("request is XML");
@@ -175,11 +184,12 @@ impl FakeEwsServer {
     }
 }
 
-async fn resolve(reply: FakeReply) -> Result<(u16, Vec<u8>), TransportError> {
+async fn resolve(reply: FakeReply) -> Result<(u16, Vec<(String, String)>, Vec<u8>), TransportError> {
     let mut reply = reply;
     loop {
         match reply {
-            FakeReply::Status(s, body) => return Ok((s, body.into_bytes())),
+            FakeReply::Status(s, body) => return Ok((s, Vec::new(), body.into_bytes())),
+            FakeReply::Redirect(s, location) => return Ok((s, vec![("Location".to_owned(), location)], Vec::new())),
             FakeReply::Error(e) => return Err(e),
             FakeReply::Never => std::future::pending::<()>().await,
             FakeReply::After(d, r) => {
@@ -194,8 +204,8 @@ async fn resolve(reply: FakeReply) -> Result<(u16, Vec<u8>), TransportError> {
 impl Transport for FakeEwsServer {
     async fn post(&self, req: HttpRequest) -> Result<HttpResponse, TransportError> {
         match self.take(&req) {
-            Entry::Reply(r) => resolve(r).await.map(|(status, body)| HttpResponse { status, body }),
-            Entry::Stream { status, chunks } => Ok(HttpResponse { status, body: chunks.concat() }),
+            Entry::Reply(r) => resolve(r).await.map(|(status, headers, body)| HttpResponse { status, headers, body }),
+            Entry::Stream { status, chunks } => Ok(HttpResponse { status, headers: Vec::new(), body: chunks.concat() }),
             Entry::Answer(_) => unreachable!("answers are made in take"),
         }
     }
@@ -203,7 +213,7 @@ impl Transport for FakeEwsServer {
     async fn post_streaming(&self, req: HttpRequest) -> Result<StreamingResponse, TransportError> {
         let (status, chunks) = match self.take(&req) {
             Entry::Reply(r) => {
-                let (s, body) = resolve(r).await?;
+                let (s, _, body) = resolve(r).await?;
                 (s, vec![body])
             }
             Entry::Stream { status, chunks } => (status, chunks),

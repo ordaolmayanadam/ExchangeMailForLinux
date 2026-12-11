@@ -240,6 +240,14 @@ fn only_reads(op: &str) -> bool {
     op.starts_with("Get") || op.starts_with("Find") || op == "ResolveNames" || op == "ExpandDL"
 }
 
+/// A SOAP fault as an error; a busy server is an error too (for answers that are not retried).
+pub(crate) fn check_fault_ews(doc: &El) -> Result<(), EwsError> {
+    check_fault(doc).map_err(|e| match e {
+        SendError::Busy { message, .. } => EwsError::Server { code: Some("ErrorServerBusy".into()), message },
+        SendError::Ews(e) => e,
+    })
+}
+
 fn check_fault(doc: &El) -> Result<(), SendError> {
     let Some(fault) = doc.descendants().into_iter().find(|e| e.is(ns::SOAP, "Fault")) else {
         return Ok(());

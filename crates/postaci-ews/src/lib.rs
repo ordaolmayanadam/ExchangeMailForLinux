@@ -4,6 +4,7 @@
 pub mod model;
 pub mod ops;
 pub mod xml;
+pub mod autodiscover;
 pub mod client;
 pub mod error;
 #[cfg(any(test, feature = "fake"))]

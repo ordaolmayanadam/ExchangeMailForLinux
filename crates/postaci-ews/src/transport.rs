@@ -12,6 +12,8 @@ pub struct HttpRequest {
 #[derive(Debug)]
 pub struct HttpResponse {
     pub status: u16,
+    /// The response headers (Autodiscover reads `Location` of a redirect; the transport never follows one).
+    pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
 }
 

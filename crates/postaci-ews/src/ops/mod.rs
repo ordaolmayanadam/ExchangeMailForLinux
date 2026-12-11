@@ -7,6 +7,7 @@ pub mod conversations;
 pub mod folders;
 pub mod items;
 pub mod reminders;
+pub mod streaming;
 pub mod send;
 
 #[cfg(test)]
