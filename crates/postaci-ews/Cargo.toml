@@ -15,11 +15,23 @@ base64 = "0.23.1"
 bytes = "1.12.2"
 chrono = "0.4.46"
 futures-util = { version = "0.3.34", default-features = false, features = ["alloc"] }
+http-body-util = "0.1.5"
+hyper = { version = "1.13.1", features = ["client", "http1"] }
+hyper-util = { version = "0.1.22", features = ["tokio"] }
 iana-time-zone = "0.1.65"
 quick-xml = "0.37"
-tokio = { version = "1.54.1", features = ["macros", "sync", "time"] }
+rustls = { version = "0.23.48", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rustls-native-certs = "0.8.5"
+secrecy = "0.10.3"
+sha2 = "0.11.3"
+sspi = "0.21.3"
+tokio = { version = "1.54.1", features = ["macros", "net", "rt", "sync", "time"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12", "logging"] }
 tracing = "0.1.44"
 url = "2.5.9"
+x509-parser = "0.18.1"
 
 [dev-dependencies]
-tokio = { version = "1.54.1", features = ["macros", "rt", "test-util"] }
+md-5 = "0.11.0"
+rcgen = "0.14.12"
+tokio = { version = "1.54.1", features = ["io-util", "macros", "rt", "rt-multi-thread", "test-util"] }

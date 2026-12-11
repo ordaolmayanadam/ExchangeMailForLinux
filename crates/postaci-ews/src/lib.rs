@@ -7,6 +7,7 @@ pub mod xml;
 pub mod autodiscover;
 pub mod client;
 pub mod error;
+pub mod http;
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
 pub mod transport;
