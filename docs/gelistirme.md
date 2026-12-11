@@ -58,3 +58,30 @@ WSL'de bağlantı işleyicisini denemek için tarayıcı yerine `echo` kullanın
 ```bash
 BROWSER=echo cargo run -p ui-spike --release -- --govde
 ```
+
+## Aşama 1: EWS istemcisi
+
+```bash
+cargo test -p postaci-ews                 # sahte sunucu ve 127.0.0.1 testleri; ağa çıkmaz
+```
+
+C# yöntemleriyle Rust işlevlerinin ve testlerin eşleşmesi: [ews-eslesme.md](ews-eslesme.md).
+
+Windows'ta `ring` (TLS) C derleyicisi ister. Visual Studio 18 kurulumunda MSVC başlık dosyaları eksikse komutları VS 2022 Build Tools ortamında çalıştırın:
+
+```powershell
+cmd /c '"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 && cargo test -p postaci-ews'
+```
+
+### Aşama 1 gerçek sunucu denetimi
+
+```bash
+cargo run -p postaci-ews --example ews-check --release            # yalnız okuma
+cargo run -p postaci-ews --example ews-check --release -- --yaz   # her adımda onay sorarak yazma
+```
+
+Program e-postayı, kullanıcı adını ve parolayı sorar. Parola ekranda görünmez ve hiçbir yere yazılmaz; reddedilirse yeniden denenmez. Önce Autodiscover denenir, bulunamazsa EWS adresi sorulur. Ekrana her adımın yalnızca süresi, sayılar ve hata türü gelir. `--yaz` yalnızca kendi oluşturduğu öğelere dokunur: kendinize bir ileti, bir taslak, katılımcısız bir randevu ve bir kişi. Otomatik yanıt yalnızca okunur.
+
+Sonuçlar (adres, ad, konu yazılmaz):
+
+_Henüz çalıştırılmadı._
