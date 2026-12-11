@@ -113,7 +113,7 @@ impl EwsClient {
         first_item_id(single(&self.execute(create, false).await?)?)
     }
 
-    async fn current_item_id(&self, id: &ItemId) -> Result<ItemId, EwsError> {
+    pub(crate) async fn current_item_id(&self, id: &ItemId) -> Result<ItemId, EwsError> {
         let request = m("GetItem")
             .child(m("ItemShape").child(t("BaseShape").text("IdOnly")))
             .child(m("ItemIds").child(item_id_el(&ItemId::new(id.id.clone(), None), "ItemId")));

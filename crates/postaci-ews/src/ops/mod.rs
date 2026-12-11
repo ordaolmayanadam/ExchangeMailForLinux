@@ -1,8 +1,10 @@
 //! The EWS operations, one file per area, as `impl EwsClient` blocks.
 
+pub mod calendar;
 pub mod conversations;
 pub mod folders;
 pub mod items;
+pub mod reminders;
 pub mod send;
 
 #[cfg(test)]
