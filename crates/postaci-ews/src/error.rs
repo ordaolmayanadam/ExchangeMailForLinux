@@ -36,6 +36,8 @@ pub enum InputProblem {
     NoRecipients,
     EndBeforeStart,
     InvalidEmail,
+    /// A reply or forward without the message it answers.
+    MissingReferenceItem,
 }
 
 impl EwsError {

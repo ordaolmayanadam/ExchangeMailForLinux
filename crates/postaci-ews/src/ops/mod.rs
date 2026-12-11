@@ -2,6 +2,7 @@
 
 pub mod folders;
 pub mod items;
+pub mod send;
 
 #[cfg(test)]
 pub(crate) mod testing {
