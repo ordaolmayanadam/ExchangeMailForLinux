@@ -15,7 +15,7 @@ use crate::transport::{HttpRequest, Transport, TransportError};
 use crate::xml::{self, El, ns, t};
 
 const MAX_BUSY_RETRIES: usize = 2;
-const WELL_KNOWN_IDS: [&str; 7] = ["msgfolderroot", "inbox", "drafts", "sentitems", "deleteditems", "junkemail", "outbox"];
+pub(crate) const WELL_KNOWN_IDS: [&str; 7] = ["msgfolderroot", "inbox", "drafts", "sentitems", "deleteditems", "junkemail", "outbox"];
 
 #[derive(Debug, Clone)]
 pub struct ClientOptions {

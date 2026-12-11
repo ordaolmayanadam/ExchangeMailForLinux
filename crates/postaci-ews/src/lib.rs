@@ -2,6 +2,7 @@
 //! version's `ExchangeMail.Core/Ews`. Raw SOAP; no UI or localisation here.
 
 pub mod model;
+pub mod ops;
 pub mod xml;
 pub mod client;
 pub mod error;
