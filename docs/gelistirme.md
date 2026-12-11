@@ -93,4 +93,10 @@ Program e-postayı, kullanıcı adını ve parolayı sorar. Parola ekranda gör�
 
 Sonuçlar (adres, ad, konu yazılmaz):
 
-_Henüz çalıştırılmadı._
+Yalnız okuma, 2026-12-11, WSL, Exchange 15.2:
+
+- İlk denemede iki hata çıktı, ikisi de düzeltildi. Biri aktarımdaydı: gövdesiz el sıkışma adımlarında `Content-Length` yoktu, IIS 411 verip bağlantıyı kapattı. Öbürü denetim programındaydı: `get_folder_counts` gerçek klasör kimlikleri yerine sabit adlarla çağrılmıştı, boş döndü.
+- Sonra bütün adımlar geçti. Autodiscover 229 ms, klasör ağacı 342 ms; okuma işlemleri çoğunlukla 60–85 ms; arama (`"test"`) 530 ms, dizin araması 440 ms.
+- Akış aboneliği kuruldu, bir dakika bağlantı kopmadan dinlendi.
+
+Yazma adımları (`--yaz`): _henüz çalıştırılmadı._

@@ -218,7 +218,8 @@ async fn main() -> ExitCode {
 
     println!("\nOkuma");
     let now = Local::now().fixed_offset();
-    let ids = vec!["inbox".to_owned(), "sentitems".to_owned(), "drafts".to_owned()];
+    // Real folder ids, as the app passes them: GetFolder by FolderId does not know the well-known names.
+    let ids: Vec<String> = tree.iter().flatten().map(|f| f.id.clone()).collect();
     run.step("get_folder_counts", client.get_folder_counts(&ids), |c| {
         let total: i32 = c.values().map(|f| f.total).sum();
         let unread: i32 = c.values().map(|f| f.unread).sum();
