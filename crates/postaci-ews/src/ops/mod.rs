@@ -1,5 +1,6 @@
 //! The EWS operations, one file per area, as `impl EwsClient` blocks.
 
+pub mod conversations;
 pub mod folders;
 pub mod items;
 pub mod send;

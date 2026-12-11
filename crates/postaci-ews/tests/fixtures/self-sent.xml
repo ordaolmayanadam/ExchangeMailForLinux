@@ -1,0 +1,12 @@
+        <m:GetConversationItemsResponse><m:ResponseMessages>
+          <m:GetConversationItemsResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode>
+            <m:Conversation><t:ConversationId Id="C3" /><t:ConversationNodes>
+              <t:ConversationNode><t:InternetMessageId>&lt;n1@sirket.com&gt;</t:InternetMessageId><t:Items>
+                <t:Message><t:ItemId Id="SENT1" ChangeKey="a" /><t:ParentFolderId Id="SENT" /><t:Subject>Not</t:Subject>
+                  <t:DateTimeReceived>2026-10-21T09:00:00Z</t:DateTimeReceived><t:UniqueBody BodyType="HTML">&lt;p&gt;Kendime not&lt;/p&gt;</t:UniqueBody></t:Message>
+                <t:Message><t:ItemId Id="IN1" ChangeKey="b" /><t:ParentFolderId Id="INBOX" /><t:Subject>Not</t:Subject>
+                  <t:DateTimeReceived>2026-10-21T09:00:00Z</t:DateTimeReceived><t:UniqueBody BodyType="HTML">&lt;p&gt;Kendime not&lt;/p&gt;</t:UniqueBody></t:Message>
+              </t:Items></t:ConversationNode>
+            </t:ConversationNodes></m:Conversation>
+          </m:GetConversationItemsResponseMessage>
+        </m:ResponseMessages></m:GetConversationItemsResponse>

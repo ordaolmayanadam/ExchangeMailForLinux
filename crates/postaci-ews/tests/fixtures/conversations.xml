@@ -1,0 +1,29 @@
+        <m:FindConversationResponse ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode>
+          <m:Conversations>
+            <t:Conversation>
+              <t:ConversationId Id="C1" />
+              <t:ConversationTopic>Bütçe</t:ConversationTopic>
+              <t:UniqueRecipients><t:String>Ben</t:String></t:UniqueRecipients>
+              <t:UniqueSenders><t:String>Ali Veli</t:String><t:String>Ayşe Kaya</t:String></t:UniqueSenders>
+              <t:LastDeliveryTime>2026-10-20T09:00:00Z</t:LastDeliveryTime>
+              <t:HasAttachments>true</t:HasAttachments>
+              <t:MessageCount>2</t:MessageCount>
+              <t:GlobalMessageCount>3</t:GlobalMessageCount>
+              <t:UnreadCount>1</t:UnreadCount>
+              <t:Importance>High</t:Importance>
+              <t:ItemIds><t:ItemId Id="I1" ChangeKey="k1" /><t:ItemId Id="I2" ChangeKey="k2" /></t:ItemIds>
+            </t:Conversation>
+            <t:Conversation>
+              <t:ConversationId Id="C2" />
+              <t:ConversationTopic>Tek ileti</t:ConversationTopic>
+              <t:UniqueSenders><t:String>Mehmet</t:String></t:UniqueSenders>
+              <t:LastDeliveryTime>2026-10-19T09:00:00Z</t:LastDeliveryTime>
+              <t:MessageCount>1</t:MessageCount>
+              <t:GlobalMessageCount>1</t:GlobalMessageCount>
+              <t:UnreadCount>0</t:UnreadCount>
+              <t:ItemIds><t:ItemId Id="I3" ChangeKey="k3" /></t:ItemIds>
+            </t:Conversation>
+          </m:Conversations>
+          <m:TotalConversationsInView>2</m:TotalConversationsInView>
+          <m:IndexedOffset>2</m:IndexedOffset>
+        </m:FindConversationResponse>
