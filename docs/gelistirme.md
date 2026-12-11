@@ -40,3 +40,21 @@ cargo run -p ews-probe --release -- --check-epa   # Exchange bağlantı denemesi
 
 - **Pencere açılmıyor ya da boş kalıyor:** önce `WEBKIT_DISABLE_DMABUF_RENDERER=1`, olmazsa ek olarak `WEBKIT_DISABLE_COMPOSITING_MODE=1` ile çalıştırın.
 - **Sunucu sertifikası güvenilmiyor:** kurumun kök sertifikasını (`.crt`, PEM) `/usr/local/share/ca-certificates/` içine kopyalayın, sonra `sudo update-ca-certificates` çalıştırın.
+
+## WSL hazır değilken Windows'ta derleme
+
+Arayüz denemesi Windows'ta da derlenir (Visual Studio C++ araçları ve WebView2 gerekir):
+
+```powershell
+cd spike; cargo test -p ui-spike; cargo run -p ui-spike --release -- --liste --kaydir
+```
+
+Seçenekler: `--liste`, `--govde` (açılış sekmesi), `--koyu`, `--duz`, `--kaydir` (listeyi kendiliğinden kaydırır, kare/sn için).
+Windows görüntüsü yalnızca ön denetimdir; ölçümler ve son karar WSLg'deki WebKitGTK ile verilir.
+Gömülü (`cid:`) resimler Windows'ta görünmez: WebView2 `postaci://cid/...` biçimini eşlemez.
+
+WSL'de bağlantı işleyicisini denemek için tarayıcı yerine `echo` kullanın; açılan adres terminale yazılır:
+
+```bash
+BROWSER=echo cargo run -p ui-spike --release -- --govde
+```
