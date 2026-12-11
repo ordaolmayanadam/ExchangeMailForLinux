@@ -24,9 +24,14 @@ if ! command -v dx >/dev/null 2>&1; then
   cargo install dioxus-cli --locked
 fi
 
+# zsh ~/.profile okumaz; kabuk zsh ise aynı satırlar ~/.zshrc'ye de yazılır.
+rcs=("$HOME/.profile")
+[ -f "$HOME/.zshrc" ] && rcs+=("$HOME/.zshrc")
 line='export CARGO_TARGET_DIR="$HOME/.cache/postaci-target"'
-grep -qxF "$line" "$HOME/.profile" 2>/dev/null || echo "$line" >> "$HOME/.profile"
-grep -q '.cargo/bin' "$HOME/.profile" 2>/dev/null || echo 'export PATH="$HOME/.cargo/bin:$PATH"' >> "$HOME/.profile"
+for rc in "${rcs[@]}"; do
+  grep -qxF "$line" "$rc" 2>/dev/null || echo "$line" >> "$rc"
+  grep -q '.cargo/bin' "$rc" 2>/dev/null || echo 'export PATH="$HOME/.cargo/bin:$PATH"' >> "$rc"
+done
 
 rustc --version
 dx --version

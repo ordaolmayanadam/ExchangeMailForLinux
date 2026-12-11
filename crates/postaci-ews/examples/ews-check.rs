@@ -3,8 +3,9 @@
 //!     cargo run -p postaci-ews --example ews-check --release
 //!     cargo run -p postaci-ews --example ews-check --release -- --yaz
 //!
-//! Only counts, times and error kinds reach the screen: no address, name, subject or server text. The password is
-//! read without echo, kept in memory only, and tried once; if the server refuses it the program stops. Writing
+//! Only counts, times and error kinds reach the screen: no address, name, subject or server text (a lost connection
+//! and a TLS failure show the transport's own text). The password is read without echo, kept in memory only, and
+//! tried once; if the server refuses it the program stops. Writing
 //! (`--yaz`) asks before every step and touches only what it creates: a message to yourself, a draft, an
 //! appointment without attendees and a contact. The automatic reply is only read, never written.
 
@@ -20,13 +21,15 @@ use postaci_ews::model::{DeleteMode, NewAppointment, NewContact, OutgoingMessage
 use postaci_ews::{ClientOptions, EwsClient, EwsError, Transport};
 use secrecy::SecretString;
 
-/// The error's kind, without the server's text (which may quote names or subjects).
+/// The error's kind, without the server's text (which may quote names or subjects). A lost connection and a TLS
+/// failure keep their text: it comes from this program, the network stack or rustls, never from the server.
 fn kind(e: &EwsError) -> String {
     match e {
         EwsError::Server { code, .. } => format!("Server({})", code.as_deref().unwrap_or("-")),
         EwsError::PasswordRefused => "PasswordRefused".into(),
-        EwsError::Unreachable(u) => format!("Unreachable({})", format!("{u:?}").split('(').next().unwrap_or("")),
-        EwsError::Tls(_) => "Tls".into(),
+        EwsError::Unreachable(postaci_ews::Unreachable::Lost(m)) => format!("Unreachable(Lost: {m})"),
+        EwsError::Unreachable(u) => format!("Unreachable({u:?})"),
+        EwsError::Tls(m) => format!("Tls({m})"),
         EwsError::UnexpectedResponse { status } => format!("UnexpectedResponse({status})"),
         EwsError::EmptyResponse => "EmptyResponse".into(),
         EwsError::Malformed(_) => "Malformed".into(),

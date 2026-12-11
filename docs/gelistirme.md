@@ -15,7 +15,7 @@ Betik şunları yapar:
 - WebKitGTK 4.1, GTK 3 ve diğer geliştirme paketlerini kurar. `sudo` parolası sorulur.
 - Rust'ı kurar ya da günceller.
 - Dioxus CLI'yi (`dx`) kurar.
-- `~/.profile`'a `CARGO_TARGET_DIR` ekler.
+- `~/.profile`'a (`~/.zshrc` varsa oraya da) `CARGO_TARGET_DIR` ve `~/.cargo/bin` yolunu ekler. zsh `~/.profile`'ı okumaz.
 
 Sonunda sürümleri yazar. WebKitGTK 2.40'tan eskiyse hata verir.
 
@@ -35,6 +35,12 @@ cargo run -p ews-probe --release -- --check-epa   # Exchange bağlantı denemesi
 ```
 
 `ews-probe` EWS adresini, e-postayı, kullanıcı adını ve parolayı sorar. Parola ekranda görünmez, hiçbir yere yazılmaz. Program yalnızca sayıları ve sunucu sürümünü gösterir. Parola reddedilirse yeniden denemez.
+
+Sonuçlar (2026-12-11, WSL):
+
+- `cargo test`: geçti. Arayüz denemesi WSLg'de açıldı ve çizildi.
+- `ews-probe --check-epa`: Exchange 15.2.2562.58 (`V2017_07_11`), NTLM, durum sırası 401 → 401 → 200. Kanal bağlaması gönderildi. Genişletilmiş Koruma kapalı: kanal bağlamasız istek de kabul edildi. FindItem aynı bağlantıda, kimlik yeniden sorulmadan çalıştı.
+- Süreler: el sıkışma 37 / 33 / 99 ms, FindItem 80 ms.
 
 ### Sorunlar
 
@@ -61,7 +67,10 @@ BROWSER=echo cargo run -p ui-spike --release -- --govde
 
 ## Aşama 1: EWS istemcisi
 
+Aşama 1 komutları depo kökünden çalışır. `spike/` ayrı bir çalışma alanıdır; orada `postaci-ews` bulunmaz.
+
 ```bash
+cd /mnt/d/dev/code/ExchangeMailForLinux
 cargo test -p postaci-ews                 # sahte sunucu ve 127.0.0.1 testleri; ağa çıkmaz
 ```
 

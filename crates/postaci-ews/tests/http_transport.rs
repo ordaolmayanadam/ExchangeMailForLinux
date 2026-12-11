@@ -41,6 +41,8 @@ struct Seen {
     conn: usize,
     auth: Option<String>,
     body: String,
+    /// The request's Content-Length header, as sent.
+    length: Option<String>,
     /// The server carried the request out (answered 200).
     executed: bool,
 }
@@ -248,7 +250,8 @@ async fn serve(mut s: TlsStream<TcpStream>, conn: usize, b: Behavior, stats: Arc
         let auth = header(&head, "authorization");
         let index = {
             let mut seen = stats.seen.lock().unwrap();
-            seen.push(Seen { conn, auth: auth.clone(), body: body.clone(), executed: false });
+            let length = header(&head, "content-length");
+            seen.push(Seen { conn, auth: auth.clone(), body: body.clone(), length, executed: false });
             seen.len() - 1
         };
         let token = ntlm_token(auth.as_deref());
@@ -539,4 +542,18 @@ async fn a_rejected_new_handshake_returns_401_without_looping() {
     assert_eq!(post(&t, &server, "iki").await.unwrap().0, 401);
     assert_eq!(server.ntlm_messages(3).len(), 2);
     assert!(!server.seen().iter().any(|s| s.body == "iki" && s.executed));
+}
+
+/// IIS answers a POST without a length with 411 instead of the NTLM challenge, so every step of the handshake
+/// must say its length, the ones without a body too.
+#[tokio::test]
+async fn every_handshake_step_says_its_length() {
+    let server = start(Behavior::default()).await;
+    let t = transport(&server);
+    assert_eq!(post(&t, &server, "<FindFolder/>").await.unwrap().0, 200);
+    let seen = server.seen();
+    assert_eq!(seen.len(), 3, "{seen:?}");
+    for s in &seen {
+        assert!(s.length.is_some(), "a step went without Content-Length: {s:?}");
+    }
 }

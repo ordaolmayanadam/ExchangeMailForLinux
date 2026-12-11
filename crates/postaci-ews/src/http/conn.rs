@@ -106,8 +106,11 @@ impl Conn {
         if self.sender.ready().await.is_err() {
             return Err(SendFailure::NotSent);
         }
+        // hyper leaves the length out of an empty POST; IIS answers that with 411 and closes the connection,
+        // so the empty handshake steps would never get the NTLM challenge.
         let mut builder = hyper::Request::post(&url[url::Position::BeforePath..])
-            .header(hyper::header::HOST, self.authority.as_str());
+            .header(hyper::header::HOST, self.authority.as_str())
+            .header(hyper::header::CONTENT_LENGTH, body.len());
         for (name, value) in headers {
             builder = builder.header(name.as_str(), value.as_str());
         }
