@@ -17,6 +17,10 @@ struct Host {
     permits: Arc<Semaphore>,
     /// What the server asked for the first time: later connections start with it instead of a probe.
     scheme: Option<Scheme>,
+    /// Until one handshake to the host has worked, handshakes go one at a time: a wrong password is then tried once,
+    /// not once per request that started together.
+    auth_gate: Arc<Semaphore>,
+    authenticated: bool,
 }
 
 #[derive(Default)]
@@ -31,6 +35,8 @@ impl Pool {
             idle: Vec::new(),
             permits: Arc::new(Semaphore::new(MAX_PER_HOST)),
             scheme: None,
+            auth_gate: Arc::new(Semaphore::new(1)),
+            authenticated: false,
         });
         f(host)
     }
@@ -49,6 +55,19 @@ impl Pool {
 
     pub(crate) fn put_idle(&self, origin: &str, conn: Conn) {
         self.with(origin, |h| h.idle.push(conn));
+    }
+
+    /// The gate a new handshake waits at, while no handshake to the host has worked yet.
+    pub(crate) fn auth_gate(&self, origin: &str) -> Option<Arc<Semaphore>> {
+        self.with(origin, |h| (!h.authenticated).then(|| h.auth_gate.clone()))
+    }
+
+    pub(crate) fn is_authenticated(&self, origin: &str) -> bool {
+        self.with(origin, |h| h.authenticated)
+    }
+
+    pub(crate) fn set_authenticated(&self, origin: &str) {
+        self.with(origin, |h| h.authenticated = true);
     }
 
     pub(crate) fn scheme(&self, origin: &str) -> Option<Scheme> {

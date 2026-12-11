@@ -37,6 +37,14 @@ fn candidate_urls(email: &str) -> Result<VecDeque<Url>, EwsError> {
         .collect()
 }
 
+/// The host is the address's domain or one of its subdomains: the only places the credentials may go after a redirect
+/// (an HTTP 3xx or a redirectUrl can name any host, and the second candidate is often a web site run by someone else).
+fn within_domain(url: &Url, email: &str) -> bool {
+    let domain = email.rsplit_once('@').map(|(_, d)| d.trim().to_ascii_lowercase()).unwrap_or_default();
+    let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
+    !domain.is_empty() && (host == domain || host.strip_suffix(&domain).is_some_and(|rest| rest.ends_with('.')))
+}
+
 fn https_only(url: Url) -> Option<Url> {
     (url.scheme() == "https").then_some(url)
 }
@@ -125,7 +133,7 @@ async fn query(transport: &dyn Transport, url: &Url, email: &str) -> Result<Answ
 }
 
 /// Finds the EWS URL for `email`, asking through `transport` (which carries the credentials). Tries
-/// autodiscover.<domain> and then <domain>, follows address and https redirects (at most five), and stops at the first
+/// autodiscover.<domain> and then <domain>, follows address redirects, and https redirects within the address's domain (at most five), and stops at the first
 /// refused password. When nothing is found, the error lists what each host said, one line each.
 pub async fn discover_ews_url(email: &str, transport: Arc<dyn Transport>) -> Result<Url, EwsError> {
     let mut current_email = email.trim().to_owned();
@@ -150,6 +158,9 @@ pub async fn discover_ews_url(email: &str, transport: Arc<dyn Transport>) -> Res
                 redirects += 1;
                 queue = candidate_urls(&address)?;
                 current_email = address;
+            }
+            Answer::Result(AutodiscoverResult::RedirectUrl(target)) | Answer::Moved(target) if !within_domain(&target, &current_email) => {
+                errors.push(format!("{host}: redirect to another domain is not followed"));
             }
             Answer::Result(AutodiscoverResult::RedirectUrl(target)) | Answer::Moved(target) => {
                 redirects += 1;
@@ -302,6 +313,41 @@ mod tests {
         let Err(EwsError::AutodiscoverNotFound(lines)) = discover(&server, "ali@sirket.com").await else { panic!("not found expected") };
         assert!(lines[0].starts_with("autodiscover.sirket.com: "));
         assert_eq!(server.urls(), [AD1, AD2]);
+    }
+
+    #[tokio::test]
+    async fn a_redirect_to_another_domain_is_not_followed_so_the_password_stays_home() {
+        // A 3xx from the second candidate (often the company web site) or a redirectUrl may name any host; the password
+        // goes only to the address's own domain and its subdomains.
+        for target in [
+            "https://kotu.example/autodiscover/autodiscover.xml",
+            "https://kotusirket.com/autodiscover/autodiscover.xml",
+            "https://sirket.com.kotu.example/autodiscover/autodiscover.xml",
+        ] {
+            for redirect_url in [false, true] {
+                let server = FakeEwsServer::new();
+                let reply = if redirect_url {
+                    FakeReply::Status(200, account(&format!("<Action>redirectUrl</Action><RedirectUrl>{target}</RedirectUrl>")))
+                } else {
+                    FakeReply::Redirect(302, target.into())
+                };
+                server.on_url(AD1, reply);
+                server.on_url(AD2, FakeReply::Status(404, String::new()));
+                let Err(EwsError::AutodiscoverNotFound(lines)) = discover(&server, "ali@sirket.com").await else {
+                    panic!("{target} was followed");
+                };
+                assert_eq!(server.urls(), [AD1, AD2], "{target}");
+                assert!(lines[0].starts_with("autodiscover.sirket.com: "), "{lines:?}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_redirect_within_the_domain_is_followed() {
+        let server = FakeEwsServer::new();
+        server.on_url(AD1, FakeReply::Redirect(302, AD2.into()));
+        server.on_url(AD2, FakeReply::Status(200, settings("https://mail.sirket.com/EWS/Exchange.asmx")));
+        assert!(discover(&server, "ALI@Sirket.COM").await.is_ok());
     }
 
     #[tokio::test]

@@ -1,7 +1,8 @@
 //! The real transport: HTTPS with rustls, NTLM (with channel binding) or Basic, pooled connections.
 //!
 //! Rules: a request is never sent twice once any of it may have been written (retrying is `EwsClient`'s call);
-//! the password is tried once per handshake, and a rejected Type 3 or Basic answer goes back to the caller as 401;
+//! the password is tried once per handshake, handshakes to a host go one at a time until one has worked, and once
+//! a Type 3 or Basic answer is 401 nothing more is sent (every later request gets 401 at once);
 //! TLS is always verified.
 
 pub mod auth;
@@ -12,6 +13,7 @@ mod pool;
 pub mod user;
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use async_trait::async_trait;
@@ -48,6 +50,7 @@ pub struct HttpTransport {
     creds: Credentials,
     tls: Arc<rustls::ClientConfig>,
     pool: Pool,
+    refused: AtomicBool,
 }
 
 fn b64(bytes: &[u8]) -> String {
@@ -100,7 +103,7 @@ impl HttpTransport {
             .with_root_certificates(store)
             .with_no_client_auth();
         config.alpn_protocols = vec![b"http/1.1".to_vec()];
-        Ok(HttpTransport { creds, tls: Arc::new(config), pool: Pool::default() })
+        Ok(HttpTransport { creds, tls: Arc::new(config), pool: Pool::default(), refused: AtomicBool::new(false) })
     }
 
     /// Authenticates a new connection and sends the request on it: the request's body goes only with the
@@ -168,10 +171,35 @@ impl HttpTransport {
         origin: &str,
         req: &HttpRequest,
         body: Bytes,
-    ) -> Result<(Conn, hyper::Response<Incoming>), TransportError> {
+    ) -> Result<Option<(Conn, hyper::Response<Incoming>)>, TransportError> {
+        // Until a handshake to this host has worked, one at a time (see `Pool::auth_gate`).
+        let gate = self.pool.auth_gate(origin);
+        let mut turn = match gate {
+            Some(gate) => Some(gate.acquire_owned().await.expect("the semaphore is never closed")),
+            None => None,
+        };
+        if self.pool.is_authenticated(origin) {
+            turn = None; // the one before worked: no need to wait for the others
+        }
+        if self.is_refused() {
+            return Ok(None);
+        }
         let mut conn = Conn::open(&req.url, self.tls.clone()).await?;
         let response = self.handshake(&mut conn, origin, req, body).await?;
-        Ok((conn, response))
+        if response.status() == 401 {
+            if conn.auth != ConnAuth::Anonymous {
+                self.refused.store(true, Ordering::SeqCst);
+            }
+        } else {
+            self.pool.set_authenticated(origin);
+        }
+        drop(turn);
+        Ok(Some((conn, response)))
+    }
+
+    /// The server refused the password once: nothing is sent any more, so the account is not locked.
+    fn is_refused(&self) -> bool {
+        self.refused.load(Ordering::SeqCst)
     }
 }
 
@@ -179,12 +207,19 @@ impl HttpTransport {
 impl Transport for HttpTransport {
     async fn post(&self, req: HttpRequest) -> Result<HttpResponse, TransportError> {
         let origin = origin(&req.url)?;
+        let refused = || HttpResponse { status: 401, headers: Vec::new(), body: Vec::new() };
+        if self.is_refused() {
+            return Ok(refused());
+        }
         // Held until the connection is back in the pool. A dropped future (timeout, cancel) drops the permit and
         // the connection with it, so a connection with an unread answer never goes back.
         let _permit = self.pool.permits(&origin).acquire_owned().await.expect("the semaphore is never closed");
         let body = Bytes::from(req.body.clone());
         let (mut conn, response) = match self.pool.take_idle(&origin) {
-            None => self.fresh(&origin, &req, body).await?,
+            None => match self.fresh(&origin, &req, body).await? {
+                Some(answer) => answer,
+                None => return Ok(refused()),
+            },
             Some(mut conn) => {
                 let auth = match &conn.auth {
                     ConnAuth::Basic(value) => Some(value.clone()),
@@ -194,11 +229,22 @@ impl Transport for HttpTransport {
                     // The server forgot the NTLM session: once more on a new connection, with a new handshake.
                     Ok(r) if r.status() == 401 && conn.auth == ConnAuth::Ntlm => {
                         drop(conn);
-                        self.fresh(&origin, &req, body).await?
+                        match self.fresh(&origin, &req, body).await? {
+                            Some(answer) => answer,
+                            None => return Ok(refused()),
+                        }
+                    }
+                    Ok(r) if r.status() == 401 => {
+                        // Basic on an authenticated connection: the password was refused.
+                        self.refused.store(true, Ordering::SeqCst);
+                        (conn, r)
                     }
                     Ok(r) => (conn, r),
                     // Closed before the request went out: nothing reached the server.
-                    Err(SendFailure::NotSent) => self.fresh(&origin, &req, body).await?,
+                    Err(SendFailure::NotSent) => match self.fresh(&origin, &req, body).await? {
+                        Some(answer) => answer,
+                        None => return Ok(refused()),
+                    },
                     Err(lost) => return Err(lost.into()),
                 }
             }
@@ -219,8 +265,15 @@ impl Transport for HttpTransport {
 
     async fn post_streaming(&self, req: HttpRequest) -> Result<StreamingResponse, TransportError> {
         let origin = origin(&req.url)?;
+        if self.is_refused() {
+            let (_, rx) = tokio::sync::mpsc::channel(1);
+            return Ok(StreamingResponse { status: 401, chunks: rx });
+        }
         let body = Bytes::from(req.body.clone());
-        let (conn, response) = self.fresh(&origin, &req, body).await?;
+        let Some((conn, response)) = self.fresh(&origin, &req, body).await? else {
+            let (_, rx) = tokio::sync::mpsc::channel(1);
+            return Ok(StreamingResponse { status: 401, chunks: rx });
+        };
         let status = response.status().as_u16();
         let (tx, rx) = tokio::sync::mpsc::channel(16);
         tokio::spawn(async move {

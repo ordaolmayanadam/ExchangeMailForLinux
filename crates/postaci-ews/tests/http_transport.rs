@@ -30,6 +30,10 @@ struct Behavior {
     close_after_type2: bool,
     /// Close the connection after every successful answer (an idle connection the server dropped).
     close_after_response: bool,
+    /// Forget the NTLM session after every answer, as a server does when its session cache drops it.
+    forget_auth_after_response: bool,
+    /// Answer Type 3 with 401 on connections numbered from this one on.
+    reject_type3_from_conn: Option<usize>,
 }
 
 #[derive(Clone, Debug)]
@@ -259,7 +263,8 @@ async fn serve(mut s: TlsStream<TcpStream>, conn: usize, b: Behavior, stats: Arc
             }
             (_, Some(t)) if !b.basic && t.get(8) == Some(&3) => {
                 // Extended Protection: the Type 3 must be bound to this TLS channel.
-                authenticated = !b.reject_type3 && channel_binding(t).as_deref() == Some(binding.as_slice());
+                let reject = b.reject_type3 || b.reject_type3_from_conn.is_some_and(|n| conn >= n);
+                authenticated = !reject && channel_binding(t).as_deref() == Some(binding.as_slice());
                 authenticated
             }
             (Some(a), None) if b.basic => *a == basic_ok,
@@ -287,6 +292,9 @@ async fn serve(mut s: TlsStream<TcpStream>, conn: usize, b: Behavior, stats: Arc
             let _ = s.flush().await;
         } else {
             reply(&mut s, "200 OK", &["Content-Type: text/xml; charset=utf-8".into()], &format!("yanit:{body}")).await;
+        }
+        if b.forget_auth_after_response {
+            authenticated = false;
         }
         if b.close_after_response {
             let _ = s.shutdown().await;
@@ -489,3 +497,46 @@ fn type3_carries_channel_binding() {
     assert_eq!(channel_binding(&type3), Some(expected_binding(&cert)));
 }
 
+
+#[tokio::test]
+async fn a_wrong_password_is_tried_once_even_when_requests_start_together() {
+    let server = start(Behavior { reject_type3: true, ..Default::default() }).await;
+    let t = transport(&server);
+    let posts: Vec<_> = (0..4).map(|_| post(&t, &server, "x")).collect();
+    let results = futures_util::future::join_all(posts).await;
+    assert!(results.iter().all(|r| r.as_ref().unwrap().0 == 401), "{results:?}");
+    assert_eq!(server.ntlm_messages(3).len(), 1); // one failed logon, not four
+}
+
+#[tokio::test]
+async fn after_a_refused_password_nothing_more_is_sent() {
+    let server = start(Behavior { reject_type3: true, ..Default::default() }).await;
+    let t = transport(&server);
+    assert_eq!(post(&t, &server, "x").await.unwrap().0, 401);
+    let before = server.seen().len();
+    assert_eq!(post(&t, &server, "y").await.unwrap().0, 401);
+    assert_eq!(t.post_streaming(request(&server, "STREAM")).await.unwrap().status, 401);
+    assert_eq!(server.seen().len(), before);
+}
+
+#[tokio::test]
+async fn a_server_that_forgets_the_session_gets_one_new_handshake_and_the_write_runs_once() {
+    let server = start(Behavior { forget_auth_after_response: true, ..Default::default() }).await;
+    let t = transport(&server);
+    post(&t, &server, "bir").await.unwrap();
+    assert_eq!(post(&t, &server, "CreateItem iki").await.unwrap(), (200, "yanit:CreateItem iki".into()));
+    assert_eq!(server.seen().iter().filter(|s| s.body == "CreateItem iki" && s.executed).count(), 1);
+    assert_eq!(server.ntlm_messages(3).len(), 2); // one handshake per post
+    assert_eq!(server.connections(), 2);
+}
+
+#[tokio::test]
+async fn a_rejected_new_handshake_returns_401_without_looping() {
+    let server =
+        start(Behavior { forget_auth_after_response: true, reject_type3_from_conn: Some(2), ..Default::default() }).await;
+    let t = transport(&server);
+    post(&t, &server, "bir").await.unwrap();
+    assert_eq!(post(&t, &server, "iki").await.unwrap().0, 401);
+    assert_eq!(server.ntlm_messages(3).len(), 2);
+    assert!(!server.seen().iter().any(|s| s.body == "iki" && s.executed));
+}
