@@ -74,7 +74,7 @@ impl EwsClient {
                 transport,
                 options,
                 anchor_mailbox: RwLock::new(None),
-                time_zone_id: RwLock::new(None),
+                time_zone_id: RwLock::new(crate::tz::local_windows_zone()),
                 password_refused: AtomicBool::new(false),
                 reachable: watch::Sender::new(true),
                 last_contact: Mutex::new(None),

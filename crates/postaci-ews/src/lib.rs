@@ -9,6 +9,7 @@ pub mod error;
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
 pub mod transport;
+pub mod tz;
 
 pub use client::{ClientOptions, EwsClient};
 pub use error::{EwsError, InputProblem, Unreachable};
