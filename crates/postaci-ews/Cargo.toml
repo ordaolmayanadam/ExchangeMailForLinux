@@ -10,5 +10,13 @@ description = "Exchange Web Services istemcisi (Postacı)"
 fake = []
 
 [dependencies]
+async-trait = "0.1.92"
+bytes = "1.12.2"
 chrono = "0.4.46"
 quick-xml = "0.37"
+tokio = { version = "1.54.1", features = ["sync", "time"] }
+tracing = "0.1.44"
+url = "2.5.9"
+
+[dev-dependencies]
+tokio = { version = "1.54.1", features = ["macros", "rt", "test-util"] }

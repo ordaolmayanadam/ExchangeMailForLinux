@@ -3,3 +3,12 @@
 
 pub mod model;
 pub mod xml;
+pub mod client;
+pub mod error;
+#[cfg(any(test, feature = "fake"))]
+pub mod fake;
+pub mod transport;
+
+pub use client::{ClientOptions, EwsClient};
+pub use error::{EwsError, InputProblem, Unreachable};
+pub use transport::{HttpRequest, HttpResponse, StreamingResponse, Transport, TransportError};
