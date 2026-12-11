@@ -99,4 +99,4 @@ Yalnız okuma, 2026-12-11, WSL, Exchange 15.2:
 - Sonra bütün adımlar geçti. Autodiscover 229 ms, klasör ağacı 342 ms; okuma işlemleri çoğunlukla 60–85 ms; arama (`"test"`) 530 ms, dizin araması 440 ms.
 - Akış aboneliği kuruldu, bir dakika bağlantı kopmadan dinlendi.
 
-Yazma adımları (`--yaz`): _henüz çalıştırılmadı._
+Yazma adımları (`--yaz`), aynı gün: hepsi geçti. Kendine ileti gönderme 218 ms; taslak kaydetme ve kalıcı silme 87 / 72 ms; randevu oluşturma, taşıma, silme 164 / 88 / 111 ms; kişi oluşturma, değiştirme, silme 269 / 98 / 56 ms. Gönderilen deneme iletisi dışında oluşturulan her şey silindi.
