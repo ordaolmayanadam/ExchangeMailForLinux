@@ -1,0 +1,24 @@
+        <m:GetConversationItemsResponse><m:ResponseMessages>
+          <m:GetConversationItemsResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode>
+            <m:Conversation><t:ConversationId Id="C1" /><t:ConversationNodes>
+              <t:ConversationNode><t:Items><t:Message>
+                <t:ItemId Id="I1" ChangeKey="k1" /><t:Subject>Bütçe</t:Subject>
+                <t:From><t:Mailbox><t:Name>Ali Veli</t:Name><t:EmailAddress>ali@sirket.com</t:EmailAddress></t:Mailbox></t:From>
+                <t:DateTimeReceived>2026-10-20T07:00:00Z</t:DateTimeReceived>
+                <t:UniqueBody BodyType="HTML">&lt;html&gt;&lt;body&gt;&lt;p&gt;İlk taslak ekte.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</t:UniqueBody>
+              </t:Message></t:Items></t:ConversationNode>
+              <t:ConversationNode><t:Items><t:Message>
+                <t:ItemId Id="I2" ChangeKey="k2" /><t:Subject>YNT: Bütçe</t:Subject>
+                <t:From><t:Mailbox><t:Name>Ayşe Kaya</t:Name><t:EmailAddress>ayse@sirket.com</t:EmailAddress></t:Mailbox></t:From>
+                <t:DateTimeReceived>2026-10-20T08:00:00Z</t:DateTimeReceived>
+                <t:UniqueBody BodyType="HTML">&lt;p&gt;Rakamlar &lt;b&gt;uygun&lt;/b&gt;.&lt;/p&gt;</t:UniqueBody>
+              </t:Message></t:Items></t:ConversationNode>
+              <t:ConversationNode><t:Items><t:Message>
+                <t:ItemId Id="S1" ChangeKey="s1" /><t:Subject>YNT: Bütçe</t:Subject>
+                <t:From><t:Mailbox><t:Name>Ben</t:Name><t:EmailAddress>ben@sirket.com</t:EmailAddress></t:Mailbox></t:From>
+                <t:DateTimeReceived>2026-10-20T09:00:00Z</t:DateTimeReceived>
+                <t:UniqueBody BodyType="Text">Teşekkürler &lt;script&gt;</t:UniqueBody>
+              </t:Message></t:Items></t:ConversationNode>
+            </t:ConversationNodes></m:Conversation>
+          </m:GetConversationItemsResponseMessage>
+        </m:ResponseMessages></m:GetConversationItemsResponse>

@@ -1,0 +1,7 @@
+        <m:GetConversationItemsResponse><m:ResponseMessages>
+          <m:GetConversationItemsResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode>
+            <m:Conversation><t:ConversationId Id="C3" /><t:ConversationNodes>
+              <t:ConversationNode><t:Items><t:Message><t:ItemId Id="SENT1" /></t:Message><t:Message><t:ItemId Id="IN1" /></t:Message></t:Items></t:ConversationNode>
+            </t:ConversationNodes></m:Conversation>
+          </m:GetConversationItemsResponseMessage>
+        </m:ResponseMessages></m:GetConversationItemsResponse>

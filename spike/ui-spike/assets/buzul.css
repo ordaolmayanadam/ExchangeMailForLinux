@@ -1,0 +1,83 @@
+/* Buzul görünümü — mockups/posta-buzul.html'den alındı. İnternetten hiçbir şey yüklenmez. */
+*,*::before,*::after{box-sizing:border-box}
+html,body,#main{margin:0;height:100%;overflow:hidden;background:transparent}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:default}
+
+/* Buzul paleti: açık ve koyu */
+.win[data-m=light]{color-scheme:light;
+  --bg-a:#b9d4ff;--bg-b:#bdeee6;--bg-c:#d6e4ff;--bg-base:#eef2f8;--panel:#ffffffb8;--panel-solid:#f8fafd;--panel-edge:#ffffffd0;
+  --text:#16202f;--muted:#5d6b80;--icon:#4a5870;--line:#16202f14;--field:#ffffff9c;--hover:#16202f0d;--sel:#ffffff;
+  --accent:#2f6bff;--on-accent:#ffffff;--accent-soft:#2f6bff1a;--accent-text:#1f55e0;--unread:#2f6bff;--unread-soft:#2f6bff1f;
+  --msg-bg:#ffffff;--msg-text:#16202f}
+.win[data-m=dark]{color-scheme:dark;
+  --bg-a:#16306b;--bg-b:#0d4a45;--bg-c:#1a2a5a;--bg-base:#0a0f1a;--panel:#121a2bb0;--panel-solid:#131b2c;--panel-edge:#ffffff14;
+  --text:#e7edf7;--muted:#8d9ab0;--icon:#a3b0c6;--line:#ffffff12;--field:#ffffff0a;--hover:#ffffff0d;--sel:#ffffff16;
+  --accent:#4f86ff;--on-accent:#ffffff;--accent-soft:#4f86ff26;--accent-text:#8db2ff;--unread:#7aa3ff;--unread-soft:#7aa3ff26;
+  --msg-bg:#182236;--msg-text:#e7edf7}
+
+/* pencere */
+.win{--gap:10px;--pr:16px;--ir:10px;--br:10px;--pbg:var(--panel);--blur:blur(22px) saturate(1.4);
+  width:100vw;height:100vh;display:flex;flex-direction:column;overflow:hidden;position:relative;isolation:isolate;
+  background:radial-gradient(900px 600px at 8% 0%,var(--bg-a) 0%,transparent 60%),radial-gradient(800px 700px at 100% 100%,var(--bg-b) 0%,transparent 55%),radial-gradient(700px 500px at 70% 10%,var(--bg-c) 0%,transparent 60%),var(--bg-base);
+  color:var(--text);font-family:system-ui,"Cantarell","Noto Sans",sans-serif;font-size:14px}
+.win.solid{--pbg:var(--panel-solid);--blur:none}
+
+/* başlık çubuğu */
+.tb{height:40px;display:flex;align-items:center;gap:10px;padding:0 6px 0 16px;flex:none;user-select:none;-webkit-user-select:none}
+.tb .logo{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;background:var(--accent);color:var(--on-accent)}
+.tb .logo svg{width:14px;height:14px}
+.tb .name{font-weight:600;font-size:13px}
+.tb .grow{flex:1;align-self:stretch}
+.tog{height:28px;padding:0 10px;border-radius:8px;border:1px solid var(--line);font-size:12.5px;font-weight:600;color:var(--text)}
+.tog:hover{background:var(--hover)}
+.tog[aria-pressed=true]{background:var(--accent);border-color:transparent;color:var(--on-accent)}
+.wc{width:40px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--muted)}
+.wc:hover{background:var(--hover)}.wc.x:hover{background:#e5484d;color:#fff}.wc svg{width:15px;height:15px}
+
+/* kenar tutamaçları: 6 px, sekiz yön */
+.rz{position:fixed;z-index:50}
+.rz.n{top:0;left:6px;right:6px;height:6px;cursor:ns-resize}
+.rz.s{bottom:0;left:6px;right:6px;height:6px;cursor:ns-resize}
+.rz.e{right:0;top:6px;bottom:6px;width:6px;cursor:ew-resize}
+.rz.w{left:0;top:6px;bottom:6px;width:6px;cursor:ew-resize}
+.rz.ne{top:0;right:0;width:6px;height:6px;cursor:nesw-resize}
+.rz.nw{top:0;left:0;width:6px;height:6px;cursor:nwse-resize}
+.rz.se{bottom:0;right:0;width:6px;height:6px;cursor:nwse-resize}
+.rz.sw{bottom:0;left:0;width:6px;height:6px;cursor:nesw-resize}
+
+/* sekmeler ve sayfa */
+.tabs{display:flex;gap:4px;padding:0 var(--gap) var(--gap);flex:none}
+.tabs button{height:30px;padding:0 14px;border-radius:8px;font-weight:600;font-size:13px;color:var(--muted)}
+.tabs button:hover{background:var(--hover)}
+.tabs button.on{background:var(--accent-soft);color:var(--accent-text)}
+.main{flex:1;display:flex;flex-direction:column;min-height:0;padding:0 var(--gap) 0 var(--gap)}
+.page{flex:1;display:grid;grid-template-columns:260px var(--gap) 400px var(--gap) minmax(0,1fr);min-height:0}
+.page.one{grid-template-columns:minmax(0,1fr)}
+.pane{background:var(--pbg);border-radius:var(--pr);display:flex;flex-direction:column;min-height:0;overflow:hidden;
+  box-shadow:0 8px 30px -14px #0b1a3a40;border:1px solid var(--panel-edge);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
+.folders{background:none;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;padding:8px 4px 8px 0}
+.lh{display:flex;align-items:center;gap:8px;padding:14px 16px 8px}
+.lh h2{margin:0;font-size:20px;font-weight:700;letter-spacing:-.01em;flex:1}
+.fi{height:34px;border-radius:var(--ir);display:flex;align-items:center;padding:0 12px;gap:10px;color:var(--text)}
+.fi:hover{background:var(--hover)}.fi.on{background:var(--accent-soft)}
+.fi .n{margin-left:auto;font-size:12px;font-weight:700;color:var(--accent-text)}
+.ph{margin:10px 16px;border-radius:8px;background:var(--line);height:12px}
+.ph.w60{width:60%}.ph.w40{width:40%}.ph.w80{width:80%}
+
+/* sanal liste: satır aralığı mockup'taki .it ile aynı (77 px + 1 px boşluk) */
+.items{flex:1;overflow:auto;padding:0 8px 6px;position:relative}
+.it{position:absolute;left:8px;right:8px;height:77px;display:grid;grid-template-columns:13px 42px minmax(0,1fr);gap:0 8px;
+  padding:8px 12px;border-radius:var(--ir)}
+.it:hover{background:var(--hover)}
+.it .dot{width:8px;height:8px;border-radius:50%;background:var(--unread);margin-top:7px}
+.it .av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent-text);font-weight:700;font-size:13px}
+.it .t{min-width:0;display:flex;flex-direction:column;gap:2px}
+.it .t b,.it .t span,.it .t i{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .t span{font-size:13px}.it .t i{font-style:normal;font-size:12.5px;color:var(--muted)}
+
+/* gövde */
+.body-frame{flex:1;border:0;width:100%;background:var(--msg-bg);border-radius:0 0 var(--pr) var(--pr)}
+
+/* durum satırı */
+.status{height:28px;flex:none;display:flex;align-items:center;gap:18px;padding:0 16px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.win ::-webkit-scrollbar{width:8px;height:8px}.win ::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}.win ::-webkit-scrollbar-track{background:transparent}
