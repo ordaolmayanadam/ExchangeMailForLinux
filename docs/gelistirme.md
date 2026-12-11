@@ -89,7 +89,7 @@ cargo run -p postaci-ews --example ews-check --release            # yalnız okum
 cargo run -p postaci-ews --example ews-check --release -- --yaz   # her adımda onay sorarak yazma
 ```
 
-Program e-postayı, kullanıcı adını ve parolayı sorar. Parola ekranda görünmez ve hiçbir yere yazılmaz; reddedilirse yeniden denenmez. Önce Autodiscover denenir, bulunamazsa EWS adresi sorulur. Ekrana her adımın yalnızca süresi, sayılar ve hata türü gelir. `--yaz` yalnızca kendi oluşturduğu öğelere dokunur: kendinize bir ileti, bir taslak, katılımcısız bir randevu ve bir kişi. Otomatik yanıt yalnızca okunur.
+Program e-postayı, kullanıcı adını ve parolayı sorar. Parola ekranda görünmez ve hiçbir yere yazılmaz; reddedilirse yeniden denenmez. Sunucu yanıt verdiğinde e-posta, kullanıcı adı ve EWS adresi `~/.config/postaci/ews-check.conf` dosyasına (yalnız sizin okuyabileceğiniz biçimde) kaydedilir; sonraki çalıştırmada köşeli parantez içinde önerilir, Enter ile kabul edilir. Parola kaydedilmez. Önce Autodiscover denenir, bulunamazsa EWS adresi sorulur. Ekrana her adımın yalnızca süresi, sayılar ve hata türü gelir. `--yaz` yalnızca kendi oluşturduğu öğelere dokunur: kendinize bir ileti, bir taslak, katılımcısız bir randevu ve bir kişi. Otomatik yanıt yalnızca okunur.
 
 Sonuçlar (adres, ad, konu yazılmaz):
 
