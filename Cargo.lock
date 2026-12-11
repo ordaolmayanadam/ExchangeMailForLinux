@@ -329,6 +329,8 @@ dependencies = [
  "base64",
  "bytes",
  "chrono",
+ "futures-util",
+ "iana-time-zone",
  "quick-xml",
  "tokio",
  "tracing",

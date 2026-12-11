@@ -14,9 +14,10 @@ async-trait = "0.1.92"
 base64 = "0.23.1"
 bytes = "1.12.2"
 chrono = "0.4.46"
+futures-util = { version = "0.3.34", default-features = false, features = ["alloc"] }
 iana-time-zone = "0.1.65"
 quick-xml = "0.37"
-tokio = { version = "1.54.1", features = ["sync", "time"] }
+tokio = { version = "1.54.1", features = ["macros", "sync", "time"] }
 tracing = "0.1.44"
 url = "2.5.9"
 

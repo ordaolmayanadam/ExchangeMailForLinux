@@ -38,6 +38,8 @@ pub enum InputProblem {
     InvalidEmail,
     /// A reply or forward without the message it answers.
     MissingReferenceItem,
+    /// A contact without a given name or surname.
+    NameRequired,
 }
 
 impl EwsError {

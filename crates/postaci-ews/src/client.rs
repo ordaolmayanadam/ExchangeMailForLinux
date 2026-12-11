@@ -1,6 +1,7 @@
 //! The EWS client: the SOAP envelope, time limits, retries and the password lock — the Windows version's
 //! `EwsClient` "SOAP plumbing" region. The operations live in `ops/*`.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
@@ -53,6 +54,9 @@ struct Inner {
     password_refused: AtomicBool,
     reachable: watch::Sender<bool>,
     last_contact: Mutex<Option<DateTime<Local>>>,
+    /// Exchange-internal address (lowercase) → SMTP address, or None when the directory no longer knows it; for the
+    /// session.
+    legacy_addresses: Mutex<HashMap<String, Option<String>>>,
 }
 
 enum SendError {
@@ -78,8 +82,13 @@ impl EwsClient {
                 password_refused: AtomicBool::new(false),
                 reachable: watch::Sender::new(true),
                 last_contact: Mutex::new(None),
+                legacy_addresses: Mutex::new(HashMap::new()),
             }),
         }
+    }
+
+    pub(crate) fn legacy_addresses(&self) -> &Mutex<HashMap<String, Option<String>>> {
+        &self.inner.legacy_addresses
     }
 
     pub fn ews_url(&self) -> &Url {

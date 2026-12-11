@@ -29,6 +29,8 @@ pub enum FakeReply {
 
 enum Entry {
     Reply(FakeReply),
+    /// The answer depends on the request (requests that run at once arrive in any order).
+    Answer(Box<dyn FnOnce(&El) -> String + Send>),
     Stream { status: u16, chunks: Vec<Vec<u8>> },
 }
 
@@ -77,6 +79,13 @@ impl FakeEwsServer {
 
     pub fn on_reply(&self, op: &str, reply: FakeReply) -> &Self {
         self.state.lock().unwrap().ops.entry(op.to_owned()).or_default().push_back(Entry::Reply(reply));
+        self
+    }
+
+    /// Queues an answer made from the request: the closure gets the operation element and returns the inner XML
+    /// of `soap:Body`.
+    pub fn on_fn(&self, op: &str, answer: impl FnOnce(&El) -> String + Send + 'static) -> &Self {
+        self.state.lock().unwrap().ops.entry(op.to_owned()).or_default().push_back(Entry::Answer(Box::new(answer)));
         self
     }
 
@@ -154,11 +163,12 @@ impl FakeEwsServer {
             .unwrap_or_else(|| panic!("no canned response for {url}"));
         let anchor = req.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("X-AnchorMailbox")).map(|(_, v)| v.clone());
         let name = op.name.clone();
-        s.requests.push(op);
+        s.requests.push(op.clone());
         s.headers.push(header);
         s.http_headers.push(req.headers.clone());
         s.anchors.push(anchor);
         match s.ops.get_mut(&name).and_then(VecDeque::pop_front) {
+            Some(Entry::Answer(f)) => Entry::Reply(FakeReply::Status(200, envelope(&f(&op)))),
             Some(e) => e,
             None => panic!("no canned response for {name}"),
         }
@@ -186,6 +196,7 @@ impl Transport for FakeEwsServer {
         match self.take(&req) {
             Entry::Reply(r) => resolve(r).await.map(|(status, body)| HttpResponse { status, body }),
             Entry::Stream { status, chunks } => Ok(HttpResponse { status, body: chunks.concat() }),
+            Entry::Answer(_) => unreachable!("answers are made in take"),
         }
     }
 
@@ -196,6 +207,7 @@ impl Transport for FakeEwsServer {
                 (s, vec![body])
             }
             Entry::Stream { status, chunks } => (status, chunks),
+            Entry::Answer(_) => unreachable!("answers are made in take"),
         };
         let (tx, rx) = tokio::sync::mpsc::channel(chunks.len().max(1));
         for c in chunks {
