@@ -15,6 +15,9 @@ static GATE: Mutex<()> = Mutex::new(());
 /// Writes "`operation`: `detail`" with the local time. `detail` is a result or an error kind
 /// ("Unreachable(Timeout)", "401", "1.2 s"), never mail content or a name.
 pub fn log(operation: &str, detail: &str) {
+    if cfg!(test) {
+        return; // tests never write to the real log
+    }
     write_to(&crate::paths::state_dir(), chrono::Local::now().naive_local(), &format!("{operation}: {detail}"));
 }
 

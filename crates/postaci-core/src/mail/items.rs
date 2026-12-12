@@ -141,9 +141,10 @@ impl MessageItemViewModel {
     }
 
     /// A faint stand-in row under a conversation opened while its messages are on their way; it can't be selected.
-    pub fn for_placeholder(parent: &MessageItemViewModel) -> MessageItemViewModel {
+    /// `index` tells the stand-ins of one conversation apart.
+    pub fn for_placeholder(parent: &MessageItemViewModel, index: usize) -> MessageItemViewModel {
         let summary = MailSummary {
-            item_id: ItemId::new("", None),
+            item_id: ItemId::new(index.to_string(), None),
             subject: String::new(),
             from: None,
             display_to: String::new(),
@@ -163,7 +164,7 @@ impl MessageItemViewModel {
     /// What tells the row apart in the list (and keeps it selected across changes).
     pub fn key(&self) -> String {
         match (&self.conversation, &self.parent, self.is_placeholder) {
-            (_, Some((p, _)), true) => format!("placeholder:{p}"),
+            (_, Some((p, _)), true) => format!("placeholder:{p}:{}", self.id.id),
             (Some(c), _, _) => format!("conversation:{}", c.conversation_id),
             (None, Some((p, _)), false) => format!("{p}/{}", self.id.id),
             (None, None, _) => self.id.id.clone(),
@@ -595,7 +596,7 @@ mod tests {
         assert_eq!(child.date_text(&now()), list_date(&yesterday, &now(), false));
         assert_eq!(child.date_text(&now()), "Çar 16:00");
         assert_eq!(child.group_key(&now()), parent.group_key(&now()));
-        let placeholder = MessageItemViewModel::for_placeholder(&parent);
+        let placeholder = MessageItemViewModel::for_placeholder(&parent, 0);
         assert!(placeholder.is_placeholder && placeholder.is_child());
         assert_eq!(placeholder.accessible_name(&now()), text(S::Mail_LoadingMessage));
         assert_ne!(placeholder.key(), child.key());

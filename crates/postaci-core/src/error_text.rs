@@ -5,6 +5,21 @@ pub use postaci_ews::EwsError;
 use postaci_ews::{InputProblem, Unreachable};
 
 /// The text for an error, in the interface language.
+/// The error's kind for the diagnostics log ("Unreachable", "Server"): never its text, which may name mail.
+pub fn kind(e: &EwsError) -> &'static str {
+    match e {
+        EwsError::Server { .. } => "Server",
+        EwsError::PasswordRefused => "PasswordRefused",
+        EwsError::Unreachable(_) => "Unreachable",
+        EwsError::Tls(_) => "Tls",
+        EwsError::UnexpectedResponse { .. } => "UnexpectedResponse",
+        EwsError::EmptyResponse => "EmptyResponse",
+        EwsError::Malformed(_) => "Malformed",
+        EwsError::AutodiscoverNotFound(_) => "AutodiscoverNotFound",
+        EwsError::InvalidInput(_) => "InvalidInput",
+    }
+}
+
 pub fn describe(e: &EwsError) -> String {
     match e {
         EwsError::Server { code, message } => {
