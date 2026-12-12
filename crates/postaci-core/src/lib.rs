@@ -7,6 +7,8 @@ pub mod diagnostics;
 pub mod error_text;
 pub mod format;
 pub mod login;
+pub mod mail;
+pub mod message_html;
 pub mod model;
 pub mod paths;
 pub mod preferences;

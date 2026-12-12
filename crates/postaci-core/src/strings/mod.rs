@@ -55,6 +55,15 @@ pub fn fmt(s: S, args: &[&dyn std::fmt::Display]) -> String {
     fmt_in(s, language(), args)
 }
 
+/// The count in the text for one or for more ("1 ek", "3 ek"; "1 attachment", "3 attachments").
+pub fn count(n: i64, one: S, other: S) -> String {
+    count_in(language(), n, one, other)
+}
+
+pub fn count_in(lang: Lang, n: i64, one: S, other: S) -> String {
+    fmt_in(if n == 1 { one } else { other }, lang, &[&n])
+}
+
 pub fn fmt_in(s: S, lang: Lang, args: &[&dyn std::fmt::Display]) -> String {
     let template = text_in(s, lang);
     let mut out = String::with_capacity(template.len());
@@ -119,6 +128,13 @@ mod tests {
         // "{0} eklenemedi: {1}"
         let s = all().iter().copied().find(|s| text_in(*s, Lang::Tr) == "{0} eklenemedi: {1}").unwrap();
         assert_eq!(fmt_in(s, Lang::Tr, &[&"rapor.pdf", &"çok büyük"]), "rapor.pdf eklenemedi: çok büyük");
+    }
+
+    #[test]
+    fn a_count_picks_the_one_text_for_one() {
+        assert_eq!(count_in(Lang::En, 1, S::Mail_AttachmentCount_One, S::Mail_AttachmentCount), "1 attachment");
+        assert_eq!(count_in(Lang::En, 3, S::Mail_AttachmentCount_One, S::Mail_AttachmentCount), "3 attachments");
+        assert_eq!(count(2, S::Mail_AttachmentCount_One, S::Mail_AttachmentCount), "2 ek");
     }
 
     #[test]
