@@ -10,4 +10,5 @@
   <data name="TitleBar_Maximize" xml:space="preserve"><value>Ekranı kapla</value></data>
   <data name="TitleBar_Restore" xml:space="preserve"><value>Önceki boyutuna getir</value></data>
   <data name="TitleBar_Close" xml:space="preserve"><value>Kapat</value></data>
+  <data name="Nav_Toggle" xml:space="preserve"><value>Gezinme menüsü</value></data>
 </root>

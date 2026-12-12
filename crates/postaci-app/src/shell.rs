@@ -1,14 +1,29 @@
-//! The window's frame: the theme, the title bar and (from Task 13) the page.
+//! The window's frame (C# `MainWindow` + `ShellPage`): the theme and title bar, then either the sign-in page or the
+//! signed-in shell, with its navigation rail, the automatic-reply banner and the page. The shell keeps the mail up to
+//! date: the streaming connection, the poll as a fallback, and connecting again when the server answers again.
 
 use crate::args::Args;
+use crate::bind::use_model;
+use crate::icons::{svg, Icon};
+use crate::pages::login::LoginPage;
+use crate::pages::Shared;
+use crate::session::{first_screen, login_after_refusal, FirstScreen};
+use crate::shortcuts::{self, Command, KeyPress, Page, Pane};
 use crate::theme::{is_dark, use_system_dark, ThemeRoot};
 use crate::titlebar::{ResizeEdges, TitleBar};
 use crate::window::ButtonLayout;
 use dioxus::prelude::*;
 use postaci_core::app_info;
+use postaci_core::auto_reply::AutoReplyViewModel;
+use postaci_core::login::LoginViewModel;
+use postaci_core::mail::main::{MailEvent, MainViewModel};
+use postaci_core::mail::watcher::MailboxWatcher;
 use postaci_core::preferences::UserPreferences;
+use postaci_core::session::MailSession;
+use postaci_core::strings::{text, S};
 use postaci_core::theme::default_palette;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 /// What `main` learned before the window opened.
 pub struct Startup {
@@ -29,21 +44,199 @@ impl Startup {
     }
 }
 
+#[derive(Clone, PartialEq)]
+enum Screen {
+    Login(Shared<LoginViewModel>),
+    Signed(Shared<MailSession>),
+}
+
 #[component]
 pub fn App() -> Element {
     let startup = Startup::get();
     let system_dark = use_system_dark();
     let dark = is_dark(startup.preferences.theme, system_dark());
     let own_title_bar = !startup.preferences.system_title_bar;
+    let mut screen = use_signal(|| match first_screen(&startup.args) {
+        FirstScreen::Login(vm) => Screen::Login(Shared(Arc::new(vm))),
+        FirstScreen::Signed(session) => Screen::Signed(Shared(Arc::new(session))),
+    });
     rsx! {
         ThemeRoot { palette: default_palette().clone(), dark,
             if own_title_bar {
                 TitleBar { title: app_info::NAME, layout: startup.layout.clone() }
             }
-            div { class: "content" }
+            match screen() {
+                Screen::Login(vm) => rsx! {
+                    LoginPage { vm, on_connected: move |session| screen.set(Screen::Signed(session)) }
+                },
+                Screen::Signed(session) => rsx! {
+                    ShellView { session,
+                        // The server refused the password while signed in: back to the sign-in page to type it again.
+                        on_password_refused: move |_| screen.set(Screen::Login(Shared(Arc::new(login_after_refusal(&Startup::get().args))))) }
+                },
+            }
             if own_title_bar {
                 ResizeEdges {}
             }
         }
     }
+}
+
+/// How often the mail is checked when the streaming connection says nothing (the preference, at least 15 s).
+fn poll_interval(preferences: &UserPreferences) -> Duration {
+    Duration::from_secs(u64::from(preferences.refresh_interval_seconds.max(15)))
+}
+
+#[component]
+fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>) -> Element {
+    let mail = use_hook(|| Shared(Arc::new(MainViewModel::new(session.0.clone()))));
+    let auto_reply = use_hook(|| Shared(Arc::new(AutoReplyViewModel::new(session.0.clone()))));
+    let mut page = use_signal(|| Page::Mail);
+    let mut nav_open = use_signal(|| false);
+    let (m, a, s) = (mail.clone(), auto_reply.clone(), session.clone());
+    // Kept for as long as the shell is shown; dropping it stops the streaming connection.
+    let _watcher = use_hook(move || {
+        let (mail, auto_reply, session) = (m, a, s);
+        let first = mail.clone();
+        spawn(async move { first.initialize().await });
+        let reply = auto_reply.clone();
+        spawn(async move { reply.load().await });
+        let mut events = mail.events();
+        spawn(async move {
+            while let Ok(event) = events.recv().await {
+                if let MailEvent::PasswordRefused = event {
+                    on_password_refused.call(());
+                    break;
+                }
+            }
+        });
+        // The poll: also loads what could not be loaded while offline.
+        let polled = mail.clone();
+        let interval = poll_interval(&session.preferences.snapshot());
+        spawn(async move {
+            let mut ticks = tokio::time::interval_at(tokio::time::Instant::now() + interval, interval);
+            loop {
+                ticks.tick().await;
+                if polled.state().read(|s| s.is_offline) { polled.reconnect().await } else { polled.background_refresh().await; }
+            }
+        });
+        // Exchange's own notifications refresh at once; the poll above stays as the fallback.
+        let watched = mail.0.as_ref().clone();
+        let watcher = Arc::new(MailboxWatcher::start(session.client.clone(), move |events| {
+            if watched.concerns_mail(&events) {
+                let mail = watched.clone();
+                tokio::spawn(async move { mail.background_refresh().await });
+            }
+        }));
+        // A lost connection shows in the folder pane; when the server answers again, what could not load loads now.
+        let mut reachability = session.client.reachability();
+        let (reached, woken) = (mail.clone(), watcher.clone());
+        reached.set_reachable(session.client.is_reachable());
+        spawn(async move {
+            while reachability.changed().await.is_ok() {
+                let reachable = *reachability.borrow_and_update();
+                let was_offline = reached.state().read(|s| s.is_offline);
+                reached.set_reachable(reachable);
+                if reachable && was_offline {
+                    woken.wake();
+                    reached.reconnect().await;
+                }
+            }
+        });
+        watcher
+    });
+    let reply_state = use_model(auto_reply.state());
+    let to_inbox = mail.clone();
+    let turn_off = auto_reply.clone();
+    let on_key = move |e: KeyboardEvent| {
+        let key = e.key().to_string();
+        let mods = e.modifiers();
+        let press = KeyPress { key: &key, ctrl: mods.ctrl(), shift: mods.shift(), alt: mods.alt() };
+        let Some(command) = shortcuts::handle(press) else { return };
+        e.prevent_default();
+        match command {
+            // Calendar and Contacts come with their stages; their keys do nothing until then.
+            Command::GoTo(Page::Mail) => page.set(Page::Mail),
+            Command::GoTo(_) => {}
+            Command::GoToInbox => {
+                page.set(Page::Mail);
+                to_inbox.go_to_inbox();
+            }
+            Command::NextPane | Command::PreviousPane => {
+                spawn(move_focus(command == Command::NextPane));
+            }
+        }
+    };
+    let rail_class = if nav_open() { "rail open" } else { "rail" };
+    rsx! {
+        div { class: "shell", onkeydown: on_key,
+            nav { class: "{rail_class}", "data-pane": "navigation", "aria-label": text(S::Shortcuts_GroupNavigation),
+                button { class: "rail-item", title: text(S::Nav_Toggle), "aria-label": text(S::Nav_Toggle),
+                    "aria-expanded": "{nav_open()}", onclick: move |_| nav_open.toggle(),
+                    span { class: "ic", dangerous_inner_html: svg("menu", 18) } }
+                button { class: if page() == Page::Mail { "rail-item on" } else { "rail-item" }, title: text(S::Nav_Mail),
+                    "aria-current": if page() == Page::Mail { "page" } else { "false" }, onclick: move |_| page.set(Page::Mail),
+                    Icon { name: "mail", size: 18 } span { class: "rail-label", {text(S::Nav_Mail)} } }
+                button { class: "rail-item", title: text(S::Nav_Calendar), disabled: true,
+                    Icon { name: "calendar-days", size: 18 } span { class: "rail-label", {text(S::Nav_Calendar)} } }
+                button { class: "rail-item", title: text(S::Nav_Contacts), disabled: true,
+                    Icon { name: "users", size: 18 } span { class: "rail-label", {text(S::Nav_Contacts)} } }
+                div { class: "grow" }
+                button { class: "rail-item", title: text(S::Nav_Settings), disabled: true,
+                    Icon { name: "settings", size: 18 } span { class: "rail-label", {text(S::Nav_Settings)} } }
+            }
+            div { class: "page-area",
+                if let Some(banner) = reply_state.banner_text() {
+                    div { class: "bar warning", role: "status",
+                        Icon { name: "triangle-alert", size: 16 }
+                        span { class: "grow", "{banner}" }
+                        if let Some(error) = &reply_state.error_message { span { class: "muted", "{error}" } }
+                        button { class: "btn", disabled: !reply_state.can_turn_off(),
+                            onclick: move |_| { let vm = turn_off.clone(); spawn(async move { vm.turn_off().await }); },
+                            {text(S::AutoReply_TurnOff)} }
+                    }
+                }
+                div { class: "page-host",
+                    match page() {
+                        Page::Mail => rsx! { MailPageHost { mail: mail.clone() } },
+                        _ => rsx! {},
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The mail page; Task 14 fills it.
+#[component]
+fn MailPageHost(mail: Shared<MainViewModel>) -> Element {
+    let state = use_model(mail.state());
+    rsx! {
+        div { class: "pane", "data-pane": "folders", tabindex: "-1",
+            div { class: "lh", h2 { {state.selected().map(|f| f.display_name()).unwrap_or_default()} } }
+        }
+    }
+}
+
+/// F6 / Shift+F6: the page says which pane has the focus, the next one gets it.
+async fn move_focus(forward: bool) {
+    const PANES: [(Pane, &str); 4] =
+        [(Pane::Navigation, "navigation"), (Pane::Folders, "folders"), (Pane::List, "list"), (Pane::Reading, "reading")];
+    let mut eval = document::eval(
+        "const p = document.activeElement && document.activeElement.closest('[data-pane]');
+         const present = [...document.querySelectorAll('[data-pane]')].map(e => e.dataset.pane);
+         dioxus.send([p ? p.dataset.pane : '', present]);
+         const target = await dioxus.recv();
+         const el = document.querySelector(`[data-pane=\"${target}\"]`);
+         if (el) { (el.querySelector('[aria-current=page], [aria-selected=true], button, [tabindex]') || el).focus(); }",
+    );
+    let Ok((current, present)) = eval.recv::<(String, Vec<String>)>().await else { return };
+    let panes: Vec<Pane> = PANES.iter().filter(|(_, name)| present.iter().any(|p| p == name)).map(|(p, _)| *p).collect();
+    if panes.is_empty() {
+        return;
+    }
+    let current = PANES.iter().find(|(_, name)| *name == current).map_or(panes[panes.len() - 1], |(p, _)| *p);
+    let next = shortcuts::next_pane(&panes, current, forward);
+    let name = PANES.iter().find(|(p, _)| *p == next).map(|(_, n)| *n).unwrap_or("navigation");
+    let _ = eval.send(name);
 }

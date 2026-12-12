@@ -5,13 +5,13 @@ use postaci_app::args::Args;
 use postaci_app::shell::{App, Startup};
 use postaci_app::{window, APP_CSS};
 use postaci_core::app_info;
-use postaci_core::preferences::{AppTheme, UserPreferences};
+use postaci_core::preferences::AppTheme;
 use postaci_core::strings::{lang_from_preference, set_language};
 
 fn main() {
     let args = Args::from_env();
-    // Task 13 reads preferences.json (for --demo from a folder of its own); until then the defaults.
-    let mut preferences = UserPreferences::default();
+    // With --demo, from a folder of its own.
+    let mut preferences = postaci_app::session::settings_store(&args).load_preferences();
     if let Some(language) = &args.demo_language {
         preferences.language = language.clone();
     }

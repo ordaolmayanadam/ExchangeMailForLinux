@@ -10,13 +10,22 @@ description = "Postacı: on-prem Exchange için Linux posta, takvim ve kişiler 
 name = "postaci"
 path = "src/main.rs"
 
+[features]
+default = ["demo"]
+# The made-up mailbox of --demo (the Windows version builds it only in Debug).
+demo = ["dep:postaci-demo"]
+
 [dependencies]
 postaci-core = { path = "../postaci-core" }
 postaci-ews = { path = "../postaci-ews" }
+postaci-demo = { path = "../postaci-demo", optional = true }
 dioxus = { version = "0.7.10", features = ["desktop"] }
 tokio = { version = "1.54.1", features = ["sync", "time", "rt", "macros", "process"] }
+secrecy = "0.10.3"
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3", default-features = false, features = ["async-secret-service", "tokio", "crypto-rust"] }
 ashpd = { version = "0.12.3", default-features = false, features = ["tokio"] }
 futures-util = "0.3"
 # The same version and backend as dioxus-desktop: the XDG portal, so the dialog is the desktop's own.
@@ -24,4 +33,5 @@ rfd = { version = "0.17.2", default-features = false, features = ["xdg-portal"] 
 url = "2.5.9"
 
 [dev-dependencies]
+dioxus-ssr = "0.7.10"
 tokio = { version = "1.54.1", features = ["sync", "time", "rt", "macros", "test-util"] }

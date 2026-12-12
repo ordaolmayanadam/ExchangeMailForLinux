@@ -478,6 +478,7 @@ pub enum S {
     Nav_Contacts,
     Nav_Mail,
     Nav_Settings,
+    Nav_Toggle,
     Notification_NewMessage,
     Notification_NewMessages,
     Notification_NewMessages_One,
@@ -727,7 +728,7 @@ pub enum S {
     Tray_UnreadTooltip_One,
 }
 
-pub(crate) const COUNT: usize = 721;
+pub(crate) const COUNT: usize = 722;
 
 pub(crate) static ALL: [S; COUNT] = [
     S::A11y_Collapsed,
@@ -1204,6 +1205,7 @@ pub(crate) static ALL: [S; COUNT] = [
     S::Nav_Contacts,
     S::Nav_Mail,
     S::Nav_Settings,
+    S::Nav_Toggle,
     S::Notification_NewMessage,
     S::Notification_NewMessages,
     S::Notification_NewMessages_One,
@@ -1928,6 +1930,7 @@ pub(crate) static TR: [&str; COUNT] = [
     r#"Kişiler"#,
     r#"Posta"#,
     r#"Ayarlar"#,
+    r#"Gezinme menüsü"#,
     r#"Yeni ileti"#,
     r#"{0} yeni ileti"#,
     r#"{0} yeni ileti"#,
@@ -2652,6 +2655,7 @@ pub(crate) static EN: [&str; COUNT] = [
     r#"Contacts"#,
     r#"Mail"#,
     r#"Settings"#,
+    r#"Navigation menu"#,
     r#"New message"#,
     r#"{0} new messages"#,
     r#"{0} new message"#,

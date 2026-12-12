@@ -9,4 +9,5 @@
   <data name="TitleBar_Maximize" xml:space="preserve"><value>Maximize</value></data>
   <data name="TitleBar_Restore" xml:space="preserve"><value>Restore down</value></data>
   <data name="TitleBar_Close" xml:space="preserve"><value>Close</value></data>
+  <data name="Nav_Toggle" xml:space="preserve"><value>Navigation menu</value></data>
 </root>

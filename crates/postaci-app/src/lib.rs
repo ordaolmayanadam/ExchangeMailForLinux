@@ -5,7 +5,12 @@ pub mod args;
 pub mod bind;
 pub mod desktop;
 pub mod icons;
+pub mod pages;
+pub mod session;
+#[cfg(target_os = "linux")]
+pub mod keyring_store;
 pub mod shell;
+pub mod shortcuts;
 pub mod theme;
 pub mod titlebar;
 pub mod window;

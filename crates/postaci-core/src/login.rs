@@ -155,6 +155,24 @@ impl LoginViewModel {
         }
     }
 
+    /// The sign-in page after the server refused the password while signed in (C# `ShowLogin(autoConnect: false)`):
+    /// the saved account's fields, an empty password and the reason. It never connects by itself, so the refused
+    /// password in the keyring is not sent again (enough wrong passwords lock the account).
+    pub fn after_password_refused(
+        store: SettingsStore,
+        credentials: Arc<dyn CredentialStore>,
+        transports: Arc<dyn TransportFactory>,
+        clock: Clock,
+    ) -> LoginViewModel {
+        let mut login = LoginViewModel::new(store, credentials, transports, clock);
+        login.can_auto_connect = false;
+        login.state.update(|s| {
+            s.password = SecretString::from("");
+            s.error_message = Some(text(S::Mail_PasswordRefused).to_owned());
+        });
+        login
+    }
+
     pub fn state(&self) -> &Model<LoginState> {
         &self.state
     }
@@ -645,5 +663,25 @@ mod tests {
             tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         }
         panic!("never happened");
+    }
+
+    #[tokio::test]
+    async fn after_the_server_refused_the_password_it_is_asked_for_not_tried_again() {
+        let s = setup();
+        s.store.save(&AccountSettings { email: ADDRESS.into(), ews_url: EWS_URL.into(), ..Default::default() }).unwrap();
+        s.credentials.save_password(ADDRESS, &SecretString::from("eski")).unwrap();
+        let login = LoginViewModel::after_password_refused(
+            s.store.clone(),
+            s.credentials.clone(),
+            Arc::new(Fake(s.server.clone())),
+            Clock::system(),
+        );
+        // The keyring's password was the refused one: it is not tried again, the user types the new one.
+        assert!(!login.can_auto_connect());
+        login.state().read(|l| {
+            assert_eq!(l.email, ADDRESS);
+            assert_eq!(l.password.expose_secret(), "");
+            assert_eq!(l.error_message.as_deref(), Some(text(S::Mail_PasswordRefused)));
+        });
     }
 }
