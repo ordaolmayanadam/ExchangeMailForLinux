@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts of the Linux version that differ from the Windows version's Strings.resx, or that it lacks: they name
+     Linux's parts (the system keyring) instead of Windows'. tools/gen-strings.ps1 lays these over Strings.resx. -->
+<root>
+  <data name="Login_PasswordRequired" xml:space="preserve"><value>Parolanızı girin.</value></data>
+  <data name="Login_RememberPasswordHint" xml:space="preserve"><value>Bu bilgisayarda, sistem anahtarlığında saklanır.</value></data>
+  <data name="Login_KeyringUnavailable" xml:space="preserve"><value>Sistem anahtarlığı bulunamadı (GNOME Anahtarlığı, KWallet ya da KeePassXC gibi), bu yüzden parola hatırlanamaz.</value></data>
+  <data name="Credentials_WriteFailed" xml:space="preserve"><value>Parola sistem anahtarlığına yazılamadı ({0}).</value></data>
+</root>

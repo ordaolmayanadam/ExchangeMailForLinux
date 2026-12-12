@@ -1,5 +1,6 @@
 # Produces crates/postaci-core/src/strings/generated.rs from the Windows version's resource files, so the Linux version
-# shows the same texts under the same keys. Run from the repository root in PowerShell 7:
+# shows the same texts under the same keys. crates/postaci-core/strings/Linux.resx and Linux.en.resx are laid over them:
+# texts that name Linux's parts instead of Windows' (the keyring), and texts only the Linux version has. Run from the repository root in PowerShell 7:
 #   pwsh tools/gen-strings.ps1 -Source D:\dev\code\ExchangeMail\src\ExchangeMail.Core\Localization
 # Strings.resx is Turkish (the neutral culture), Strings.en.resx English. A key missing from one file takes the other
 # file's text, and the script says so.
@@ -24,6 +25,11 @@ function Rust-Literal([string] $s) {
 
 $tr = Read-Resx (Join-Path $Source 'Strings.resx')
 $en = Read-Resx (Join-Path $Source 'Strings.en.resx')
+$linux = Join-Path $PSScriptRoot '..\crates\postaci-core\strings'
+$linuxTr = Read-Resx (Join-Path $linux 'Linux.resx')
+$linuxEn = Read-Resx (Join-Path $linux 'Linux.en.resx')
+foreach ($k in $linuxTr.Keys) { $tr[$k] = $linuxTr[$k] }
+foreach ($k in $linuxEn.Keys) { $en[$k] = $linuxEn[$k] }
 $keys = @($tr.Keys) + @($en.Keys) | Sort-Object -Unique -CaseSensitive
 $bad = $keys | Where-Object { $_ -notmatch '^[A-Za-z_][A-Za-z0-9_]*$' }
 if ($bad) { throw "Keys that are not Rust identifiers: $($bad -join ', ')" }

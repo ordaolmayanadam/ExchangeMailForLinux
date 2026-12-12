@@ -4,7 +4,9 @@
 pub mod app_info;
 pub mod clock;
 pub mod diagnostics;
+pub mod error_text;
 pub mod format;
+pub mod login;
 pub mod model;
 pub mod paths;
 pub mod preferences;
