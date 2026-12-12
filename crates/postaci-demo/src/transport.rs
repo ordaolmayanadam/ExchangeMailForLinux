@@ -339,7 +339,7 @@ impl Server<'_> {
                         .child(t("AttachmentId").attr("Id", a.id.clone()))
                         .child(t("Name").text(a.name.clone()))
                         .child(t("ContentType").text(a.content_type.clone()))
-                        .child(t("Content").text(STANDARD.encode("Postacı demo attachment".as_bytes()))),
+                        .child(t("Content").text(STANDARD.encode(a.content.as_deref().unwrap_or("Postacı demo attachment".as_bytes())))),
                 ),
             ),
             None => error("GetAttachment", "ErrorAttachmentNotFound", "The attachment does not exist."),
@@ -355,7 +355,8 @@ impl Server<'_> {
                     .child(t("Name").text(a.name.clone()))
                     .child(t("ContentType").text(a.content_type.clone()))
                     .child(t("Size").text(a.size.to_string()))
-                    .child(t("IsInline").text("false"))
+                    .opt(a.content_id.clone().map(|id| t("ContentId").text(id)))
+                    .child(t("IsInline").text(a.content_id.is_some().to_string()))
             }))
         });
         t("Message")
@@ -368,7 +369,7 @@ impl Server<'_> {
             .opt(attachments)
             .child(t("DateTimeReceived").text(utc(&msg.received)))
             .child(t("DateTimeSent").text(utc(&msg.received)))
-            .child(t("HasAttachments").text((!msg.attachments.is_empty()).to_string()))
+            .child(t("HasAttachments").text(msg.has_files().to_string()))
             .child(t("Importance").text(msg.importance.clone()))
             .child(t("DisplayTo").text(msg.to.iter().map(|p| p.name.as_str()).collect::<Vec<_>>().join("; ")))
             .child(t("Preview").text(msg.preview()))
@@ -415,7 +416,7 @@ impl Server<'_> {
                 .child(t("MessageCount").text(in_folder.len().to_string()))
                 .child(t("GlobalMessageCount").text(all.len().to_string()))
                 .child(t("UnreadCount").text(in_folder.iter().filter(|m| !m.is_read).count().to_string()))
-                .child(t("HasAttachments").text(all.iter().any(|m| !m.attachments.is_empty()).to_string()))
+                .child(t("HasAttachments").text(all.iter().any(|m| m.has_files()).to_string()))
                 .child(t("Importance").text(if in_folder.iter().any(|m| m.importance == "High") { "High" } else { "Normal" }))
                 .child(t("ItemIds").children(in_folder.iter().map(|m| item_id(&m.id))))
         });
@@ -526,7 +527,7 @@ fn message_matches(query: Option<&str>, msg: &DemoMessage) -> bool {
     query.split(' ').filter(|w| !w.is_empty()).all(|term| match term.to_lowercase().as_str() {
         "isread:false" => !msg.is_read,
         "isread:true" => msg.is_read,
-        "hasattachment:true" | "hasattachment:yes" => !msg.attachments.is_empty(),
+        "hasattachment:true" | "hasattachment:yes" => msg.has_files(),
         "importance:high" => msg.importance == "High",
         _ => matches(Some(term.trim_matches('"')), &[&msg.subject, &msg.from.name, &preview]),
     })
@@ -710,5 +711,30 @@ mod tests {
         tokio::time::sleep(Duration::from_secs(95)).await;
         assert_eq!(transport.mailbox().messages.len(), before + 3);
         drop(arrivals);
+    }
+
+    #[tokio::test]
+    async fn a_message_carries_its_own_picture_and_one_from_the_web() {
+        let client = demo(Lang::Tr).client();
+        let items = client.find_items("inbox", 0, 50, None).await.unwrap().items;
+        let mut found = None;
+        for item in items {
+            let detail = client.get_item(&item.item_id).await.unwrap();
+            if detail.attachments.iter().any(|a| a.is_inline) {
+                // Only a picture in the body: no paperclip in the list, as Exchange reports it.
+                assert!(!item.has_attachments);
+                found = Some(detail);
+                break;
+            }
+        }
+        let detail = found.expect("a message with a picture in its body");
+        let picture = detail.attachments.iter().find(|a| a.is_inline).unwrap();
+        let cid = picture.content_id.clone().unwrap();
+        assert!(detail.body.contains(&format!("cid:{}", cid.trim_matches(['<', '>']))));
+        // From a domain that never resolves: "Resimleri göster" in the demo reaches no one.
+        assert!(detail.body.contains("https://images.demo.invalid/"));
+        let content = client.get_attachment(picture).await.unwrap();
+        assert!(content.content.starts_with(b"<svg"));
+        assert_eq!(content.content_type.as_deref(), Some("image/svg+xml"));
     }
 }

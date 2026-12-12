@@ -1,6 +1,6 @@
 //! Draws a page to a static HTML file with the app's CSS and palette, to look at the layout in a browser without the
 //! window (the window cannot be captured from WSLg). Uses the demo mailbox only.
-//! `cargo run -p postaci-app --example preview -- login|mail light|dark out.html [error|conv|search|offline]`
+//! `cargo run -p postaci-app --example preview -- login|mail light|dark out.html [error|conv|search|offline|empty|multi|att|remote]`
 
 use dioxus::prelude::*;
 use postaci_app::pages::login::LoginPage;
@@ -9,6 +9,7 @@ use postaci_app::theme::ThemeRoot;
 use postaci_app::mail::MailPage;
 use postaci_core::clock::Clock;
 use postaci_core::mail::main::MainViewModel;
+use postaci_core::preferences::AppTheme;
 use postaci_core::session::MailSession;
 use postaci_core::settings::AccountSettings;
 use postaci_core::login::LoginViewModel;
@@ -67,6 +68,11 @@ async fn main() {
         }
     }
     let mail = if page == "mail" { Some(Shared(Arc::new(mail_page(args.get(3).map(String::as_str)).await))) } else { None };
+    // The page reads the theme from the preferences (the window has no desktop scheme here).
+    if let Some(mail) = &mail {
+        let theme = if dark { AppTheme::Dark } else { AppTheme::Light };
+        mail.session().preferences.update(|p| p.theme = theme);
+    }
     let mut dom = VirtualDom::new_with_props(Preview, Root { page, dark, login: Shared(Arc::new(login)), mail });
     dom.rebuild_in_place();
     let body = dioxus_ssr::render(&dom);
@@ -100,6 +106,25 @@ async fn mail_page(state: Option<&str>) -> MainViewModel {
         }
         Some("search") => mail.search("rapor").await,
         Some("offline") => mail.set_reachable(false),
+        Some("empty") => {}
+        Some("multi") => {
+            let keys: Vec<String> = mail.state().read(|s| s.messages.iter().take(3).map(|m| m.key()).collect());
+            mail.set_selection(&keys);
+        }
+        // The first message with attachments, or with remote pictures held back.
+        Some(wanted @ ("att" | "remote")) => {
+            let keys: Vec<String> = mail.state().read(|s| s.messages.iter().map(|m| m.key()).collect());
+            for key in keys {
+                mail.select_message(Some(&key));
+                settle(&mail).await;
+                let found = mail.state().read(|s| {
+                    s.current.as_ref().is_some_and(|c| if wanted == "att" { c.has_several_attachments() } else { c.show_remote_content_banner() })
+                });
+                if found {
+                    break;
+                }
+            }
+        }
         _ => {
             let key = mail.state().read(|s| s.messages.get(1).map(|m| m.key()));
             mail.select_message(key.as_deref());

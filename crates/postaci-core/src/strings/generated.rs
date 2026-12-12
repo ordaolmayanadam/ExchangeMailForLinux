@@ -135,6 +135,7 @@ pub enum S {
     Common_EndBeforeStart,
     Common_InvalidEmail,
     Common_LoadMore,
+    Common_MoreOptions,
     Common_NoSubject,
     Common_Off,
     Common_On,
@@ -394,6 +395,7 @@ pub enum S {
     Mail_MeetingInvitation,
     Mail_MeetingInvitationHint,
     Mail_MeetingResponse,
+    Mail_MessageBody,
     Mail_MoreRecipients,
     Mail_Move,
     Mail_MoveEllipsis,
@@ -730,7 +732,7 @@ pub enum S {
     Tray_UnreadTooltip_One,
 }
 
-pub(crate) const COUNT: usize = 724;
+pub(crate) const COUNT: usize = 726;
 
 pub(crate) static ALL: [S; COUNT] = [
     S::A11y_Collapsed,
@@ -864,6 +866,7 @@ pub(crate) static ALL: [S; COUNT] = [
     S::Common_EndBeforeStart,
     S::Common_InvalidEmail,
     S::Common_LoadMore,
+    S::Common_MoreOptions,
     S::Common_NoSubject,
     S::Common_Off,
     S::Common_On,
@@ -1123,6 +1126,7 @@ pub(crate) static ALL: [S; COUNT] = [
     S::Mail_MeetingInvitation,
     S::Mail_MeetingInvitationHint,
     S::Mail_MeetingResponse,
+    S::Mail_MessageBody,
     S::Mail_MoreRecipients,
     S::Mail_Move,
     S::Mail_MoveEllipsis,
@@ -1591,6 +1595,7 @@ pub(crate) static TR: [&str; COUNT] = [
     r#"Bitiş zamanı başlangıçtan sonra olmalı."#,
     r#"Geçerli bir e-posta adresi girin."#,
     r#"Daha fazla yükle"#,
+    r#"Diğer seçenekler"#,
     r#"(Konu yok)"#,
     r#"Kapalı"#,
     r#"Açık"#,
@@ -1850,6 +1855,7 @@ pub(crate) static TR: [&str; COUNT] = [
     r#"Toplantı daveti"#,
     r#"Yanıtınız düzenleyene gönderilir ve toplantı takviminize işlenir."#,
     r#"Toplantı yanıtı"#,
+    r#"İleti gövdesi"#,
     r#"ve {0} kişi daha"#,
     r#"Taşı"#,
     r#"Taşı…"#,
@@ -2318,6 +2324,7 @@ pub(crate) static EN: [&str; COUNT] = [
     r#"The end time must be after the start time."#,
     r#"Enter a valid email address."#,
     r#"Load more"#,
+    r#"More options"#,
     r#"(No subject)"#,
     r#"Off"#,
     r#"On"#,
@@ -2577,6 +2584,7 @@ pub(crate) static EN: [&str; COUNT] = [
     r#"Meeting invitation"#,
     r#"Your response is sent to the organizer and the meeting is added to your calendar."#,
     r#"Meeting response"#,
+    r#"Message body"#,
     r#"and {0} more"#,
     r#"Move"#,
     r#"Move…"#,

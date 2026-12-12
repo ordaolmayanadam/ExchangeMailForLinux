@@ -29,6 +29,10 @@ pub struct DemoAttachment {
     pub name: String,
     pub content_type: String,
     pub size: i64,
+    /// A picture the body shows (`cid:`), with the angle brackets Exchange gives it.
+    pub content_id: Option<String>,
+    /// What GetAttachment sends; a line of text when none.
+    pub content: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -82,6 +86,19 @@ struct Extra {
     cc: Vec<DemoPerson>,
     same_conversation: bool,
     html: Option<String>,
+}
+
+/// The warehouse plan the demo's picture shows.
+const WAREHOUSE_SVG: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"320\" height=\"160\" viewBox=\"0 0 320 160\">\
+<rect width=\"320\" height=\"160\" rx=\"12\" fill=\"#E8F1FB\"/><path d=\"M60 124V70l100-40 100 40v54z\" fill=\"#2E75B6\"/>\
+<rect x=\"130\" y=\"86\" width=\"60\" height=\"38\" fill=\"#FFFFFF\"/>\
+<text x=\"160\" y=\"148\" font-family=\"sans-serif\" font-size=\"14\" text-anchor=\"middle\" fill=\"#1F3B57\">Gebze</text></svg>";
+
+impl DemoMessage {
+    /// Files attached, not only pictures the body shows (Exchange's HasAttachments).
+    pub fn has_files(&self) -> bool {
+        self.attachments.iter().any(|a| a.content_id.is_none())
+    }
 }
 
 impl DemoMailbox {
@@ -215,7 +232,7 @@ impl DemoMailbox {
     }
 
     fn file(&mut self, tr: &str, en: &str, content_type: &str, size: i64) -> DemoAttachment {
-        DemoAttachment { id: self.new_id("attachment"), name: self.t(tr, en), content_type: content_type.into(), size }
+        DemoAttachment { id: self.new_id("attachment"), name: self.t(tr, en), content_type: content_type.into(), size, content_id: None, content: None }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -346,6 +363,29 @@ impl DemoMailbox {
             ("Merhaba,\n\nŞirket hesabınızın parolasının süresi 7 gün içinde dolacak. Windows'ta Ctrl+Alt+Del → Parolayı değiştir ile yenileyebilirsiniz.",
              "Hello,\n\nYour company account password expires in 7 days. You can renew it in Windows with Ctrl+Alt+Del → Change a password."),
             Extra::default());
+        // A picture of its own in the body and one from the web, which waits for "Resimleri göster" (from a domain
+        // that never resolves, so the demo reaches no one).
+        let at = self.ago(3, 9, 40);
+        let picture = DemoAttachment {
+            id: self.new_id("attachment"),
+            name: "depo.svg".into(),
+            content_type: "image/svg+xml".into(),
+            size: WAREHOUSE_SVG.len() as i64,
+            content_id: Some("<depo-plan@demo>".into()),
+            content: Some(WAREHOUSE_SVG.as_bytes().to_vec()),
+        };
+        let words = self.t("Gebze'deki yeni depomuz bu sabah açıldı. Yerleşim planı ve açılıştan bir kare aşağıda.",
+            "Our new warehouse in Gebze opened this morning. The layout plan and a shot from the opening are below.");
+        let (plan, shot) = (self.t("Depo yerleşim planı", "Warehouse layout plan"), self.t("Açılış", "The opening"));
+        let html = text::html(&words, Some(&mert.name)).replace(
+            "</body>",
+            &format!("<p><img src=\"cid:depo-plan@demo\" alt=\"{plan}\" width=\"320\" height=\"160\"></p>\
+                      <p><img src=\"https://images.demo.invalid/acilis.jpg\" alt=\"{shot}\" width=\"320\" height=\"160\"></p></body>"),
+        );
+        self.add(&mut list, "inbox", &mert, &[&me], at,
+            ("Yeni depo açıldı", "The new warehouse is open"),
+            ("", ""),
+            Extra { html: Some(html), attachments: vec![picture], ..Extra::default() });
         let at = self.ago(3, 14, 0);
         let deck = self.file("Rota_Sonuclari.pptx", "Route_Results.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation", 1_204_224);
         self.add(&mut list, "routes", &elif, &[&me, &mert], at,

@@ -52,6 +52,8 @@ pub fn prepare(body: &str, opts: &BodyOptions) -> String {
     let body = if scheme_dark { dark::apply(body, &opts.dark_background) } else { body.to_owned() };
     let body = CID.replace_all(&body, "${prefix}postaci://cid/");
     let body = REFRESH.replace_all(&body, "${open}data-blocked=${quote}refresh");
+    // A link opens through the frame, where the app catches it: a target of its own would ask for a window.
+    let body = TARGET.replace_all(&body, "${open}");
 
     let remote = if opts.allow_remote { " https: http:" } else { "" };
     let mut head = format!(
@@ -269,6 +271,7 @@ macro_rules! pattern {
 
 pattern!(CID, r#"(?i)(?P<prefix>(?:\bsrc|\bbackground)\s*=\s*["']?\s*|url\(\s*["']?\s*)cid:"#);
 pattern!(REFRESH, r#"(?i)(?P<open><meta\b[^>]*?)\bhttp-equiv\s*=\s*(?P<quote>["']?)\s*refresh"#);
+pattern!(TARGET, r#"(?i)(?P<open><(?:a|area|form)\b[^>]*?)\s+target\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)"#);
 pattern!(REMOTE, r#"(?i)(?:src|background)\s*=\s*["']?\s*https?://|url\(\s*["']?\s*https?://"#);
 pattern!(BODY_CONTENT, r"(?is)<body[^>]*>(.*)</body>");
 pattern!(BODY_TAG, r"(?i)<body\b[^>]*>");
@@ -495,5 +498,18 @@ mod tests {
         assert!(html.contains("&lt;b&gt;Elif&lt;/b&gt;"));
         assert!(html.contains("&lt;i&gt;önizleme&lt;/i&gt;"));
         assert!(!html.contains("<b>Elif"));
+    }
+
+    #[test]
+    fn links_open_through_the_frame_whatever_their_target() {
+        let html = prepare(
+            r#"<a href="https://a.example" target="_blank">a</a><A HREF='https://b.example' TARGET='_top' class=x>b</A><area target=x href="https://c.example"><p>target="_blank"</p>"#,
+            &options(),
+        );
+        assert!(!Regex::new(r"(?i)<(a|area)\b[^>]*\btarget").unwrap().is_match(&html), "{html}");
+        assert!(html.contains(r#"<a href="https://a.example">a</a>"#), "{html}");
+        assert!(html.contains("class=x"), "{html}");
+        // Text that only looks like the attribute stays.
+        assert!(html.contains(r#"<p>target="_blank"</p>"#), "{html}");
     }
 }

@@ -2,6 +2,7 @@
 
 use dioxus::desktop::{Config, LogicalSize, WindowBuilder};
 use postaci_app::args::Args;
+use postaci_app::mail::protocol;
 use postaci_app::shell::{App, Startup};
 use postaci_app::{window, APP_CSS};
 use postaci_core::app_info;
@@ -33,6 +34,9 @@ fn main() {
         )
         .with_menu(None)
         .with_disable_context_menu(true)
-        .with_custom_head(format!("<style>{APP_CSS}</style>"));
+        .with_custom_head(format!("<style>{APP_CSS}</style>"))
+        // The message frame's pictures and attachments; the frame never leaves its own document.
+        .with_asynchronous_custom_protocol("postaci", |_id, request, responder| protocol::handle(request, responder))
+        .with_navigation_handler(protocol::allow_navigation);
     dioxus::LaunchBuilder::desktop().with_cfg(config).launch(App);
 }

@@ -42,6 +42,35 @@ pub fn tag(kind: FileKind) -> Option<&'static str> {
     }
 }
 
+/// The tags' colors (C# `FileExcelBrush` … `FileTagTextBrush`, the same in both themes): the Office apps' own, so
+/// they come with the file kinds rather than with a color set.
+const TAG_COLORS: [(&str, &str); 5] = [
+    ("excel", "#107C41"),
+    ("word", "#185ABD"),
+    ("powerpoint", "#C43E1C"),
+    ("pdf", "#C42B1C"),
+    ("tag-text", "#FFFFFF"),
+];
+
+/// The tags' colors as CSS variables (`--file-excel` …), for the window's root.
+pub fn css_variables() -> String {
+    TAG_COLORS.iter().map(|(key, color)| format!("--file-{key}: {color};")).collect::<Vec<_>>().join(" ")
+}
+
+/// The kind's name in the page's classes (`file-icon excel`).
+pub fn css_class(kind: FileKind) -> &'static str {
+    match kind {
+        FileKind::Other => "other",
+        FileKind::Excel => "excel",
+        FileKind::Word => "word",
+        FileKind::PowerPoint => "powerpoint",
+        FileKind::Pdf => "pdf",
+        FileKind::Image => "image",
+        FileKind::Archive => "archive",
+        FileKind::Item => "item",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -67,5 +96,17 @@ mod tests {
     #[test]
     fn an_attached_message_is_an_item_whatever_its_name() {
         assert_eq!(kind_of("Toplanti.pdf", true), FileKind::Item);
+    }
+
+    #[test]
+    fn file_tags_take_the_office_colors() {
+        let css = css_variables();
+        assert!(css.contains("--file-excel: #107C41;"));
+        assert!(css.contains("--file-word: #185ABD;"));
+        assert!(css.contains("--file-powerpoint: #C43E1C;"));
+        assert!(css.contains("--file-pdf: #C42B1C;"));
+        assert!(css.contains("--file-tag-text: #FFFFFF;"));
+        assert_eq!(css_class(FileKind::Excel), "excel");
+        assert_eq!(css_class(FileKind::Item), "item");
     }
 }

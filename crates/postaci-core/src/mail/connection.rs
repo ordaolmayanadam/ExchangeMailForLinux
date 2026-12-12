@@ -37,6 +37,16 @@ impl MainViewModel {
         self.inner.state.update(|s| s.error_message = None);
     }
 
+    /// What the page did (C# `ViewModel.StatusText = …`: an attachment saved, where).
+    pub fn show_status(&self, text: String) {
+        self.inner.state.update(|s| s.status_text = text);
+    }
+
+    /// What the page could not do, in the error bar (C# `ViewModel.ErrorMessage = …`).
+    pub fn show_error(&self, message: String) {
+        self.inner.state.update(|s| s.error_message = Some(message));
+    }
+
     /// Whether the server answers, as the client last saw (the app passes network changes on).
     pub fn set_reachable(&self, reachable: bool) {
         if reachable {
@@ -625,5 +635,15 @@ mod tests {
         vm.state().update(|s| s.error_message = Some("Sunucu meşgul".into()));
         vm.dismiss_error();
         assert_eq!(vm.state().read(|s| s.error_message.clone()), None);
+    }
+
+    #[tokio::test]
+    async fn the_page_reports_what_it_did_with_an_attachment() {
+        let server = FakeEwsServer::new();
+        let vm = open(&server).await;
+        vm.show_status("Kaydedildi: /tmp/a.pdf".into());
+        assert_eq!(vm.state().read(|s| s.status_text.clone()), "Kaydedildi: /tmp/a.pdf");
+        vm.show_error("Ek açılamadı".into());
+        assert_eq!(vm.state().read(|s| s.error_message.clone()), Some("Ek açılamadı".into()));
     }
 }

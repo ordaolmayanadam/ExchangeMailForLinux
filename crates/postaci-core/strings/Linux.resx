@@ -13,4 +13,6 @@
   <data name="Nav_Toggle" xml:space="preserve"><value>Gezinme menüsü</value></data>
   <data name="Search_Clear" xml:space="preserve"><value>Aramayı temizle</value></data>
   <data name="Search_Go" xml:space="preserve"><value>Ara</value></data>
+  <data name="Common_MoreOptions" xml:space="preserve"><value>Diğer seçenekler</value></data>
+  <data name="Mail_MessageBody" xml:space="preserve"><value>İleti gövdesi</value></data>
 </root>

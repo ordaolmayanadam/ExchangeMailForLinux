@@ -3,7 +3,7 @@
 
 use dioxus::prelude::*;
 use postaci_core::preferences::AppTheme;
-use postaci_core::format::avatar;
+use postaci_core::format::{avatar, file_kind};
 use postaci_core::theme::{css_variables, Palette};
 
 /// Dark or light: the preference, or the desktop's color scheme when it says "system".
@@ -38,10 +38,19 @@ pub fn use_system_dark() -> Signal<bool> {
     dark
 }
 
+/// The desktop's color scheme, for the parts that follow the theme themselves (the message body).
+#[derive(Clone, Copy)]
+pub struct SystemDark(pub Signal<bool>);
+
 /// The window's root: the palette's variables, the Buzul background, and glass panels unless `transparent` is off.
 #[component]
 pub fn ThemeRoot(palette: Palette, dark: bool, #[props(default = true)] transparent: bool, children: Element) -> Element {
-    let variables = format!("{} {}", css_variables(&palette, dark, transparent), avatar::css_variables(dark));
+    let variables = format!(
+        "{} {} {}",
+        css_variables(&palette, dark, transparent),
+        avatar::css_variables(dark),
+        file_kind::css_variables()
+    );
     let scheme = if dark { "dark" } else { "light" };
     let class = if transparent { "win" } else { "win solid" };
     rsx! {

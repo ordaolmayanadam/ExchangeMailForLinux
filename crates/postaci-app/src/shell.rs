@@ -10,7 +10,7 @@ use crate::pages::login::LoginPage;
 use crate::pages::Shared;
 use crate::session::{first_screen, login_after_refusal, FirstScreen};
 use crate::shortcuts::{self, Command, KeyPress, Page, Pane};
-use crate::theme::{is_dark, use_system_dark, ThemeRoot};
+use crate::theme::{is_dark, use_system_dark, SystemDark, ThemeRoot};
 use crate::titlebar::{ResizeEdges, TitleBar};
 use crate::window::ButtonLayout;
 use dioxus::prelude::*;
@@ -55,6 +55,7 @@ enum Screen {
 pub fn App() -> Element {
     let startup = Startup::get();
     let system_dark = use_system_dark();
+    use_context_provider(|| SystemDark(system_dark));
     let dark = is_dark(startup.preferences.theme, system_dark());
     let own_title_bar = !startup.preferences.system_title_bar;
     let mut screen = use_signal(|| match first_screen(&startup.args) {

@@ -2,9 +2,15 @@
 //! splitters between them whose widths are kept; the page's keyboard shortcuts; the question asked before what cannot
 //! be undone.
 
+pub mod attachments;
+pub mod body;
 pub mod columns;
 pub mod folders;
+pub mod header;
 pub mod list;
+pub mod move_picker;
+pub mod protocol;
+pub mod reading;
 pub mod row;
 pub mod undo_bar;
 pub mod vlist;
@@ -16,6 +22,7 @@ use columns::Column;
 use dioxus::prelude::*;
 use folders::FolderPane;
 use list::ListPane;
+use reading::ReadingPane;
 use postaci_core::mail::main::{Confirmation, MainViewModel};
 use postaci_core::strings::{text, S};
 use std::sync::Arc;
@@ -106,6 +113,9 @@ pub fn MailPage(mail: Shared<MainViewModel>) -> Element {
     });
     use_context_provider(|| asker.clone());
     let photos = use_hook(|| Shared(Arc::new(mail.session().photos.clone())));
+    // The message frame's pictures and attachments come from this page's open message.
+    use_hook(|| protocol::serve(Some(mail.0.as_ref().clone())));
+    use_drop(|| protocol::serve(None));
     let row_photos = prefs.show_sender_photos.then(|| photos.clone());
 
     let mut folder_w = use_signal(|| columns::FOLDERS.restored(prefs.mail_folder_pane_width));
@@ -147,11 +157,11 @@ pub fn MailPage(mail: Shared<MainViewModel>) -> Element {
             Splitter { column: columns::FOLDERS, width: folder_w, label: text(S::Mail_FolderPane),
                 on_start: move |x| drag.set(Some(Drag { folders: true, start_x: x, start_w: *folder_w.peek() })),
                 on_saved: { let save = save_width.clone(); move |w| save(true, w) } }
-            ListPane { mail: mail.clone(), photos: row_photos }
+            ListPane { mail: mail.clone(), photos: row_photos.clone() }
             Splitter { column: columns::LIST, width: list_w, label: text(S::Mail_ListPane),
                 on_start: move |x| drag.set(Some(Drag { folders: false, start_x: x, start_w: *list_w.peek() })),
                 on_saved: move |w| save_width(false, w) }
-            section { class: "pane reading", "data-pane": "reading", tabindex: "-1", "aria-label": text(S::Mail_ReadingPane) }
+            ReadingPane { mail: mail.clone(), photos: row_photos }
             if let Some(d) = drag() {
                 // While a splitter is dragged, a cover takes the mouse so the panes under it do not.
                 div { class: "drag-cover",

@@ -12,9 +12,11 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:defa
 .win.solid{--blur:none}
 .content{flex:1;min-height:0;display:flex;padding:0 var(--gap) var(--gap)}
 
-/* cam panel */
-.pane{background:var(--panel);border-radius:var(--pr);display:flex;flex-direction:column;min-height:0;overflow:hidden;
-  box-shadow:0 8px 30px -14px color-mix(in srgb,var(--text) 25%,transparent);border:1px solid var(--panel-edge);
+/* cam panel: the blur sits on a layer of its own, so a menu at the pointer (position:fixed) inside a pane is placed
+   and stacked by the window, not by the pane */
+.pane{position:relative;border-radius:var(--pr);display:flex;flex-direction:column;min-height:0;overflow:hidden;
+  box-shadow:0 8px 30px -14px color-mix(in srgb,var(--text) 25%,transparent);border:1px solid var(--panel-edge)}
+.pane::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--panel);
   -webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
 
 /* simgeler */
@@ -222,7 +224,68 @@ button:disabled{opacity:.45}
 .undo button{font-weight:600;height:30px;padding:0 12px;border-radius:6px;border:1px solid var(--line);background:var(--field)}
 .undo button:hover{background:var(--hover)}
 .status{border-top:1px solid var(--line);padding:8px 16px;font-size:12px;color:var(--muted)}
-.reading{min-width:0}
+.reading{min-width:0;container-type:inline-size}
+.reading-bar{display:flex;align-items:center;gap:2px;padding:6px 8px;flex:none;min-height:44px}
+.btn.ghost{background:none;border-color:transparent;font-weight:500}
+.btn.ghost:hover:not(:disabled){background:var(--hover)}
+.bar-sep{width:1px;height:20px;background:var(--line);margin:0 6px;flex:none}
+.anchor{position:relative;display:inline-flex}
+.anchor .menu.below{position:absolute;top:38px;right:0}
+.move-picker{position:absolute;top:38px;left:0;z-index:61;width:300px;padding:6px;border-radius:10px;background:var(--panel-solid);
+  border:1px solid var(--panel-edge);box-shadow:0 12px 32px -12px color-mix(in srgb,var(--text) 35%,transparent);display:flex;flex-direction:column;gap:4px}
+.move-picker input{height:32px;border-radius:8px;border:1px solid var(--line);background:var(--field);color:var(--text);padding:0 10px;font:inherit;margin:4px 4px 0}
+.move-list{max-height:380px;overflow:auto;display:flex;flex-direction:column}
+.move-item{display:flex;align-items:center;gap:10px;min-height:32px;padding:0 10px;border-radius:6px;text-align:left;color:var(--text)}
+.move-item span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.move-item:hover{background:var(--hover)}
+.move-head{padding:8px 10px 2px;font-size:12px;font-weight:600;color:var(--muted)}
+.reading-empty{margin:auto;padding:0 24px 64px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
+.reading-empty p{margin:0;color:var(--muted)}
+.reading-empty small{color:var(--muted);font-size:12px}
+.reading-empty .link{align-self:center}
+.multi-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:8px}
+.multi-actions .move-picker{left:50%;transform:translateX(-50%)}
+.reading-loading{margin:auto}
+.reading-loading .spinner{width:32px;height:32px;border-width:3px}
+.reading-head{padding:4px 24px 12px;display:flex;flex-direction:column;gap:12px;flex:none;max-height:55%;overflow:auto}
+.msg-head{display:flex;flex-direction:column;gap:4px}
+.subject-line{display:flex;align-items:flex-start;gap:12px}
+.importance{color:var(--importance);display:grid;place-items:center;height:28px;flex:none}
+.subject{margin:0;flex:1;min-width:0;font-size:20px;font-weight:600;line-height:28px;overflow-wrap:anywhere;user-select:text}
+.btn.toggle{flex:none}
+.btn.toggle.on{background:var(--accent-soft);color:var(--accent-text);border-color:transparent}
+@container (max-width:560px){.light-label{display:none}.btn.toggle{width:34px;padding:0}}
+.thread-line{display:flex;align-items:center;gap:12px;color:var(--muted)}
+.thread-line small{font-size:12px}
+.link.small{font-size:12px}
+.sender{display:flex;gap:12px;margin-top:8px}
+.sender-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.from-line{display:flex;align-items:baseline;gap:8px;min-width:0}
+.from-name{flex:none;max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.from-address{flex:1;min-width:0;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:text}
+.from-date{flex:none;margin-left:auto;color:var(--muted);font-size:12px}
+.to-line{display:flex;gap:8px;font-size:12px}
+.to-line .label{flex:none;color:var(--muted)}
+.to-line small:last-child{overflow-wrap:anywhere;user-select:text}
+.attachments{display:flex;flex-direction:column;gap:4px}
+.att-summary{display:flex;align-items:center;gap:12px;font-size:12px;color:var(--muted)}
+.att-cards{display:flex;flex-wrap:wrap;gap:8px;max-height:140px;overflow:auto}
+.att-card{width:240px;display:flex;align-items:stretch;border:1px solid var(--line);border-radius:8px;background:var(--field);overflow:hidden}
+.att-card:hover{background:var(--hover)}
+.att-open{flex:1;min-width:0;display:flex;align-items:center;gap:8px;padding:4px 0 4px 8px;text-align:left;color:var(--text)}
+.att-text{display:flex;flex-direction:column;min-width:0}
+.att-name{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.att-text small{font-size:12px;color:var(--muted)}
+.att-more{width:28px;flex:none;display:grid;place-items:center;border-left:1px solid var(--line);color:var(--icon)}
+.file-tag{flex:none;display:grid;place-items:center;border-radius:3px;color:var(--file-tag-text);font-weight:700;line-height:1}
+.file-tag.excel{background:var(--file-excel)}
+.file-tag.word{background:var(--file-word)}
+.file-tag.powerpoint{background:var(--file-powerpoint)}
+.file-tag.pdf{background:var(--file-pdf)}
+.file-icon{flex:none;display:grid;place-items:center;color:var(--icon)}
+.info-bar{display:flex;align-items:center;gap:10px;padding:6px 6px 6px 12px;border-radius:var(--ir);background:var(--accent-soft);color:var(--text);font-size:13px}
+.body-wrap{flex:1;min-height:0;margin:0 12px 12px;border-radius:var(--ir);overflow:hidden;border:1px solid var(--line);background:var(--message-background)}
+.message-frame{display:block;width:100%;height:100%;border:0;background:transparent}
 
 /* onay penceresi */
 .scrim{position:fixed;inset:0;z-index:70;display:grid;place-items:center;background:color-mix(in srgb,var(--text) 25%,transparent)}
