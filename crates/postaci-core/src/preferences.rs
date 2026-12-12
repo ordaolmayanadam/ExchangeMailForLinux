@@ -1,0 +1,171 @@
+//! User-adjustable behaviour, stored in preferences.json beside settings.json (C# `UserPreferences`).
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum MarkAsReadMode {
+    #[default]
+    WhenSelected,
+    AfterDelay,
+    Never,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum AppTheme {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+/// The same fields and JSON names as the Windows version's preferences.json; a field the file leaves out takes its
+/// default, an unknown one is ignored.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct UserPreferences {
+    pub mark_as_read: MarkAsReadMode,
+    pub mark_as_read_delay_seconds: u32,
+    pub refresh_interval_seconds: u32,
+    pub always_show_remote_images: bool,
+    /// Plain-text signature from earlier versions; superseded by `signature_html`.
+    pub signature: String,
+    pub signature_html: String,
+    pub theme: AppTheme,
+    /// In the dark theme, messages without colors of their own (and the editors) are shown dark too.
+    pub dark_message_bodies: bool,
+    pub show_notifications: bool,
+    pub show_reminders: bool,
+    /// Hosts of the organization's own meeting servers, recognized for "Join meeting".
+    pub meeting_hosts: String,
+    pub minimize_to_tray: bool,
+    pub monochrome_tray_icon: bool,
+    pub tray_hint_shown: bool,
+    pub ui_font_family: String,
+    /// Interface text size in percent of the default.
+    pub ui_text_scale: u32,
+    pub reading_font_family: String,
+    pub reading_font_override: bool,
+    /// Reading pane zoom in percent.
+    pub reading_zoom: u32,
+    pub compose_font_family: String,
+    pub compose_font_size: u32,
+    /// Pane widths in pixels set with the column splitters; 0 = the layout's default.
+    pub mail_folder_pane_width: u32,
+    pub mail_list_pane_width: u32,
+    pub calendar_sidebar_width: u32,
+    pub calendar_detail_pane_width: u32,
+    pub contacts_list_pane_width: u32,
+    pub compact_folder_list: bool,
+    /// Message rows with less spacing and without the preview line.
+    pub compact_message_list: bool,
+    pub show_sender_photos: bool,
+    pub conversation_view: bool,
+    /// A mail search looks in all folders rather than the open one (the last choice is kept).
+    pub search_all_folders: bool,
+    /// Folders mail was last moved to (ids, most recent first), offered at the top of Move.
+    pub recent_move_folders: Vec<String>,
+    /// Folders whose subfolders are hidden in the folder list, by id.
+    pub collapsed_folders: Vec<String>,
+    pub recent_emojis: Vec<String>,
+    pub quiet_hours_enabled: bool,
+    /// "HH:mm".
+    pub quiet_start: String,
+    pub quiet_end: String,
+    pub quiet_weekends: bool,
+    pub quiet_in_meetings: bool,
+    pub notify_high_importance: bool,
+    pub attachment_reminder: bool,
+    /// "tr", "en", or empty to follow the system.
+    pub language: String,
+    /// Name of the color set in use; empty or unknown = the default set.
+    pub color_set: String,
+}
+
+impl Default for UserPreferences {
+    fn default() -> Self {
+        UserPreferences {
+            mark_as_read: MarkAsReadMode::WhenSelected,
+            mark_as_read_delay_seconds: 5,
+            refresh_interval_seconds: 60,
+            always_show_remote_images: false,
+            signature: String::new(),
+            signature_html: String::new(),
+            theme: AppTheme::System,
+            dark_message_bodies: true,
+            show_notifications: true,
+            show_reminders: true,
+            meeting_hosts: String::new(),
+            minimize_to_tray: true,
+            monochrome_tray_icon: false,
+            tray_hint_shown: false,
+            ui_font_family: String::new(),
+            ui_text_scale: 100,
+            reading_font_family: String::new(),
+            reading_font_override: false,
+            reading_zoom: 100,
+            compose_font_family: String::new(),
+            compose_font_size: 11,
+            mail_folder_pane_width: 0,
+            mail_list_pane_width: 0,
+            calendar_sidebar_width: 0,
+            calendar_detail_pane_width: 0,
+            contacts_list_pane_width: 0,
+            compact_folder_list: true,
+            compact_message_list: false,
+            show_sender_photos: true,
+            conversation_view: false,
+            search_all_folders: false,
+            recent_move_folders: Vec::new(),
+            collapsed_folders: Vec::new(),
+            recent_emojis: Vec::new(),
+            quiet_hours_enabled: false,
+            quiet_start: "18:00".to_owned(),
+            quiet_end: "09:00".to_owned(),
+            quiet_weekends: false,
+            quiet_in_meetings: false,
+            notify_high_importance: true,
+            attachment_reminder: true,
+            language: String::new(),
+            color_set: String::new(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_preference_fields_take_defaults() {
+        let p: UserPreferences = serde_json::from_str(r#"{ "MarkAsRead": "Never", "Theme": "Dark", "Unknown": 1 }"#).unwrap();
+        assert_eq!(p.mark_as_read, MarkAsReadMode::Never);
+        assert_eq!(p.theme, AppTheme::Dark);
+        assert_eq!(p.mark_as_read_delay_seconds, 5);
+        assert_eq!(p.refresh_interval_seconds, 60);
+        assert!(p.dark_message_bodies);
+        assert!(p.show_notifications);
+        assert!(p.compact_folder_list);
+        assert!(!p.compact_message_list);
+        assert!(p.show_sender_photos);
+        assert_eq!(p.quiet_start, "18:00");
+        assert_eq!(p.quiet_end, "09:00");
+        assert_eq!(p.compose_font_size, 11);
+        assert_eq!(p.reading_zoom, 100);
+        assert_eq!(p.ui_text_scale, 100);
+        assert!(p.notify_high_importance);
+        assert!(p.attachment_reminder);
+        assert_eq!(p.language, "");
+    }
+
+    #[test]
+    fn the_defaults_match_the_windows_version() {
+        let p = UserPreferences::default();
+        assert_eq!(p.mark_as_read, MarkAsReadMode::WhenSelected);
+        assert_eq!(p.theme, AppTheme::System);
+        assert!(p.minimize_to_tray);
+        assert!(!p.conversation_view);
+        assert!(!p.search_all_folders);
+        assert!(p.recent_move_folders.is_empty());
+        assert_eq!(p.mail_folder_pane_width, 0);
+    }
+}

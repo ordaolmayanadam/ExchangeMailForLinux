@@ -1,5 +1,16 @@
 //! Postacı's state and behaviour, without the interface: the Rust counterpart of `ExchangeMail.ViewModels` and its
 //! texts. Nothing here depends on Dioxus or on the desktop; the app asks for those through traits.
 
+pub mod app_info;
+pub mod clock;
+pub mod diagnostics;
 pub mod format;
+pub mod model;
+pub mod paths;
+pub mod preferences;
+pub mod session;
+pub mod settings;
 pub mod strings;
+
+#[cfg(test)]
+pub(crate) mod test_dir;

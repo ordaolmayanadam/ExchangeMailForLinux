@@ -10,6 +10,11 @@ description = "Postacı'nın arayüzden bağımsız durumu ve davranışı"
 postaci-ews = { path = "../postaci-ews" }
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
 regex = "1"
+secrecy = "0.10.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1.54.1", features = ["sync", "time", "rt", "macros"] }
 
 [dev-dependencies]
 postaci-ews = { path = "../postaci-ews", features = ["fake"] }
+tokio = { version = "1.54.1", features = ["sync", "time", "rt", "macros", "test-util"] }
