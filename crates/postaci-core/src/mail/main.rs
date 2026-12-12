@@ -5,7 +5,8 @@ use crate::error_text::{describe, kind};
 use crate::mail::cache::Entry;
 use crate::mail::cache::ReadingCache;
 use crate::mail::folders::{flatten_tree, is_inside, FolderViewModel};
-use crate::mail::items::{AttachmentViewModel, MessageDetailViewModel, MessageItemViewModel};
+use crate::mail::items::{AttachmentViewModel, MessageDetailViewModel, MessageItemViewModel, ResultFolder};
+use crate::mail::search::{self, MergedSearch, SearchScope};
 use crate::mail::list::{MailFilter, MailFilters, MailState};
 use crate::model::Model;
 use crate::preferences::MarkAsReadMode;
@@ -66,6 +67,8 @@ struct Work {
     /// Conversations whose messages are on their way in the background.
     threads_coming: HashMap<String, (u64, watch::Receiver<bool>)>,
     coming_id: u64,
+    /// The search in all folders being shown, for its next page.
+    merged: Option<MergedSearch>,
 }
 
 struct KnownThread {
@@ -121,8 +124,8 @@ async fn wait_done(coming: Option<watch::Receiver<bool>>) {
 
 impl MainViewModel {
     pub fn new(session: Arc<MailSession>) -> MainViewModel {
-        let conversation_view = session.preferences.read(|p| p.conversation_view);
-        let state = MailState { account_email: session.account.email.clone(), is_conversation_view: conversation_view, ..MailState::default() };
+        let (conversation_view, search_all_folders) = session.preferences.read(|p| (p.conversation_view, p.search_all_folders));
+        let state = MailState { account_email: session.account.email.clone(), is_conversation_view: conversation_view, search_all_folders, ..MailState::default() };
         MainViewModel {
             inner: Arc::new(Inner {
                 session,
@@ -233,9 +236,7 @@ impl MainViewModel {
         }
         self.inner.state.update(|s| {
             s.selected_folder = Some(id.to_owned());
-            s.search_text.clear();
-            s.active_query = None;
-            s.filters = MailFilters::NONE;
+            s.reset_search();
         });
         self.reload_list();
     }
@@ -316,7 +317,10 @@ impl MainViewModel {
     async fn load_messages(&self, folder: FolderViewModel, reset: bool, offset: i32, generation: u64) {
         let result = if self.inner.state.read(MailState::uses_conversations) {
             self.load_conversations(&folder, reset, offset, generation).await
+        } else if self.inner.state.read(MailState::searches_all_folders) {
+            self.load_merged(reset, generation).await
         } else {
+            self.work().merged = None;
             self.load_items(&folder, reset, offset, generation).await
         };
         if !self.is_list(generation) {
@@ -339,7 +343,7 @@ impl MainViewModel {
 
     /// The words and filters as the server's query; none while not searching.
     fn server_query(&self) -> Option<String> {
-        None
+        self.inner.state.read(MailState::server_query)
     }
 
     async fn load_items(&self, folder: &FolderViewModel, reset: bool, offset: i32, generation: u64) -> Result<(), EwsError> {
@@ -362,6 +366,7 @@ impl MainViewModel {
             s.has_more = !page.is_last_page;
             // While searching the count is in the title.
             s.status_text = if s.is_search_active() { String::new() } else { list_count(page.total_count, S::Mail_ItemCount_One, S::Mail_ItemCount) };
+            s.result_count = s.is_search_active().then_some(page.total_count);
             s.is_offline = false;
         });
         Ok(())
@@ -897,11 +902,16 @@ impl MainViewModel {
         self.reload_list();
     }
 
+
     /// Turns a filter on or off; the list loads again.
     pub fn set_filter(&self, filter: MailFilter, on: bool) {
         let changed = self.inner.state.update(|s| {
             let filters = s.filters.with(filter, on);
-            std::mem::replace(&mut s.filters, filters) != filters
+            let changed = std::mem::replace(&mut s.filters, filters) != filters;
+            if changed {
+                s.search_changed();
+            }
+            changed
         });
         if changed {
             self.reload_list();
@@ -910,9 +920,110 @@ impl MainViewModel {
 
     /// "Süzgeci kaldır": every filter off; the list loads again.
     pub fn clear_filters(&self) {
-        if self.inner.state.update(|s| std::mem::take(&mut s.filters)) != MailFilters::NONE {
+        let had = self.inner.state.update(|s| {
+            let had = std::mem::take(&mut s.filters) != MailFilters::NONE;
+            s.search_changed();
+            had
+        });
+        if had {
             self.reload_list();
         }
+    }
+
+    /// The words in the search box, as typed. Clearing the box (its ✕, or deleting the words) ends the search for
+    /// words; the filters stay. A new search needs Enter ([`search`](Self::search)).
+    pub fn set_search_text(&self, text: &str) {
+        let ended = self.inner.state.update(|s| {
+            s.search_text = text.to_owned();
+            let ended = text.is_empty() && s.active_query.is_some();
+            if ended {
+                s.active_query = None;
+                s.search_changed();
+            }
+            ended
+        });
+        if ended {
+            self.reload_list();
+        }
+    }
+
+    /// Searches for the words (Enter in the search box), in the open folder or all folders.
+    pub async fn search(&self, words: &str) {
+        self.inner.state.update(|s| {
+            s.search_text = words.to_owned();
+            let words = words.trim();
+            s.active_query = (!words.is_empty()).then(|| words.to_owned());
+            s.search_changed();
+        });
+        let _ = self.spawn_list(true).await;
+    }
+
+    /// Ends the search (Esc, going to the inbox): the words and the filters.
+    pub async fn clear_search(&self) {
+        let was_active = self.inner.state.update(|s| {
+            let was_active = s.is_search_active();
+            s.reset_search();
+            was_active
+        });
+        if was_active {
+            let _ = self.spawn_list(true).await;
+        }
+    }
+
+    /// Where a search looks: the open folder or all folders. Kept for the next search.
+    pub fn set_search_scope(&self, scope: SearchScope) {
+        let all = scope == SearchScope::AllFolders;
+        let (changed, active) = self.inner.state.update(|s| (std::mem::replace(&mut s.search_all_folders, all) != all, s.is_search_active()));
+        if !changed {
+            return;
+        }
+        self.inner.session.preferences.update(|p| p.search_all_folders = all);
+        if active {
+            self.inner.state.update(|s| s.result_count = None);
+            self.reload_list();
+        }
+    }
+
+    /// A page of the search in all folders: the first one (`reset`) or the next.
+    async fn load_merged(&self, reset: bool, generation: u64) -> Result<(), EwsError> {
+        let Some(query) = self.server_query() else { return Ok(()) };
+        let kept = if reset { None } else { self.work().merged.take() };
+        let mut merged = kept.unwrap_or_else(|| {
+            let folders = self.inner.state.read(|s| search::searched_folders(&s.folders));
+            let client = self.client().clone();
+            MergedSearch::new(folders, move |folder, offset, size| {
+                let (client, query) = (client.clone(), query.clone());
+                Box::pin(async move { client.find_items(&folder, offset, size, Some(&query)).await })
+            })
+        });
+        let page = merged.next(PAGE_SIZE as usize).await?;
+        if !self.is_list(generation) {
+            return Ok(());
+        }
+        let rows: Vec<MessageItemViewModel> = page
+            .into_iter()
+            .map(|(item, folder)| {
+                let mut row = MessageItemViewModel::for_message(item, folder.shows_recipients());
+                row.result_folder = Some(ResultFolder { id: folder.id.clone(), display_name: folder.display_name() });
+                row
+            })
+            .collect();
+        let (has_more, total) = (merged.has_more(), merged.total_count());
+        self.work().merged = Some(merged);
+        if reset {
+            self.select_none();
+        }
+        self.inner.state.update(|s| {
+            if reset {
+                s.messages.clear();
+            }
+            s.messages.extend(rows);
+            s.has_more = has_more;
+            s.status_text.clear();
+            s.result_count = Some(total);
+            s.is_offline = false;
+        });
+        Ok(())
     }
 
     /// Opens the inbox; in the inbox already, ends the search.
@@ -925,11 +1036,7 @@ impl MainViewModel {
         if !open {
             self.select_folder(&inbox);
         } else if searching {
-            self.inner.state.update(|s| {
-                s.search_text.clear();
-                s.active_query = None;
-                s.filters = MailFilters::NONE;
-            });
+            self.inner.state.update(MailState::reset_search);
             self.reload_list();
         }
     }

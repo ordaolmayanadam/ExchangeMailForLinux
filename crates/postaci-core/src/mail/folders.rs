@@ -6,7 +6,7 @@ use postaci_ews::model::{MailFolder, WellKnownFolder};
 use std::collections::HashSet;
 
 /// A row of the folder list.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct FolderViewModel {
     pub id: String,
     /// The name the server gives it.

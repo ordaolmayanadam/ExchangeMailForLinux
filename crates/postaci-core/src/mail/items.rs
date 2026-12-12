@@ -220,6 +220,11 @@ impl MessageItemViewModel {
         self.conversation.is_some() && self.message_count > 1
     }
 
+    /// A result of a search in all folders: the row says which folder it is in.
+    pub fn has_result_folder(&self) -> bool {
+        self.result_folder.is_some()
+    }
+
     pub fn is_child(&self) -> bool {
         self.parent.is_some()
     }

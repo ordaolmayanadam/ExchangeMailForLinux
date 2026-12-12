@@ -5,6 +5,7 @@ pub mod folders;
 pub mod items;
 pub mod list;
 pub mod main;
+pub mod search;
 
 #[cfg(test)]
 mod fixtures;

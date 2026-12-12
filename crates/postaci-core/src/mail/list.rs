@@ -3,6 +3,7 @@
 use crate::format::groups::{runs, GroupKey};
 use crate::mail::folders::{visible, FolderViewModel};
 use crate::mail::items::{MessageDetailViewModel, MessageItemViewModel};
+use crate::mail::search::{self, SearchScope};
 use crate::strings::{count, fmt, text, S};
 use chrono::{DateTime, TimeZone};
 use postaci_ews::model::WellKnownFolder;
@@ -95,6 +96,12 @@ pub struct MailState {
     pub search_text: String,
     /// The server cannot be reached: the page says so quietly and what is on screen stays.
     pub is_offline: bool,
+    /// The words to mark in the results' rows (none when not searching).
+    pub highlight_terms: Vec<String>,
+    /// A search looks in all folders, else in the open one (kept in the preferences).
+    pub search_all_folders: bool,
+    /// Results of the search shown; none while it loads or when not searching.
+    pub result_count: Option<i32>,
 }
 
 impl MailState {
@@ -217,6 +224,61 @@ impl MailState {
     /// Searching: words or filters narrow the list (C# `ServerQuery is not null`).
     pub fn is_search_active(&self) -> bool {
         self.active_query.as_deref().is_some_and(|q| !q.trim().is_empty()) || !self.filters.is_empty()
+    }
+
+    /// What is sent to Exchange: the words searched for and the filters; none when the folder is simply listed.
+    pub fn server_query(&self) -> Option<String> {
+        search::build(self.active_query.as_deref(), self.filters)
+    }
+
+    /// The conversation button does nothing while searching (results are single messages): hidden then.
+    pub fn show_conversation_toggle(&self) -> bool {
+        !self.is_search_active()
+    }
+
+    pub fn search_scope(&self) -> SearchScope {
+        if self.search_all_folders { SearchScope::AllFolders } else { SearchScope::CurrentFolder }
+    }
+
+    /// The search in all folders is the one shown.
+    pub fn searches_all_folders(&self) -> bool {
+        self.is_search_active() && self.search_all_folders
+    }
+
+    /// The words searched for, in quotes; else the folder's name ("Tüm klasörler" for filters in all folders).
+    pub fn list_title(&self) -> String {
+        match self.active_query.as_deref().map(str::trim).filter(|q| !q.is_empty()) {
+            Some(q) => format!("“{q}”"),
+            None if self.searches_all_folders() => text(S::Mail_AllFolders).to_owned(),
+            None => self.selected().map(FolderViewModel::display_name).unwrap_or_default(),
+        }
+    }
+
+    /// After the title while searching: the filters on and the number of results ("· Ekli · 3 sonuç"). No
+    /// "0 sonuç": the empty list says so in its middle.
+    pub fn list_title_detail(&self) -> String {
+        if !self.is_search_active() {
+            return String::new();
+        }
+        let mut parts: Vec<String> = search::filter_names(self.filters).into_iter().map(str::to_owned).collect();
+        if let Some(n) = self.result_count.filter(|n| *n > 0) {
+            parts.push(count(i64::from(n), S::Common_ResultCount_One, S::Common_ResultCount));
+        }
+        if parts.is_empty() { String::new() } else { format!("· {}", parts.join(" · ")) }
+    }
+
+    /// The words or filters changed: the words to mark follow, the count waits for the new results.
+    pub(crate) fn search_changed(&mut self) {
+        self.highlight_terms = search::highlight_terms(self.active_query.as_deref());
+        self.result_count = None;
+    }
+
+    /// Another folder, or the search ends: the words and filters go.
+    pub(crate) fn reset_search(&mut self) {
+        self.search_text.clear();
+        self.active_query = None;
+        self.filters = MailFilters::NONE;
+        self.search_changed();
     }
 
     /// Conversations are listed unless searching (results are messages) or in Drafts and the Outbox, whose items
