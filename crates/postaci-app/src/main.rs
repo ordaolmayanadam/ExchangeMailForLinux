@@ -7,7 +7,6 @@ use postaci_app::shell::{App, Startup};
 use postaci_app::{window, APP_CSS};
 use postaci_core::app_info;
 use postaci_core::preferences::AppTheme;
-use postaci_core::strings::{lang_from_preference, set_language};
 
 fn main() {
     let args = Args::from_env();
@@ -21,7 +20,7 @@ fn main() {
         Some("dark") => preferences.theme = AppTheme::Dark,
         _ => {}
     }
-    set_language(lang_from_preference(&preferences.language, std::env::var("LANG").ok().as_deref()));
+    postaci_app::session::apply_locale(&preferences.language);
     let system_title_bar = preferences.system_title_bar;
     Startup::set(Startup { args, preferences, layout: window::button_layout() });
     let config = Config::new()

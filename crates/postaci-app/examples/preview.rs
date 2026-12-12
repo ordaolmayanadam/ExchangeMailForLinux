@@ -1,6 +1,7 @@
 //! Draws a page to a static HTML file with the app's CSS and palette, to look at the layout in a browser without the
 //! window (the window cannot be captured from WSLg). Uses the demo mailbox only.
 //! `cargo run -p postaci-app --example preview -- login|mail light|dark out.html [error|conv|search|offline|empty|multi|att|remote]`
+//! Turkish unless `POSTACI_LANG=en`.
 
 use dioxus::prelude::*;
 use postaci_app::pages::login::LoginPage;
@@ -43,6 +44,9 @@ fn Preview(root: Root) -> Element {
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    let (language, culture) = postaci_app::session::interface_locale(&std::env::var("POSTACI_LANG").unwrap_or_default(), Some("tr_TR.UTF-8"), None);
+    postaci_core::strings::set_language(language);
+    postaci_core::format::set_culture(culture);
     let page = args.first().cloned().unwrap_or_else(|| "login".into());
     let dark = args.get(1).is_some_and(|t| t == "dark");
     let out = args.get(2).cloned().unwrap_or_else(|| "preview.html".into());

@@ -4,6 +4,8 @@
 
 use crate::args::Args;
 use postaci_core::clock::Clock;
+use postaci_core::format::{culture_for, set_culture, Culture};
+use postaci_core::strings::{lang_from_preference, set_language, Lang};
 use postaci_core::login::{LoginViewModel, TransportFactory};
 use postaci_core::paths::config_dir;
 use postaci_core::session::MailSession;
@@ -23,6 +25,22 @@ impl TransportFactory for ServerTransports {
 }
 
 /// The settings folder: the real one, or the demo's own.
+/// The interface language (the preference, else `LANG`) and the culture that dates and numbers follow (`LC_TIME`, else
+/// `LANG`).
+pub fn interface_locale(preference: &str, lang: Option<&str>, lc_time: Option<&str>) -> (Lang, Culture) {
+    let language = lang_from_preference(preference, lang);
+    (language, culture_for(language, lc_time.or(lang)))
+}
+
+/// Sets the interface language and culture from the preference and the environment.
+pub fn apply_locale(preference: &str) {
+    let lang = std::env::var("LANG").ok();
+    let lc_time = std::env::var("LC_TIME").ok().filter(|v| !v.is_empty());
+    let (language, culture) = interface_locale(preference, lang.as_deref(), lc_time.as_deref());
+    set_language(language);
+    set_culture(culture);
+}
+
 pub fn settings_store(args: &Args) -> SettingsStore {
     if args.demo { SettingsStore::new(config_dir().join("demo")) } else { SettingsStore::new(config_dir()) }
 }
@@ -105,5 +123,21 @@ mod demo {
 
     pub fn login(args: &Args) -> Arc<dyn TransportFactory> {
         Arc::new(DemoLogin::new(transport(args), options(args)))
+    }
+}
+
+#[cfg(test)]
+mod locale_tests {
+    use super::interface_locale;
+    use postaci_core::format::Culture;
+    use postaci_core::strings::Lang;
+
+    #[test]
+    fn an_english_interface_dates_mail_in_english() {
+        assert_eq!(interface_locale("en", Some("tr_TR.UTF-8"), None), (Lang::En, Culture::EnGb));
+        assert_eq!(interface_locale("", Some("en_US.UTF-8"), None), (Lang::En, Culture::EnUs));
+        assert_eq!(interface_locale("en", Some("tr_TR.UTF-8"), Some("en_US.UTF-8")), (Lang::En, Culture::EnUs)); // LC_TIME first
+        assert_eq!(interface_locale("tr", Some("en_US.UTF-8"), None), (Lang::Tr, Culture::Tr));
+        assert_eq!(interface_locale("", Some("tr_TR.UTF-8"), None), (Lang::Tr, Culture::Tr));
     }
 }
