@@ -5,4 +5,8 @@
   <data name="Login_RememberPasswordHint" xml:space="preserve"><value>Kept on this computer, in the system keyring.</value></data>
   <data name="Login_KeyringUnavailable" xml:space="preserve"><value>No system keyring was found (such as GNOME Keyring, KWallet or KeePassXC), so the password can't be remembered.</value></data>
   <data name="Credentials_WriteFailed" xml:space="preserve"><value>Could not write the password to the system keyring ({0}).</value></data>
+  <data name="TitleBar_Minimize" xml:space="preserve"><value>Minimize</value></data>
+  <data name="TitleBar_Maximize" xml:space="preserve"><value>Maximize</value></data>
+  <data name="TitleBar_Restore" xml:space="preserve"><value>Restore down</value></data>
+  <data name="TitleBar_Close" xml:space="preserve"><value>Close</value></data>
 </root>

@@ -1,0 +1,62 @@
+//! The palette on the page: every color the CSS uses is a `var(--key)` set here from the color set (design 6.3), in
+//! the light or dark values the theme preference and the desktop's color scheme choose.
+
+use dioxus::prelude::*;
+use postaci_core::preferences::AppTheme;
+use postaci_core::theme::{css_variables, Palette};
+
+/// Dark or light: the preference, or the desktop's color scheme when it says "system".
+pub fn is_dark(theme: AppTheme, system_dark: bool) -> bool {
+    match theme {
+        AppTheme::Light => false,
+        AppTheme::Dark => true,
+        AppTheme::System => system_dark,
+    }
+}
+
+/// The desktop's color scheme, followed while the app runs (the XDG settings portal; light when there is none).
+pub fn use_system_dark() -> Signal<bool> {
+    let mut dark = use_signal(|| false);
+    use_future(move || async move {
+        #[cfg(target_os = "linux")]
+        {
+            use ashpd::desktop::settings::{ColorScheme, Settings};
+            use futures_util::StreamExt;
+            let Ok(settings) = Settings::new().await else { return };
+            if let Ok(scheme) = settings.color_scheme().await {
+                dark.set(scheme == ColorScheme::PreferDark);
+            }
+            let Ok(mut changes) = settings.receive_color_scheme_changed().await else { return };
+            while let Some(scheme) = changes.next().await {
+                dark.set(scheme == ColorScheme::PreferDark);
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = &mut dark;
+    });
+    dark
+}
+
+/// The window's root: the palette's variables, the Buzul background, and glass panels unless `transparent` is off.
+#[component]
+pub fn ThemeRoot(palette: Palette, dark: bool, #[props(default = true)] transparent: bool, children: Element) -> Element {
+    let variables = css_variables(&palette, dark, transparent);
+    let scheme = if dark { "dark" } else { "light" };
+    let class = if transparent { "win" } else { "win solid" };
+    rsx! {
+        div { class, "data-m": scheme, style: "{variables} color-scheme: {scheme};", {children} }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_theme_preference_wins_over_the_desktop() {
+        assert!(!is_dark(AppTheme::Light, true));
+        assert!(is_dark(AppTheme::Dark, false));
+        assert!(is_dark(AppTheme::System, true));
+        assert!(!is_dark(AppTheme::System, false));
+    }
+}

@@ -714,6 +714,10 @@ pub enum S {
     Shortcuts_SearchSettings,
     Shortcuts_SelectAll,
     Shortcuts_SendDraft,
+    TitleBar_Close,
+    TitleBar_Maximize,
+    TitleBar_Minimize,
+    TitleBar_Restore,
     Tray_CheckMail,
     Tray_Exit,
     Tray_Open,
@@ -723,7 +727,7 @@ pub enum S {
     Tray_UnreadTooltip_One,
 }
 
-pub(crate) const COUNT: usize = 717;
+pub(crate) const COUNT: usize = 721;
 
 pub(crate) static ALL: [S; COUNT] = [
     S::A11y_Collapsed,
@@ -1436,6 +1440,10 @@ pub(crate) static ALL: [S; COUNT] = [
     S::Shortcuts_SearchSettings,
     S::Shortcuts_SelectAll,
     S::Shortcuts_SendDraft,
+    S::TitleBar_Close,
+    S::TitleBar_Maximize,
+    S::TitleBar_Minimize,
+    S::TitleBar_Restore,
     S::Tray_CheckMail,
     S::Tray_Exit,
     S::Tray_Open,
@@ -2156,6 +2164,10 @@ pub(crate) static TR: [&str; COUNT] = [
     r#"Ayarlarda ara"#,
     r#"Listede tümünü seç"#,
     r#"Gönder / taslak kaydet (yazarken)"#,
+    r#"Kapat"#,
+    r#"Ekranı kapla"#,
+    r#"Simge durumuna küçült"#,
+    r#"Önceki boyutuna getir"#,
     r#"Yeni postaları denetle"#,
     r#"Çıkış"#,
     r#"{0}'yı aç"#,
@@ -2876,6 +2888,10 @@ pub(crate) static EN: [&str; COUNT] = [
     r#"Search settings"#,
     r#"Select everything in the list"#,
     r#"Send / save draft (while writing)"#,
+    r#"Close"#,
+    r#"Maximize"#,
+    r#"Minimize"#,
+    r#"Restore down"#,
     r#"Check for new mail"#,
     r#"Exit"#,
     r#"Open {0}"#,

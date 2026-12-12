@@ -79,6 +79,8 @@ pub struct UserPreferences {
     pub language: String,
     /// Name of the color set in use; empty or unknown = the default set.
     pub color_set: String,
+    /// Linux only: the desktop draws the title bar instead of the app (design 5.3); applies after a restart.
+    pub system_title_bar: bool,
 }
 
 impl Default for UserPreferences {
@@ -127,6 +129,7 @@ impl Default for UserPreferences {
             attachment_reminder: true,
             language: String::new(),
             color_set: String::new(),
+            system_title_bar: false,
         }
     }
 }
@@ -134,6 +137,14 @@ impl Default for UserPreferences {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_system_title_bar_is_off_unless_chosen() {
+        assert!(!UserPreferences::default().system_title_bar);
+        let p: UserPreferences = serde_json::from_str(r#"{ "SystemTitleBar": true }"#).unwrap();
+        assert!(p.system_title_bar);
+        assert!(serde_json::to_string(&p).unwrap().contains("\"SystemTitleBar\":true"));
+    }
 
     #[test]
     fn missing_preference_fields_take_defaults() {

@@ -1,0 +1,27 @@
+[package]
+name = "postaci-app"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Postacı: on-prem Exchange için Linux posta, takvim ve kişiler istemcisi"
+
+[[bin]]
+name = "postaci"
+path = "src/main.rs"
+
+[dependencies]
+postaci-core = { path = "../postaci-core" }
+postaci-ews = { path = "../postaci-ews" }
+dioxus = { version = "0.7.10", features = ["desktop"] }
+tokio = { version = "1.54.1", features = ["sync", "time", "rt", "macros", "process"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ashpd = { version = "0.12.3", default-features = false, features = ["tokio"] }
+futures-util = "0.3"
+# The same version and backend as dioxus-desktop: the XDG portal, so the dialog is the desktop's own.
+rfd = { version = "0.17.2", default-features = false, features = ["xdg-portal"] }
+url = "2.5.9"
+
+[dev-dependencies]
+tokio = { version = "1.54.1", features = ["sync", "time", "rt", "macros", "test-util"] }
