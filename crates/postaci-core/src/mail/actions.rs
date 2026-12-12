@@ -158,6 +158,7 @@ impl MainViewModel {
                 f.total_count += ids.len() as i32;
             }
         });
+        self.remember_in_inbox(&target.id, &moved.iter().flatten().map(|i| i.id.clone()).collect::<Vec<_>>());
         let is_delete = target.well_known == WellKnownFolder::DeletedItems;
         if !is_delete {
             self.inner.session.preferences.update(|p| p.recent_move_folders = move_targets::remember(&p.recent_move_folders, &target.id));
@@ -190,6 +191,15 @@ impl MainViewModel {
             (false, false) => fmt(S::Mail_UndoMovedMany, &[&ids.len(), &name]),
         };
         self.offer_undo(text, LastMove { target: target.id.clone(), moves });
+    }
+
+    /// Mail moved into the inbox here is not new mail there.
+    fn remember_in_inbox(&self, folder_id: &str, ids: &[String]) {
+        if self.inner.state.read(|s| s.folder(folder_id).is_some_and(|f| f.well_known == WellKnownFolder::Inbox))
+            && let Some(known) = self.work().known_inbox_ids.as_mut()
+        {
+            known.extend(ids.iter().cloned());
+        }
     }
 
     /// Takes rows out of the list once `action` (a move or delete on the server) is done; their folders' counts
@@ -282,7 +292,9 @@ impl MainViewModel {
         for m in &last.moves {
             match self.client().move_items(&m.ids, &m.from).await {
                 Ok(back) => {
-                    restored.extend(back.into_iter().flatten().map(|i| i.id));
+                    let back: Vec<String> = back.into_iter().flatten().map(|i| i.id).collect();
+                    self.remember_in_inbox(&m.from, &back);
+                    restored.extend(back);
                     let n = m.ids.len() as i32;
                     self.inner.state.update(|s| {
                         if let Some(f) = s.folder_mut(&m.from) {
@@ -650,5 +662,79 @@ mod tests {
 
         vm.empty_folder("invoices").await; // only Deleted Items and Junk Email
         assert_eq!(sent(&server, "EmptyFolder"), 1);
+    }
+
+    const GONE: &str = r#"<m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:MessageText>The specified object was not found in the store.</m:MessageText>"#;
+
+    #[tokio::test(start_paused = true)]
+    async fn deleting_a_message_already_gone_elsewhere_just_takes_its_row_out() {
+        let server = FakeEwsServer::new();
+        let vm = open(&server).await;
+        server.on(
+            "MoveItem",
+            &format!(
+                r#"<m:MoveItemResponse><m:ResponseMessages><m:MoveItemResponseMessage ResponseClass="Error">{GONE}</m:MoveItemResponseMessage><m:MoveItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Message><t:ItemId Id="A2" ChangeKey="mv" /></t:Message></m:Items></m:MoveItemResponseMessage></m:ResponseMessages></m:MoveItemResponse>"#
+            ),
+        );
+        select(&vm, &[0, 1]);
+
+        vm.delete().await;
+
+        assert_eq!(ids(&vm), ["C"]);
+        assert_eq!(vm.state().read(|s| s.error_message.clone()), None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn marking_a_message_already_gone_elsewhere_is_not_an_error() {
+        let server = FakeEwsServer::new();
+        let vm = open(&server).await;
+        server.on(
+            "UpdateItem",
+            &format!(
+                r#"<m:UpdateItemResponse><m:ResponseMessages><m:UpdateItemResponseMessage ResponseClass="Error">{GONE}</m:UpdateItemResponseMessage><m:UpdateItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Message><t:ItemId Id="C" ChangeKey="c2" /></t:Message></m:Items></m:UpdateItemResponseMessage></m:ResponseMessages></m:UpdateItemResponse>"#
+            ),
+        );
+        select(&vm, &[1, 2]); // A and C, both read
+
+        vm.mark_unread().await;
+
+        vm.state().read(|s| {
+            assert_eq!(s.error_message, None);
+            assert_eq!(s.messages[2].id.change_key.as_deref(), Some("c2")); // the change keys still match their rows
+            assert!(!s.messages[2].is_read);
+        });
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_action_that_fails_without_a_connection_still_says_so() {
+        let server = FakeEwsServer::new();
+        let vm = open(&server).await;
+        server.on_reply("MarkAllItemsAsRead", postaci_ews::fake::FakeReply::Error(postaci_ews::transport::TransportError::Lost("reset".into())));
+
+        vm.mark_folder_read("INBOX").await;
+
+        assert!(vm.state().read(|s| s.error_message.is_some())); // it did not happen
+        assert_eq!(unread(&vm, "INBOX"), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn mail_brought_back_to_the_inbox_is_not_new_mail() {
+        let server = FakeEwsServer::new();
+        let vm = open(&server).await;
+        server.on("MoveItem", &moved(&["B2"]));
+        select(&vm, &[0]); // B, unread
+        vm.delete().await;
+        server.on("MoveItem", &moved(&["B3"])).on("FindItem", &items(&[("B3", false), ("A", true), ("C", true)]));
+        vm.undo().await;
+        settle().await;
+        let mut events = vm.events();
+        let counts = r#"<m:GetFolderResponse><m:ResponseMessages><m:GetFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Folders><t:Folder><t:FolderId Id="INBOX" /><t:DisplayName>INBOX</t:DisplayName><t:TotalCount>3</t:TotalCount><t:UnreadCount>1</t:UnreadCount></t:Folder></m:Folders></m:GetFolderResponseMessage></m:ResponseMessages></m:GetFolderResponse>"#;
+        server.on("GetFolder", counts).on("FindItem", &items(&[("B3", false), ("A", true), ("C", true)]));
+
+        vm.background_refresh().await;
+
+        while let Ok(e) = events.try_recv() {
+            assert!(!matches!(e, crate::mail::main::MailEvent::NewMailArrived(_)), "{e:?}"); // it was there before
+        }
     }
 }

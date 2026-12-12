@@ -189,7 +189,7 @@ impl MainViewModel {
     }
 
     /// The check once more, as its own task (boxed: the check starts it).
-    fn refresh_later(&self) -> Pin<Box<dyn std::future::Future<Output = usize> + Send>> {
+    pub(super) fn refresh_later(&self) -> Pin<Box<dyn std::future::Future<Output = usize> + Send>> {
         let me = self.clone();
         Box::pin(async move { me.background_refresh().await })
     }
@@ -205,6 +205,9 @@ impl MainViewModel {
                 }
             }
         });
+        if self.inner.state.read(|s| s.selected().is_some() && s.is_loading_list) {
+            self.work().poll_after_load = true;
+        }
         let (open, inbox) = self.inner.state.read(|s| {
             let open = s.selected().filter(|_| !s.is_search_active() && !s.is_loading_list).cloned().map(|f| (f, s.uses_conversations()));
             (open, s.inbox().map(|f| f.id.clone()))
@@ -645,5 +648,145 @@ mod tests {
         assert_eq!(vm.state().read(|s| s.status_text.clone()), "Kaydedildi: /tmp/a.pdf");
         vm.show_error("Ek açılamadı".into());
         assert_eq!(vm.state().read(|s| s.error_message.clone()), Some("Ek açılamadı".into()));
+    }
+
+    /// `FindItem` with read messages received on 2026-10-20 at these hours (UTC), newest first.
+    fn dated(list: &[(&str, u32)], is_last: bool) -> String {
+        let rows: String = list
+            .iter()
+            .map(|(id, hour)| {
+                format!(
+                    r#"<t:Message><t:ItemId Id="{id}" ChangeKey="ck" /><t:Subject>{id}</t:Subject><t:DateTimeReceived>2026-10-20T{hour:02}:00:00Z</t:DateTimeReceived><t:IsRead>true</t:IsRead></t:Message>"#
+                )
+            })
+            .collect();
+        let n = list.len();
+        postaci_ews::fake::ok_body(
+            "FindItem",
+            &format!(r#"<m:RootFolder IndexedPagingOffset="{n}" TotalItemsInView="{}" IncludesLastItemInRange="{is_last}"><t:Items>{rows}</t:Items></m:RootFolder>"#, n + 10),
+        )
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_poll_keeps_older_rows_that_its_first_page_does_not_reach() {
+        let server = FakeEwsServer::new();
+        server.on("GetFolder", &well_known()).on("FindFolder", &inbox_only()).on("FindItem", &dated(&[("X", 10), ("Y", 9), ("Z", 8)], true));
+        let vm = page(&server, UserPreferences { mark_as_read: MarkAsReadMode::Never, conversation_view: false, ..UserPreferences::default() });
+        vm.initialize().await;
+        until(&vm, |s| s.messages.len() == 3 && !s.is_loading_list).await;
+        // The first page now ends at Y: X is gone; Z is older than the page and may simply be on the next one.
+        server.on("GetFolder", &counts(&[("INBOX", 0, 3)])).on("FindItem", &dated(&[("W", 11), ("Y", 9)], false));
+
+        vm.background_refresh().await;
+
+        assert_eq!(ids(&vm), ["W", "Y", "Z"]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_open_message_stays_on_screen_when_it_left_the_folder_elsewhere() {
+        let server = FakeEwsServer::new();
+        let vm = open(&server).await;
+        show(&vm, 0).await; // B
+        server.on("GetFolder", &counts(&[("INBOX", 0, 1)])).on("FindItem", &items(&[("A", true)]));
+
+        vm.background_refresh().await;
+
+        assert_eq!(ids(&vm), ["B", "A"]);
+        vm.state().read(|s| {
+            assert_eq!(s.selected_message.as_deref(), Some("B"));
+            assert_eq!(s.current.as_ref().map(|c| c.detail.item_id.id.as_str()), Some("B"));
+        });
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_poll_that_finds_the_list_loading_runs_again_once_it_has_loaded() {
+        let server = FakeEwsServer::new();
+        server
+            .on("GetFolder", &well_known())
+            .on("FindFolder", &inbox_only())
+            .on_reply("FindItem", FakeReply::After(std::time::Duration::from_secs(5), Box::new(FakeReply::Status(200, postaci_ews::fake::envelope(&items(&[("A", true)]))))))
+            .on("GetFolder", &counts(&[("INBOX", 0, 1)]))
+            .on("FindItem", &items(&[("A", true)])) // the poll's inbox check
+            .on("GetFolder", &counts(&[("INBOX", 1, 2)]))
+            .on("FindItem", &items(&[("C", false), ("A", true)]));
+        let vm = page(&server, UserPreferences { mark_as_read: MarkAsReadMode::Never, conversation_view: false, ..UserPreferences::default() });
+        vm.initialize().await;
+        settle().await;
+        assert!(vm.state().read(|s| s.is_loading_list));
+
+        assert_eq!(vm.background_refresh().await, 0);
+        until(&vm, |s| s.messages.len() == 2).await;
+
+        assert_eq!(ids(&vm), ["C", "A"]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_check_cut_off_during_the_secure_handshake_goes_quietly_offline() {
+        let server = FakeEwsServer::new();
+        let vm = open(&server).await;
+        for _ in 0..3 {
+            server.on_reply("GetFolder", FakeReply::Error(TransportError::Lost("cut off during the TLS handshake".into())));
+        }
+
+        vm.send_receive().await;
+
+        vm.state().read(|s| {
+            assert!(s.is_offline);
+            assert_eq!(s.error_message, None);
+        });
+    }
+
+    /// The inbox in conversation view, its two conversations listed (C1 "Bütçe" over C2 "Tek ileti").
+    async fn open_conversations(server: &FakeEwsServer) -> MainViewModel {
+        server
+            .on("GetFolder", &well_known())
+            .on("FindFolder", &inbox_only())
+            .on("FindConversation", CONVERSATIONS)
+            .on("GetItem", &summaries())
+            .on("GetConversationItems", THREAD)
+            .on("GetConversationItems", THREAD);
+        let vm = page(server, UserPreferences { conversation_view: true, mark_as_read: MarkAsReadMode::Never, ..UserPreferences::default() });
+        vm.initialize().await;
+        until(&vm, |s| s.messages.len() == 2 && !s.is_loading_list).await;
+        settle().await;
+        vm
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn new_mail_is_reported_in_conversation_view_from_the_first_check() {
+        let server = FakeEwsServer::new();
+        let vm = open_conversations(&server).await;
+        let mut events = vm.events();
+        // The inbox as the check sees it: a message delivered since the conversations were listed, and older ones.
+        server
+            .on("GetFolder", &counts(&[("INBOX", 2, 4)]))
+            .on("FindConversation", CONVERSATIONS)
+            .on("FindItem", &items(&[("N1", false), ("I2", false), ("I1", true)]));
+
+        vm.background_refresh().await;
+
+        let mut arrived = Vec::new();
+        while let Ok(e) = events.try_recv() {
+            if let MailEvent::NewMailArrived(mail) = e {
+                arrived.extend(mail.into_iter().map(|m| m.item_id.id));
+            }
+        }
+        assert_eq!(arrived, ["N1"]); // I2 is unread too, but was already in a listed conversation
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_poll_takes_out_conversations_deleted_elsewhere() {
+        let server = FakeEwsServer::new();
+        let vm = open_conversations(&server).await;
+        // "Bütçe" was deleted on another device.
+        let start = CONVERSATIONS.find("<t:Conversation>").unwrap();
+        let end = CONVERSATIONS.find("</t:Conversation>").unwrap() + "</t:Conversation>".len();
+        let without_c1 = format!("{}{}", &CONVERSATIONS[..start], &CONVERSATIONS[end..]).replace("<m:TotalConversationsInView>2", "<m:TotalConversationsInView>1");
+        server.on("GetFolder", &counts(&[("INBOX", 0, 1)])).on("FindConversation", &without_c1).on("FindItem", &items(&[]));
+
+        vm.background_refresh().await;
+
+        let left: Vec<String> = vm.state().read(|s| s.messages.iter().filter_map(|m| m.conversation.as_ref().map(|c| c.conversation_id.clone())).collect());
+        assert_eq!(left, ["C2"]);
     }
 }

@@ -104,6 +104,8 @@ struct Work {
     known_inbox_ids: Option<HashSet<String>>,
     polling: bool,
     poll_again: bool,
+    /// A check found the list loading: it runs again once the list is there.
+    poll_after_load: bool,
     check_error: Option<String>,
     password_told: bool,
 }
@@ -377,6 +379,9 @@ impl MainViewModel {
             self.show_load_error(&e, None);
         }
         self.inner.state.update(|s| s.is_loading_list = false);
+        if std::mem::take(&mut self.work().poll_after_load) {
+            tokio::spawn(self.refresh_later());
+        }
     }
 
     /// The words and filters as the server's query; none while not searching.
@@ -428,6 +433,10 @@ impl MainViewModel {
             })
             .collect();
         self.work().next_offset = page.next_offset;
+        // What is already in the inbox is not new mail; the conversations list every item they have here.
+        if reset && folder.well_known == WellKnownFolder::Inbox {
+            self.work().known_inbox_ids.get_or_insert_with(|| page.items.iter().flat_map(|c| c.item_ids.iter().map(|i| i.id.clone())).collect());
+        }
         if reset {
             self.select_none();
         }
