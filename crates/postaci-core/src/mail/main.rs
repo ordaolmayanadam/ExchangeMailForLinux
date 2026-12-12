@@ -2,6 +2,8 @@
 
 use crate::diagnostics;
 use crate::error_text::{describe, kind};
+use crate::format::culture;
+use crate::format::mail_format::{day_month, short_time};
 use crate::mail::cache::Entry;
 use crate::mail::cache::ReadingCache;
 use crate::mail::folders::{flatten_tree, is_inside, FolderViewModel};
@@ -12,7 +14,7 @@ use crate::model::Model;
 use crate::preferences::MarkAsReadMode;
 use crate::session::MailSession;
 use crate::strings::{count, fmt, text, S};
-use postaci_ews::model::{AttachmentContent, ConversationSummary, ItemId, MailDetail, MailSummary, ThreadMessage, Time};
+use postaci_ews::model::{WellKnownFolder, AttachmentContent, ConversationSummary, ItemId, MailDetail, MailSummary, ThreadMessage, Time};
 use postaci_ews::{EwsClient, EwsError};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -32,6 +34,10 @@ const KNOWN_THREADS_KEPT: usize = 500;
 #[path = "actions.rs"]
 mod actions;
 
+/// A lost connection, the check for new mail, a refused password.
+#[path = "connection.rs"]
+mod connection;
+
 /// A question asked before what cannot be undone ("Kalıcı olarak sil"): its title, the question, and the words on
 /// the button that goes ahead.
 #[derive(Debug, Clone, PartialEq)]
@@ -49,6 +55,10 @@ pub type ConfirmFn = Arc<dyn Fn(Confirmation) -> Pin<Box<dyn std::future::Future
 pub enum MailEvent {
     /// Item ids of messages that are read now, marked here: their new-mail notifications can go.
     MessagesRead(Vec<String>),
+    /// Unread mail new in the inbox since the last check (for a notification).
+    NewMailArrived(Vec<MailSummary>),
+    /// The server refused the password while signed in: nothing more is sent; the app asks for it again. Sent once.
+    PasswordRefused,
 }
 
 /// The mail page. Cloning shares it; its work runs on the tokio runtime and lands in [`MailState`].
@@ -90,6 +100,12 @@ struct Work {
     /// The last move or delete while Undo is offered, and the timer that ends the offer.
     undo: Option<(u64, actions::LastMove)>,
     undo_close: Option<AbortHandle>,
+    /// The inbox's mail as last seen, to tell new mail from what was there; none before the first look.
+    known_inbox_ids: Option<HashSet<String>>,
+    polling: bool,
+    poll_again: bool,
+    check_error: Option<String>,
+    password_told: bool,
 }
 
 struct KnownThread {
@@ -185,11 +201,11 @@ impl MainViewModel {
     /// A load failed: a lost connection shows as `is_offline`, a refused password as what to do about it, anything
     /// else as an error.
     fn show_load_error(&self, e: &EwsError, message: Option<String>) {
-        self.inner.state.update(|s| match e {
-            EwsError::Unreachable(_) => s.is_offline = true,
-            EwsError::PasswordRefused => s.error_message = Some(text(S::Mail_PasswordRefused).to_owned()),
-            _ => s.error_message = Some(message.unwrap_or_else(|| describe(e))),
-        });
+        match e {
+            EwsError::Unreachable(_) => self.went_offline(),
+            EwsError::PasswordRefused => self.password_refused(),
+            _ => self.inner.state.update(|s| s.error_message = Some(message.unwrap_or_else(|| describe(e)))),
+        }
     }
 
     /// Loads the folders and opens the inbox (or the first folder).
@@ -377,6 +393,9 @@ impl MainViewModel {
         let rows: Vec<MessageItemViewModel> =
             page.items.into_iter().map(|i| MessageItemViewModel::for_message(i, folder.shows_recipients())).collect();
         self.work().next_offset = page.next_offset;
+        if reset && folder.well_known == WellKnownFolder::Inbox && query.is_none() {
+            self.work().known_inbox_ids.get_or_insert_with(|| rows.iter().map(|r| r.id.id.clone()).collect());
+        }
         if reset {
             self.select_none();
         }

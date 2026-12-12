@@ -105,6 +105,8 @@ pub struct MailState {
     pub result_count: Option<i32>,
     /// "… taşındı · Geri al" after a move or delete, while it can be undone.
     pub undo: Option<UndoOffer>,
+    /// "Son güncelleme 14:32": when the server last answered, while it cannot be reached.
+    pub offline_since: Option<String>,
 }
 
 impl MailState {
@@ -230,6 +232,11 @@ impl MailState {
     }
 
     /// What is sent to Exchange: the words searched for and the filters; none when the folder is simply listed.
+    /// Under the offline line: when the server last answered; empty while it answers.
+    pub fn offline_detail(&self) -> String {
+        if self.is_offline { self.offline_since.clone().unwrap_or_default() } else { String::new() }
+    }
+
     pub fn server_query(&self) -> Option<String> {
         search::build(self.active_query.as_deref(), self.filters)
     }

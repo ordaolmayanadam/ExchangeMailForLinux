@@ -9,6 +9,7 @@ pub mod main;
 pub mod move_targets;
 pub mod search;
 pub mod undo;
+pub mod watcher;
 
 #[cfg(test)]
-mod fixtures;
+pub(crate) mod fixtures;

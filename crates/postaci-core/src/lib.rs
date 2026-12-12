@@ -2,6 +2,7 @@
 //! texts. Nothing here depends on Dioxus or on the desktop; the app asks for those through traits.
 
 pub mod app_info;
+pub mod auto_reply;
 pub mod clock;
 pub mod diagnostics;
 pub mod error_text;
