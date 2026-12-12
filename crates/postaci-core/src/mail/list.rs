@@ -4,6 +4,7 @@ use crate::format::groups::{runs, GroupKey};
 use crate::mail::folders::{visible, FolderViewModel};
 use crate::mail::items::{MessageDetailViewModel, MessageItemViewModel};
 use crate::mail::search::{self, SearchScope};
+use crate::mail::undo::UndoOffer;
 use crate::strings::{count, fmt, text, S};
 use chrono::{DateTime, TimeZone};
 use postaci_ews::model::WellKnownFolder;
@@ -102,6 +103,8 @@ pub struct MailState {
     pub search_all_folders: bool,
     /// Results of the search shown; none while it loads or when not searching.
     pub result_count: Option<i32>,
+    /// "… taşındı · Geri al" after a move or delete, while it can be undone.
+    pub undo: Option<UndoOffer>,
 }
 
 impl MailState {

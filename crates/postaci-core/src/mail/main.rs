@@ -16,6 +16,7 @@ use postaci_ews::model::{AttachmentContent, ConversationSummary, ItemId, MailDet
 use postaci_ews::{EwsClient, EwsError};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::pin::Pin;
 use std::time::Duration;
 use tokio::sync::{broadcast, watch};
 use tokio::task::{AbortHandle, JoinHandle};
@@ -26,6 +27,22 @@ const PAGE_SIZE: i32 = 50;
 const MAX_PLACEHOLDERS: i32 = 5;
 /// Conversations whose messages are kept; when full, the quarter used longest ago makes room.
 const KNOWN_THREADS_KEPT: usize = 500;
+
+/// What is done to the selection: deleting, moving, undoing, the folder menu.
+#[path = "actions.rs"]
+mod actions;
+
+/// A question asked before what cannot be undone ("Kalıcı olarak sil"): its title, the question, and the words on
+/// the button that goes ahead.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Confirmation {
+    pub title: String,
+    pub question: String,
+    pub confirm: String,
+}
+
+/// Asks the user and answers yes (go ahead) or no.
+pub type ConfirmFn = Arc<dyn Fn(Confirmation) -> Pin<Box<dyn std::future::Future<Output = bool> + Send>> + Send + Sync>;
 
 /// What the mail page tells the rest of the app (C# events).
 #[derive(Debug, Clone, PartialEq)]
@@ -45,6 +62,7 @@ struct Inner {
     state: Model<MailState>,
     events: broadcast::Sender<MailEvent>,
     work: Mutex<Work>,
+    confirm: Mutex<Option<ConfirmFn>>,
 }
 
 /// What the page keeps for itself: the work in flight (newest wins) and what it has read.
@@ -69,6 +87,9 @@ struct Work {
     coming_id: u64,
     /// The search in all folders being shown, for its next page.
     merged: Option<MergedSearch>,
+    /// The last move or delete while Undo is offered, and the timer that ends the offer.
+    undo: Option<(u64, actions::LastMove)>,
+    undo_close: Option<AbortHandle>,
 }
 
 struct KnownThread {
@@ -132,6 +153,7 @@ impl MainViewModel {
                 state: Model::new(state),
                 events: broadcast::channel(16).0,
                 work: Mutex::new(Work::default()),
+                confirm: Mutex::new(None),
             }),
         }
     }
