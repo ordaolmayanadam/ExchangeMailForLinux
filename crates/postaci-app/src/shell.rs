@@ -5,6 +5,7 @@
 use crate::args::Args;
 use crate::bind::use_model;
 use crate::icons::{svg, Icon};
+use crate::mail::MailPage;
 use crate::pages::login::LoginPage;
 use crate::pages::Shared;
 use crate::session::{first_screen, login_after_refusal, FirstScreen};
@@ -97,6 +98,18 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
     // Kept for as long as the shell is shown; dropping it stops the streaming connection.
     let _watcher = use_hook(move || {
         let (mail, auto_reply, session) = (m, a, s);
+        // Preferences the page changes (column widths, conversation view, search scope…) go to disk a moment later,
+        // once for a burst of changes.
+        let saved = session.preferences.clone();
+        let mut changes = saved.subscribe();
+        spawn(async move {
+            let store = crate::session::settings_store(&Startup::get().args);
+            while changes.changed().await.is_ok() {
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                changes.borrow_and_update();
+                let _ = store.save_preferences(&saved.snapshot());
+            }
+        });
         let first = mail.clone();
         spawn(async move { first.initialize().await });
         let reply = auto_reply.clone();
@@ -198,22 +211,11 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
                 }
                 div { class: "page-host",
                     match page() {
-                        Page::Mail => rsx! { MailPageHost { mail: mail.clone() } },
+                        Page::Mail => rsx! { MailPage { mail: mail.clone() } },
                         _ => rsx! {},
                     }
                 }
             }
-        }
-    }
-}
-
-/// The mail page; Task 14 fills it.
-#[component]
-fn MailPageHost(mail: Shared<MainViewModel>) -> Element {
-    let state = use_model(mail.state());
-    rsx! {
-        div { class: "pane", "data-pane": "folders", tabindex: "-1",
-            div { class: "lh", h2 { {state.selected().map(|f| f.display_name()).unwrap_or_default()} } }
         }
     }
 }

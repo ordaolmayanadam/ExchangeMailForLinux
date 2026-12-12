@@ -18,6 +18,28 @@ pub const LIGHT_COLORS: [(&str, &str); COUNT] = [
     ("#F5ECC8", "#6E5600"),
 ];
 
+/// The dark theme's fill and text colors (C# `App.xaml` `AvatarFill0`..`AvatarText5`, dark dictionary).
+pub const DARK_COLORS: [(&str, &str); COUNT] = [
+    ("#1F3550", "#C7DCF5"),
+    ("#1E3B27", "#BFE6CB"),
+    ("#45301C", "#F5D3B3"),
+    ("#392A4A", "#DFCBF0"),
+    ("#48262D", "#F4C7D0"),
+    ("#3F3615", "#EADBA0"),
+];
+
+/// The initials colors as CSS variables for the theme (`--avatar-fill-0`, `--avatar-text-0`, …), next to the
+/// palette's: the same six colors in every palette, as on Windows.
+pub fn css_variables(dark: bool) -> String {
+    let colors = if dark { &DARK_COLORS } else { &LIGHT_COLORS };
+    colors
+        .iter()
+        .enumerate()
+        .map(|(i, (fill, text))| format!("--avatar-fill-{i}: {fill}; --avatar-text-{i}: {text};"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 static BRACKETED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\(\[\{<][^\)\]\}>]*[\)\]\}>]").unwrap());
 
 /// The first letters of the first and last words, leaving out what is in parentheses or brackets
@@ -106,5 +128,16 @@ mod tests {
     fn there_are_six_light_colors() {
         assert_eq!(LIGHT_COLORS.len(), COUNT);
         assert_eq!(LIGHT_COLORS[0], ("#DBE7F6", "#1D4A85"));
+    }
+
+    #[test]
+    fn initials_colors_follow_the_theme() {
+        let light = css_variables(false);
+        assert!(light.contains("--avatar-fill-0: #DBE7F6;"), "{light}");
+        assert!(light.contains("--avatar-text-5: #6E5600;"), "{light}");
+        let dark = css_variables(true);
+        assert!(dark.contains("--avatar-fill-0: #1F3550;"), "{dark}");
+        assert!(dark.contains("--avatar-text-4: #F4C7D0;"), "{dark}");
+        assert_eq!(dark.matches("--avatar-").count(), 2 * COUNT);
     }
 }

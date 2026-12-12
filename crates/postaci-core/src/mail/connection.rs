@@ -32,6 +32,11 @@ impl MainViewModel {
         })
     }
 
+    /// The error bar's ✕ (C# `OnErrorClosed`).
+    pub fn dismiss_error(&self) {
+        self.inner.state.update(|s| s.error_message = None);
+    }
+
     /// Whether the server answers, as the client last saw (the app passes network changes on).
     pub fn set_reachable(&self, reachable: bool) {
         if reachable {
@@ -611,5 +616,14 @@ mod tests {
             assert_eq!(s.messages.len(), 3);
             assert_eq!(s.selected_message.as_deref(), Some(selected.as_str()));
         });
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn closing_the_error_bar_clears_it() {
+        let server = FakeEwsServer::new();
+        let vm = open(&server).await;
+        vm.state().update(|s| s.error_message = Some("Sunucu meşgul".into()));
+        vm.dismiss_error();
+        assert_eq!(vm.state().read(|s| s.error_message.clone()), None);
     }
 }

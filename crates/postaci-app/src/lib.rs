@@ -9,6 +9,7 @@ pub mod pages;
 pub mod session;
 #[cfg(target_os = "linux")]
 pub mod keyring_store;
+pub mod mail;
 pub mod shell;
 pub mod shortcuts;
 pub mod theme;

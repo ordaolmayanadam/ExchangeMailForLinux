@@ -1,16 +1,20 @@
 //! Draws a page to a static HTML file with the app's CSS and palette, to look at the layout in a browser without the
 //! window (the window cannot be captured from WSLg). Uses the demo mailbox only.
-//! `cargo run -p postaci-app --example preview -- login|mail light|dark out.html`
+//! `cargo run -p postaci-app --example preview -- login|mail light|dark out.html [error|conv|search|offline]`
 
 use dioxus::prelude::*;
 use postaci_app::pages::login::LoginPage;
 use postaci_app::pages::Shared;
 use postaci_app::theme::ThemeRoot;
+use postaci_app::mail::MailPage;
 use postaci_core::clock::Clock;
+use postaci_core::mail::main::MainViewModel;
+use postaci_core::session::MailSession;
+use postaci_core::settings::AccountSettings;
 use postaci_core::login::LoginViewModel;
 use postaci_core::settings::{MemoryCredentialStore, SettingsStore};
 use postaci_core::theme::default_palette;
-use postaci_demo::{DemoLogin, DemoMailbox, DemoOptions, DemoTransport};
+use postaci_demo::{DemoLogin, DemoMailbox, DemoOptions, DemoTransport, EWS_URL};
 use std::sync::Arc;
 
 #[derive(Props, Clone, PartialEq)]
@@ -18,6 +22,7 @@ struct Root {
     page: String,
     dark: bool,
     login: Shared<LoginViewModel>,
+    mail: Option<Shared<MainViewModel>>,
 }
 
 #[allow(non_snake_case)]
@@ -25,7 +30,9 @@ fn Preview(root: Root) -> Element {
     rsx! {
         ThemeRoot { palette: default_palette().clone(), dark: root.dark,
             div { class: "tb", span { class: "logo" } span { class: "name", "Postacı" } }
-            if root.page == "login" {
+            if let Some(mail) = root.mail.clone() {
+                div { class: "shell", div { class: "page-area", div { class: "page-host", MailPage { mail } } } }
+            } else {
                 LoginPage { vm: root.login.clone(), on_connected: |_| {} }
             }
         }
@@ -59,7 +66,8 @@ async fn main() {
             }
         }
     }
-    let mut dom = VirtualDom::new_with_props(Preview, Root { page, dark, login: Shared(Arc::new(login)) });
+    let mail = if page == "mail" { Some(Shared(Arc::new(mail_page(args.get(3).map(String::as_str)).await))) } else { None };
+    let mut dom = VirtualDom::new_with_props(Preview, Root { page, dark, login: Shared(Arc::new(login)), mail });
     dom.rebuild_in_place();
     let body = dioxus_ssr::render(&dom);
     let html = format!(
@@ -68,4 +76,46 @@ async fn main() {
     );
     std::fs::write(&out, html).unwrap();
     println!("{out}");
+}
+
+/// The demo mailbox signed in, its inbox loaded and a message open; `state` sets up another look of the page.
+async fn mail_page(state: Option<&str>) -> MainViewModel {
+    let demo = DemoTransport::new(DemoMailbox::new(postaci_core::strings::language(), chrono::Local::now()));
+    let options = DemoOptions { offline_after: None, incoming_every: None };
+    let me = demo.mailbox().me.address.clone();
+    let account = AccountSettings { email: me, ews_url: EWS_URL.into(), ..AccountSettings::default() };
+    let session = MailSession::new(demo.client_with(&options), account, Default::default(), Clock::system());
+    let mail = MainViewModel::new(Arc::new(session));
+    mail.initialize().await;
+    settle(&mail).await;
+    match state {
+        Some("conv") => {
+            mail.set_conversation_view(true);
+            settle(&mail).await;
+            let first = mail.state().read(|s| s.messages.iter().find(|m| m.can_expand()).map(|m| m.key()));
+            if let Some(key) = first {
+                mail.toggle_conversation(&key).await;
+                mail.select_message(Some(&key));
+            }
+        }
+        Some("search") => mail.search("rapor").await,
+        Some("offline") => mail.set_reachable(false),
+        _ => {
+            let key = mail.state().read(|s| s.messages.get(1).map(|m| m.key()));
+            mail.select_message(key.as_deref());
+        }
+    }
+    settle(&mail).await;
+    mail
+}
+
+/// Until the page has stopped loading (the demo answers at once; its loads run as tasks).
+async fn settle(mail: &MainViewModel) {
+    for _ in 0..200 {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        if mail.state().read(|s| !s.is_loading_list && !s.is_loading_message) {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            return;
+        }
+    }
 }

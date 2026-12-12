@@ -533,6 +533,8 @@ pub enum S {
     Response_NotResponded,
     Response_Organizer,
     Response_Tentative,
+    Search_Clear,
+    Search_Go,
     Settings_About,
     Settings_Account,
     Settings_Appearance,
@@ -728,7 +730,7 @@ pub enum S {
     Tray_UnreadTooltip_One,
 }
 
-pub(crate) const COUNT: usize = 722;
+pub(crate) const COUNT: usize = 724;
 
 pub(crate) static ALL: [S; COUNT] = [
     S::A11y_Collapsed,
@@ -1260,6 +1262,8 @@ pub(crate) static ALL: [S; COUNT] = [
     S::Response_NotResponded,
     S::Response_Organizer,
     S::Response_Tentative,
+    S::Search_Clear,
+    S::Search_Go,
     S::Settings_About,
     S::Settings_Account,
     S::Settings_Appearance,
@@ -1985,6 +1989,8 @@ pub(crate) static TR: [&str; COUNT] = [
     r#"Yanıt bekleniyor"#,
     r#"Düzenleyen sizsiniz"#,
     r#"Belki"#,
+    r#"Aramayı temizle"#,
+    r#"Ara"#,
     r#"Hakkında"#,
     r#"Hesap"#,
     r#"Görünüm"#,
@@ -2710,6 +2716,8 @@ pub(crate) static EN: [&str; COUNT] = [
     r#"Awaiting response"#,
     r#"You are the organizer"#,
     r#"Tentative"#,
+    r#"Clear search"#,
+    r#"Search"#,
     r#"About"#,
     r#"Account"#,
     r#"Appearance"#,

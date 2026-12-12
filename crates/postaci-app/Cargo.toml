@@ -22,6 +22,7 @@ postaci-demo = { path = "../postaci-demo", optional = true }
 dioxus = { version = "0.7.10", features = ["desktop"] }
 tokio = { version = "1.54.1", features = ["sync", "time", "rt", "macros", "process"] }
 secrecy = "0.10.3"
+base64 = "0.23.1"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
