@@ -675,6 +675,31 @@ impl MainViewModel {
         }
     }
 
+    /// The reading pane's message, with remote pictures allowed when Settings says always.
+    fn detail_view(&self, detail: MailDetail, thread: Option<Vec<ThreadMessage>>) -> MessageDetailViewModel {
+        let mut view = MessageDetailViewModel::new(detail, thread);
+        view.allow_remote_content = self.inner.session.preferences.read(|p| p.always_show_remote_images);
+        view
+    }
+
+    /// "Resimleri göster": the open message's remote pictures load.
+    pub fn show_remote_content(&self) {
+        self.inner.state.update(|s| {
+            if let Some(current) = s.current.as_mut() {
+                current.allow_remote_content = true;
+            }
+        });
+    }
+
+    /// "Tümünü aç": every message of the open conversation shows.
+    pub fn expand_thread(&self) {
+        self.inner.state.update(|s| {
+            if let Some(current) = s.current.as_mut() {
+                current.expand_thread();
+            }
+        });
+    }
+
     fn is_detail(&self, generation: u64) -> bool {
         self.work().detail_gen == generation
     }
@@ -701,7 +726,7 @@ impl MainViewModel {
         let kept = reading.as_ref().and_then(|k| self.work().reading.get(k));
         self.inner.state.update(|s| match &kept {
             Some(entry) => {
-                s.current = Some(MessageDetailViewModel::new(entry.detail.clone(), entry.thread.clone()));
+                s.current = Some(self.detail_view(entry.detail.clone(), entry.thread.clone()));
                 s.is_loading_message = false;
                 s.is_offline = false;
             }
@@ -734,7 +759,7 @@ impl MainViewModel {
             }
             match loaded {
                 Ok((detail, thread)) => self.inner.state.update(|s| {
-                    s.current = Some(MessageDetailViewModel::new(detail, thread));
+                    s.current = Some(self.detail_view(detail, thread));
                     s.is_loading_message = false;
                     s.is_offline = false;
                 }),
@@ -1716,5 +1741,36 @@ mod tests {
         assert!(vm.state().read(|s| s.messages[0].is_expanded));
         assert_eq!(ids(&vm), ["I2", "S1", "I2", "I1", "I3"]);
         assert_eq!(sent(&server, "GetConversationItems"), asked); // nothing asked again
+    }
+
+    async fn open_one(prefs: UserPreferences) -> (FakeEwsServer, MainViewModel) {
+        let server = FakeEwsServer::new();
+        server.on("GetFolder", &well_known()).on("FindFolder", &inbox_only()).on("FindItem", &items(&[("A", true)]));
+        let vm = page(&server, UserPreferences { conversation_view: false, mark_as_read: MarkAsReadMode::Never, ..prefs });
+        vm.initialize().await;
+        until(&vm, |s| s.messages.len() == 1 && !s.is_loading_list).await;
+        answer_details(&server, 5);
+        vm.set_selection(&[key(&vm, 0)]);
+        until(&vm, |s| s.current.is_some() && !s.is_loading_message).await;
+        (server, vm)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn show_pictures_allows_them_for_the_open_message() {
+        let (_server, vm) = open_one(UserPreferences::default()).await;
+        assert!(!vm.state().read(|s| s.current.as_ref().unwrap().allow_remote_content));
+        vm.show_remote_content();
+        vm.expand_thread(); // a single message: nothing to open
+        vm.state().read(|s| {
+            let current = s.current.as_ref().unwrap();
+            assert!(current.allow_remote_content);
+            assert!(!current.can_expand_thread());
+        });
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn always_showing_pictures_allows_them_at_once() {
+        let (_server, vm) = open_one(UserPreferences { always_show_remote_images: true, ..UserPreferences::default() }).await;
+        assert!(vm.state().read(|s| s.current.as_ref().unwrap().allow_remote_content));
     }
 }

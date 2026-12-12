@@ -5,7 +5,7 @@ use crate::format::file_kind::{kind_of, FileKind};
 use crate::format::groups::{group_key, GroupKey};
 use crate::format::mail_format::{conversation_topic, file_size, header_date, list_date, long_date};
 use crate::format::accessible_join;
-use crate::message_html::references_content_id;
+use crate::message_html::{add_print_header, has_remote_content, is_open_in_thread, print_header, references_content_id, text_body, thread_html};
 use crate::strings::{count, fmt, text, S};
 use chrono::{DateTime, TimeZone};
 use postaci_ews::model::{
@@ -380,6 +380,9 @@ pub struct MessageDetailViewModel {
     pub thread: Option<Vec<ThreadMessage>>,
     /// The attachments, without the pictures the body shows.
     pub attachments: Vec<AttachmentViewModel>,
+    /// Remote pictures load ("Resimleri göster", or always in Settings).
+    pub allow_remote_content: bool,
+    thread_expanded: bool,
 }
 
 impl MessageDetailViewModel {
@@ -392,7 +395,7 @@ impl MessageDetailViewModel {
             .filter(|a| !(a.is_inline && references_content_id(&detail.body, a.content_id.as_deref())))
             .map(|a| AttachmentViewModel { info: a.clone() })
             .collect();
-        MessageDetailViewModel { thread: thread.filter(|t| t.len() > 1), detail, attachments }
+        MessageDetailViewModel { thread: thread.filter(|t| t.len() > 1), detail, attachments, allow_remote_content: false, thread_expanded: false }
     }
 
     pub fn thread_count(&self) -> usize {
@@ -475,6 +478,54 @@ impl MessageDetailViewModel {
 
     pub fn is_high_importance(&self) -> bool {
         self.detail.importance == Importance::High
+    }
+
+    /// The conversation's older read messages are shown folded.
+    pub fn can_expand_thread(&self) -> bool {
+        !self.thread_expanded && self.thread.as_ref().is_some_and(|t| t.iter().enumerate().any(|(i, m)| !is_open_in_thread(m, i, false)))
+    }
+
+    /// "Tümünü aç": every message of the conversation open.
+    pub fn expand_thread(&mut self) {
+        if self.thread.is_some() {
+            self.thread_expanded = true;
+        }
+    }
+
+    /// The body has remote pictures (the strip offers to show them).
+    pub fn has_blocked_content(&self) -> bool {
+        match &self.thread {
+            Some(thread) => thread.iter().any(|m| m.is_html && has_remote_content(&m.body)),
+            None => self.detail.is_html && has_remote_content(&self.detail.body),
+        }
+    }
+
+    pub fn show_remote_content_banner(&self) -> bool {
+        self.has_blocked_content() && !self.allow_remote_content
+    }
+
+    /// The body for the reading pane (to go through [`prepare`](crate::message_html::prepare)), with a header that
+    /// only printing shows: the subject; for a single message also who sent it, to whom and when (a conversation's
+    /// messages each print their own).
+    pub fn body_html<Tz: TimeZone>(&self, now: &DateTime<Tz>) -> String {
+        let html = match &self.thread {
+            Some(thread) => thread_html(thread, self.thread_expanded, now),
+            None if self.detail.is_html => self.detail.body.clone(),
+            None => text_body(&self.detail.body),
+        };
+        let rows = if self.is_thread() {
+            Vec::new()
+        } else {
+            let (name, address) = (self.from_name(), self.from_address());
+            let from = if address.is_empty() || address == name { name.to_owned() } else { format!("{name} <{address}>") };
+            vec![
+                (text(S::Mail_FromLabel), from),
+                (text(S::Mail_ToLabel), self.to_text()),
+                (text(S::Mail_CcLabel), self.cc_text()),
+                (text(S::Mail_DateLabel), self.date_text(&now.timezone())),
+            ]
+        };
+        add_print_header(&html, &print_header(&self.header_subject(), &rows))
     }
 }
 
@@ -743,5 +794,70 @@ mod tests {
         assert_eq!(vm.header_subject(), "Weekly agenda");
         d.subject = "  ".into();
         assert_eq!(MessageDetailViewModel::new(d, None).subject(), text(S::Common_NoSubject));
+    }
+
+    fn thread_message(id: &str, body: &str, is_read: bool) -> ThreadMessage {
+        ThreadMessage {
+            item_id: ItemId::new(id, None),
+            subject: "Gündem".into(),
+            from: Some(person("Elif", "elif@sirket.example")),
+            to: vec![],
+            received: Some(now()),
+            body: format!("<p>{body}</p>"),
+            is_html: true,
+            preview: body.into(),
+            item_class: "IPM.Note".into(),
+            is_read,
+        }
+    }
+
+    #[test]
+    fn expanding_a_conversation_opens_its_folded_messages() {
+        let thread = vec![thread_message("3", "En yeni", true), thread_message("2", "Orta", true), thread_message("1", "En eski", true)];
+        let mut vm = MessageDetailViewModel::new(detail(vec![], "<p>x</p>"), Some(thread));
+        assert!(vm.can_expand_thread());
+        assert_eq!(vm.body_html(&now()).matches("<details class=\"pc-msg\" open>").count(), 1);
+
+        vm.expand_thread();
+
+        assert!(!vm.can_expand_thread());
+        assert_eq!(vm.body_html(&now()).matches("<details class=\"pc-msg\" open>").count(), 3);
+        // Nothing to open when every message already is.
+        let unread = vec![thread_message("2", "a", false), thread_message("1", "b", false)];
+        assert!(!MessageDetailViewModel::new(detail(vec![], ""), Some(unread)).can_expand_thread());
+        assert!(!MessageDetailViewModel::new(detail(vec![], "<p>x</p>"), None).can_expand_thread());
+    }
+
+    #[test]
+    fn remote_pictures_wait_for_the_reader() {
+        let mut vm = MessageDetailViewModel::new(detail(vec![], r#"<img src="https://x/a.png">"#), None);
+        assert!(vm.has_blocked_content());
+        assert!(vm.show_remote_content_banner());
+        vm.allow_remote_content = true;
+        assert!(!vm.show_remote_content_banner());
+        assert!(!MessageDetailViewModel::new(detail(vec![], "<p>x</p>"), None).has_blocked_content());
+        // Plain text has no pictures to block, whatever it says.
+        let mut text = detail(vec![], "https://x/a.png src=https://y");
+        text.is_html = false;
+        assert!(!MessageDetailViewModel::new(text, None).has_blocked_content());
+        let remote_in_thread = vec![thread_message("2", "<img src=https://x/a.png>", true), thread_message("1", "b", true)];
+        assert!(MessageDetailViewModel::new(detail(vec![], ""), Some(remote_in_thread)).has_blocked_content());
+    }
+
+    #[test]
+    fn the_body_starts_with_a_header_only_printing_shows() {
+        let vm = MessageDetailViewModel::new(detail(vec![], "<html><body><p>Merhaba</p></body></html>"), None);
+        let html = vm.body_html(&now());
+        assert!(html.starts_with("<html><body><style>@media screen{.pc-print{display:none}}</style><div class=\"pc-print\""), "{html}");
+        assert!(html.contains("<div><b>Kimden:</b> Zeynep Arslan &lt;zeynep@sirket.example&gt;</div>"));
+        assert!(html.contains("<div><b>Kime:</b> Deniz; Burak</div>"));
+        assert!(!html.contains("Bilgi:")); // no Cc
+        assert!(html.contains("<p>Merhaba</p>"));
+        // A plain-text body is shown as written; a conversation prints only its topic (each message has its header).
+        let mut text = detail(vec![], "a < b");
+        text.is_html = false;
+        assert!(MessageDetailViewModel::new(text, None).body_html(&now()).contains("<pre style=\"white-space:pre-wrap;font-family:inherit;font-size:inherit\">a &lt; b</pre>"));
+        let thread = MessageDetailViewModel::new(detail(vec![], ""), Some(vec![thread_message("2", "a", true), thread_message("1", "b", true)]));
+        assert!(!thread.body_html(&now()).contains("Kimden:"));
     }
 }

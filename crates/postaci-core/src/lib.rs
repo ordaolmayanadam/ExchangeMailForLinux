@@ -16,6 +16,7 @@ pub mod preferences;
 pub mod session;
 pub mod settings;
 pub mod strings;
+pub mod theme;
 
 #[cfg(test)]
 pub(crate) mod test_dir;
