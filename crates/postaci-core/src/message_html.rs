@@ -45,13 +45,18 @@ impl Default for BodyOptions {
 
 /// The document the sandboxed frame shows (`srcdoc`). Its Content-Security-Policy comes before anything of the
 /// message: no scripts, no forms, no `<base>`, no frames or plugins; pictures, styles and fonts only from the message
-/// itself (`data:`) and the app (`postaci:`), and from the web only with `allow_remote`. A refresh `<meta>` is no
-/// longer one; `cid:` pictures come from `postaci://cid/<id>`.
+/// itself (`data:`) and the app (`postaci:`), and from the web only with `allow_remote`. No `<meta>` pragma or
+/// `<link>` of the message's counts (links only while the web is not allowed); `cid:` pictures come from
+/// `postaci://cid/<id>`.
 pub fn prepare(body: &str, opts: &BodyOptions) -> String {
     let scheme_dark = opts.dark && !opts.light_background;
     let body = if scheme_dark { dark::apply(body, &opts.dark_background) } else { body.to_owned() };
     let body = CID.replace_all(&body, "${prefix}postaci://cid/");
-    let body = REFRESH.replace_all(&body, "${open}data-blocked=${quote}refresh");
+    // No pragma of the message's own counts, whatever it says or however it is written (a refresh would take the frame
+    // elsewhere, and the app opens any web address the frame goes to in the browser).
+    let body = PRAGMA.replace_all(&body, "data-blocked-pragma${eq}").into_owned();
+    // Link hints (preconnect, dns-prefetch, prefetch) reach the web before the policy is asked.
+    let body = if opts.allow_remote { body } else { LINK.replace_all(&body, "<x-blocked-link").into_owned() };
     // A link opens through the frame, where the app catches it: a target of its own would ask for a window.
     let body = TARGET.replace_all(&body, "${open}");
 
@@ -270,7 +275,8 @@ macro_rules! pattern {
 }
 
 pattern!(CID, r#"(?i)(?P<prefix>(?:\bsrc|\bbackground)\s*=\s*["']?\s*|url\(\s*["']?\s*)cid:"#);
-pattern!(REFRESH, r#"(?i)(?P<open><meta\b[^>]*?)\bhttp-equiv\s*=\s*(?P<quote>["']?)\s*refresh"#);
+pattern!(PRAGMA, r"(?i)\bhttp-equiv(?P<eq>\s*=)");
+pattern!(LINK, r"(?i)<link\b");
 pattern!(TARGET, r#"(?i)(?P<open><(?:a|area|form)\b[^>]*?)\s+target\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)"#);
 pattern!(REMOTE, r#"(?i)(?:src|background)\s*=\s*["']?\s*https?://|url\(\s*["']?\s*https?://"#);
 pattern!(BODY_CONTENT, r"(?is)<body[^>]*>(.*)</body>");
@@ -334,6 +340,35 @@ mod tests {
         // A refresh would take the frame elsewhere: it no longer is one.
         assert!(!Regex::new(r"(?i)http-equiv\s*=\s*.?refresh").unwrap().is_match(&document), "{document}");
         assert!(has_remote_content(body));
+    }
+
+    /// The message's own pragmas, whatever they say: what is left of them in the document.
+    fn pragmas(document: &str) -> usize {
+        // The first is the app's own Content-Security-Policy.
+        Regex::new(r"(?i)\bhttp-equiv\s*=").unwrap().find_iter(document).count() - 1
+    }
+
+    #[test]
+    fn a_refresh_written_to_slip_past_a_simple_reading_is_disarmed_too() {
+        for body in [
+            r#"<meta http-equiv="&#114;efresh" content="0;url=https://x">"#,
+            r#"<meta http-equiv="&#x72;efresh" content="0;url=https://x">"#,
+            r#"<meta content="0;url=https://x/>" http-equiv=refresh>"#,
+            r#"<meta content='>' HTTP-EQUIV = 'Refresh' >"#,
+        ] {
+            let document = prepare(body, &options());
+            assert_eq!(pragmas(&document), 0, "{document}");
+            assert!(document.starts_with("<!DOCTYPE html><html><head><meta http-equiv=\"Content-Security-Policy\""));
+        }
+    }
+
+    #[test]
+    fn link_hints_reach_nothing_until_remote_content_is_allowed() {
+        let body = r#"<head><link rel=preconnect href=https://t.example><LINK rel="dns-prefetch" href="//t.example"></head><p>x"#;
+        let blocked = prepare(body, &options());
+        assert!(!Regex::new(r"(?i)<link\b").unwrap().is_match(&blocked), "{blocked}");
+        let allowed = prepare(body, &BodyOptions { allow_remote: true, ..options() });
+        assert!(allowed.contains("<link rel=preconnect"), "{allowed}");
     }
 
     #[test]
