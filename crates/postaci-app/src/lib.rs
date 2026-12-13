@@ -31,6 +31,30 @@ mod tests {
         &APP_CSS[start..start + APP_CSS[start..].find('}').unwrap()]
     }
 
+    /// A pixel length in a rule's declarations, e.g. `px(".rail", "width:")`.
+    fn px(selector: &str, property: &str) -> f64 {
+        let declarations = rule(selector);
+        let at = declarations.find(property).unwrap_or_else(|| panic!("{selector} has no {property}")) + property.len();
+        declarations[at..].split("px").next().unwrap().trim().parse().unwrap()
+    }
+
+    #[test]
+    fn the_rail_icons_sit_in_the_middle_of_their_buttons() {
+        // The rail's icons are 18 px (shell.rs); the button is as wide as the rail.
+        assert_eq!(px(".rail-item", "padding:0 "), (px(".rail", "width:") - 18.0) / 2.0);
+    }
+
+    #[test]
+    fn a_selected_folder_or_message_has_no_bar_beside_it() {
+        // Unlike Windows: the highlight alone shows the selection.
+        assert!(!APP_CSS.contains(".on::before"), "a bar beside the selection");
+    }
+
+    #[test]
+    fn the_count_under_the_list_has_no_line_above_it() {
+        assert!(!rule(".status").contains("border-top"));
+    }
+
     #[test]
     fn the_window_text_uses_the_interface_font() {
         assert!(rule(".win").contains("font-family:var(--ui-font)"));
