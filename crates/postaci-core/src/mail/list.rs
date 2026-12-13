@@ -165,6 +165,16 @@ impl MailState {
         self.selected().is_some_and(|f| f.well_known == WellKnownFolder::Drafts)
     }
 
+    /// A message is open to reply to or forward.
+    pub fn can_respond(&self) -> bool {
+        self.current.is_some()
+    }
+
+    /// The open message is in Drafts and can be edited.
+    pub fn can_edit_draft(&self) -> bool {
+        self.is_drafts_folder() && self.current.is_some()
+    }
+
     pub fn has_selection(&self) -> bool {
         !self.selection.is_empty()
     }

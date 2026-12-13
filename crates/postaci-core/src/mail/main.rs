@@ -1,5 +1,6 @@
 //! The mail page (C# `MainViewModel`): its folders, its list, what is selected and what the reading pane shows.
 
+use crate::compose::view_model::{ComposeEvent, ComposeTarget, ComposeViewModel};
 use crate::diagnostics;
 use crate::error_text::{describe, kind};
 use crate::format::culture;
@@ -309,6 +310,59 @@ impl MainViewModel {
         });
         if !expanded && holds_open {
             self.select_folder(id);
+        }
+    }
+
+    /// A new message.
+    pub fn new_mail(&self) -> ComposeViewModel {
+        self.request_compose(ComposeViewModel::new(self.inner.session.clone(), ComposeTarget::New))
+    }
+
+    /// A reply to the open message; none when no message is open.
+    pub fn reply(&self) -> Option<ComposeViewModel> {
+        self.respond(ComposeTarget::Reply)
+    }
+
+    pub fn reply_all(&self) -> Option<ComposeViewModel> {
+        self.respond(ComposeTarget::ReplyAll)
+    }
+
+    pub fn forward(&self) -> Option<ComposeViewModel> {
+        self.respond(ComposeTarget::Forward)
+    }
+
+    /// The open draft, for editing; none outside Drafts.
+    pub fn edit_draft(&self) -> Option<ComposeViewModel> {
+        let draft = self.inner.state.read(|s| s.can_edit_draft().then(|| s.current.as_ref().map(|c| c.detail.clone())).flatten())?;
+        Some(self.request_compose(ComposeViewModel::for_draft(self.inner.session.clone(), draft)))
+    }
+
+    fn respond(&self, target: fn(MailDetail) -> ComposeTarget) -> Option<ComposeViewModel> {
+        let detail = self.inner.state.read(|s| s.current.as_ref().map(|c| c.detail.clone()))?;
+        Some(self.request_compose(ComposeViewModel::new(self.inner.session.clone(), target(detail))))
+    }
+
+    /// Follows what the compose window does: sending or saving changes Drafts, kept current when on screen (the
+    /// sent copy is reported by the mailbox's notifications like any other mail); a refused password signs out.
+    fn request_compose(&self, compose: ComposeViewModel) -> ComposeViewModel {
+        let mut events = compose.events();
+        let page = self.clone();
+        tokio::spawn(async move {
+            loop {
+                match events.recv().await {
+                    Ok(ComposeEvent::Sent | ComposeEvent::DraftSaved) => page.refresh_drafts_if_shown(),
+                    Ok(ComposeEvent::PasswordRefused) => page.password_refused(),
+                    Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(broadcast::error::RecvError::Closed) => break, // the window is gone
+                }
+            }
+        });
+        compose
+    }
+
+    fn refresh_drafts_if_shown(&self) {
+        if self.inner.state.read(|s| s.is_drafts_folder() && !s.is_loading_list && !s.is_search_active()) {
+            self.reload_list();
         }
     }
 
@@ -1806,5 +1860,133 @@ mod tests {
     async fn always_showing_pictures_allows_them_at_once() {
         let (_server, vm) = open_one(UserPreferences { always_show_remote_images: true, ..UserPreferences::default() }).await;
         assert!(vm.state().read(|s| s.current.as_ref().unwrap().allow_remote_content));
+    }
+}
+
+/// Writing from the mail page: new mail, replies, forwards and drafts (C# `MainViewModel`'s compose commands).
+#[cfg(test)]
+mod compose_tests {
+    use super::*;
+    use crate::compose::view_model::ComposeEvent;
+    use crate::mail::fixtures::*;
+    use crate::preferences::UserPreferences;
+    use postaci_ews::fake::{ok_body, FakeEwsServer, FakeReply};
+
+    /// A message with a sender, as the reading pane opens it.
+    fn letter(id: &str) -> String {
+        ok_body(
+            "GetItem",
+            &format!(
+                r#"<m:Items><t:Message><t:ItemId Id="{id}" ChangeKey="ck2" /><t:Subject>Bütçe</t:Subject><t:From><t:Mailbox><t:Name>Ali Veli</t:Name><t:EmailAddress>ali@sirket.com</t:EmailAddress></t:Mailbox></t:From><t:Body BodyType="HTML">&lt;p&gt;x&lt;/p&gt;</t:Body><t:IsRead>true</t:IsRead></t:Message></m:Items>"#
+            ),
+        )
+    }
+
+    /// The page with the inbox and Drafts, showing `folder` with one message (not opened).
+    async fn mailbox(folder: &str) -> (MainViewModel, FakeEwsServer) {
+        let server = FakeEwsServer::new();
+        server
+            .on("GetFolder", &well_known())
+            .on("FindFolder", &folders(&[("INBOX", "ROOT", "Gelen Kutusu", 0), ("DRAFTS", "ROOT", "Taslaklar", 0)]))
+            .on("FindItem", &items(&[("M", true)]));
+        let prefs = UserPreferences { conversation_view: false, ..UserPreferences::default() };
+        let vm = page(&server, prefs);
+        vm.initialize().await;
+        until(&vm, |s| s.messages.len() == 1 && !s.is_loading_list).await;
+        if folder != "INBOX" {
+            server.on("FindItem", &items(&[("M", true)]));
+            vm.select_folder(folder);
+            until(&vm, |s| s.selected_folder.as_deref() == Some(folder) && !s.is_loading_list && s.messages.len() == 1).await;
+        }
+        (vm, server)
+    }
+
+    async fn open(vm: &MainViewModel, server: &FakeEwsServer) {
+        server.on("GetItem", &letter("M"));
+        vm.set_selection(&[key(vm, 0)]);
+        until(vm, |s| s.current.is_some()).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn replying_starts_from_the_open_message() {
+        let (vm, server) = mailbox("INBOX").await;
+        open(&vm, &server).await;
+        assert!(vm.state().read(MailState::can_respond));
+        assert!(!vm.state().read(MailState::can_edit_draft), "only in Drafts");
+
+        let reply = vm.reply().unwrap();
+        let s = reply.state().snapshot();
+        assert_eq!(s.to, "Ali Veli <ali@sirket.com>; ");
+        assert_eq!(s.subject, "YNT: Bütçe");
+        assert!(vm.reply_all().is_some() && vm.forward().is_some());
+        assert!(vm.edit_draft().is_none());
+
+        // The reply's draft answers the open message.
+        server.on("GetItem", &ok_body("GetItem", r#"<m:Items><t:Message><t:ItemId Id="M" ChangeKey="ck3" /></t:Message></m:Items>"#));
+        server.on("CreateItem", &ok_body("CreateItem", r#"<m:Items><t:Message><t:ItemId Id="D1" ChangeKey="k1" /></t:Message></m:Items>"#));
+        reply.prepare().await;
+        assert_eq!(requested_ids(&server.request("CreateItem"), "ReferenceItemId"), ["M"]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn nothing_to_reply_to_without_an_open_message() {
+        let (vm, _server) = mailbox("INBOX").await;
+        assert!(!vm.state().read(MailState::can_respond));
+        assert!(vm.reply().is_none() && vm.reply_all().is_none() && vm.forward().is_none());
+        assert_eq!(vm.new_mail().state().read(|s| s.mode), postaci_ews::model::ComposeMode::New);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn edit_draft_only_in_drafts() {
+        let (vm, server) = mailbox("DRAFTS").await;
+        open(&vm, &server).await;
+        assert!(vm.state().read(MailState::can_edit_draft));
+        let draft = vm.edit_draft().unwrap();
+        let s = draft.state().snapshot();
+        assert!(s.is_editing_draft);
+        assert_eq!(s.subject, "Bütçe");
+    }
+
+    async fn save_from(folder: &str) -> usize {
+        let (vm, server) = mailbox(folder).await;
+        let compose = vm.new_mail();
+        server
+            .on("CreateItem", &ok_body("CreateItem", r#"<m:Items><t:Message><t:ItemId Id="D1" ChangeKey="k1" /></t:Message></m:Items>"#))
+            .on("GetItem", &letter("D1"))
+            .on("FindItem", &items(&[("M", true), ("D1", true)]));
+        let before = sent(&server, "FindItem");
+        assert!(compose.save_draft().await);
+        settle().await;
+        until(&vm, |s| !s.is_loading_list).await;
+        sent(&server, "FindItem") - before
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn saving_a_draft_refreshes_the_drafts_folder_when_shown() {
+        assert_eq!(save_from("DRAFTS").await, 1);
+        assert_eq!(save_from("INBOX").await, 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_refused_password_while_sending_signs_out_once() {
+        let (vm, server) = mailbox("INBOX").await;
+        let mut events = vm.events();
+        let compose = vm.new_mail();
+        let mut compose_events = compose.events();
+        compose.set_to("ayse@sirket.com");
+        compose.set_subject("Merhaba");
+        server.on_reply("CreateItem", FakeReply::Status(401, String::new()));
+        let before = server.operations().len();
+
+        compose.send().await;
+        compose.send().await;
+        settle().await;
+
+        assert_eq!(compose_events.try_recv(), Ok(ComposeEvent::PasswordRefused));
+        assert!(compose.state().read(|s| s.error_message.is_some()));
+        assert_eq!(events.try_recv(), Ok(MailEvent::PasswordRefused));
+        assert!(events.try_recv().is_err(), "once");
+        assert_eq!(server.operations().len() - before, 1, "nothing more goes to the server");
+        assert_eq!(vm.state().read(|s| s.error_message.clone()).as_deref(), Some(text(S::Mail_PasswordRefused)));
     }
 }
