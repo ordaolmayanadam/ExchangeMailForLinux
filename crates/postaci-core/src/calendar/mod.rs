@@ -7,6 +7,7 @@ pub mod layout;
 pub mod link;
 pub mod month;
 pub mod prep;
+pub mod view_model;
 
 #[cfg(test)]
 pub(crate) mod fixtures;
