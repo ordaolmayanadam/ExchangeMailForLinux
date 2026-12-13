@@ -68,7 +68,7 @@ pub fn App() -> Element {
         FirstScreen::Signed(session) => Screen::Signed(Shared(Arc::new(session))),
     });
     rsx! {
-        ThemeRoot { palette: default_palette().clone(), dark,
+        ThemeRoot { palette: default_palette().clone(), dark, font: startup.preferences.ui_font_family.clone(),
             if own_title_bar {
                 TitleBar { title: app_info::NAME, layout: startup.layout.clone() }
             }

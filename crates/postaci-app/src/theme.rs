@@ -44,12 +44,21 @@ pub struct SystemDark(pub Signal<bool>);
 
 /// The window's root: the palette's variables, the Buzul background, and glass panels unless `transparent` is off.
 #[component]
-pub fn ThemeRoot(palette: Palette, dark: bool, #[props(default = true)] transparent: bool, children: Element) -> Element {
+pub fn ThemeRoot(
+    palette: Palette,
+    dark: bool,
+    #[props(default = true)] transparent: bool,
+    /// The "Arayüz yazı tipi" preference; empty: the bundled font.
+    #[props(default)]
+    font: String,
+    children: Element,
+) -> Element {
     let variables = format!(
-        "{} {} {}",
+        "{} {} {} --ui-font: {};",
         css_variables(&palette, dark, transparent),
         avatar::css_variables(dark),
-        file_kind::css_variables()
+        file_kind::css_variables(),
+        crate::font::ui_font_stack(&font)
     );
     let scheme = if dark { "dark" } else { "light" };
     let class = if transparent { "win" } else { "win solid" };

@@ -8,7 +8,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:defa
 .win{--gap:10px;--pr:16px;--ir:10px;--tb:40px;--nav:220px;--blur:blur(22px) saturate(1.4);
   width:100vw;height:100vh;display:flex;flex-direction:column;overflow:hidden;position:relative;isolation:isolate;
   background:radial-gradient(900px 600px at 8% 0%,var(--bg-a) 0%,transparent 60%),radial-gradient(800px 700px at 100% 100%,var(--bg-b) 0%,transparent 55%),radial-gradient(700px 500px at 70% 10%,var(--bg-c) 0%,transparent 60%),var(--bg-base);
-  color:var(--text);font-family:system-ui,"Cantarell","Noto Sans",sans-serif;font-size:14px}
+  color:var(--text);font-family:var(--ui-font);font-size:14px}
 .win.solid{--blur:none}
 .content{flex:1;min-height:0;display:flex;padding:0 var(--gap) var(--gap)}
 
