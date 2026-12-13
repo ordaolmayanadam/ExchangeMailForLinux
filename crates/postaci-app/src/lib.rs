@@ -101,4 +101,17 @@ mod tests {
         assert_eq!(color_literal(crate::compose::editor::BRIDGE_JS), None, "editor.js");
         assert_eq!(color_literal(crate::compose::editor::FRAME_JS), None, "editor-frame.js");
     }
+
+    // The recipient pills are .rcp: .pill is the count badge of the folder list.
+    #[test]
+    fn recipient_avatars_are_20_px() {
+        assert_eq!(px(".rcp .av", "width:"), 20.0);
+        assert_eq!(px(".rcp .av", "height:"), 20.0);
+    }
+
+    #[test]
+    fn a_warned_pill_takes_the_warning_colors() {
+        assert!(rule(".rcp.warn").contains("background:var(--warning-background)"));
+        assert!(rule(".rcp.warn").contains("color:var(--warning-text)"));
+    }
 }
