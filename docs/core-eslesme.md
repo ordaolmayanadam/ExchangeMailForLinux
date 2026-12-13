@@ -1,0 +1,1340 @@
+# Çekirdek eşleşme tablosu (Aşama 2)
+
+C#'taki (`D:\dev\code\ExchangeMail`, `deneme/duzen`, `96d1e71`) `src/ExchangeMail.Core/ViewModels` ve yardımcı sınıflarının bu aşamada taşınan her genel üyesi, Rust karşılığı ve onu sınayan testler; ardından C# test dosyalarının her testi ve Rust karşılığı ya da taşınmama gerekçesi. Yollar `crates/` altındadır: `core/` = `postaci-core/src/`, `app/` = `postaci-app/src/`. EWS istemcisinin eşleşmesi ayrıca `docs/ews-eslesme.md`'de.
+
+Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon aynalaması gibi Dioxus'ta karşılığı olmayan şeyler; görünüş `--demo` önizlemesiyle denetlenir), **Aşama N** (o aşamanın işi; tasarım belgesi bölüm 9), **Görev N kararı** (Aşama 2 planını uygularken verilen, kayıtlı karar).
+
+## Görünüm modelleri ve yardımcılar
+
+### `AccessibleText.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `Join()` | XAML'e özgü (ekran okuyucu adı parçalarını birleştirir; Dioxus'ta `aria-label` metni çekirdekte hazır gelir, örn. `MessageItemViewModel::accessible_name()`) | `core/mail/items.rs`: `message_row_reads_state_sender_subject_and_flags`, `read_message_without_flags_reads_only_what_the_row_shows` |
+
+### `AccountSettings.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `AccountSettings` | `AccountSettings` (`core/settings.rs`) | `core/settings.rs`: `settings_round_trip_through_json`, `settings_never_contain_the_password` |
+| `AccountSettings.Email` | `email` (`core/settings.rs`) | `core/settings.rs`: `a_windows_settings_file_with_use_windows_auth_still_loads`, `a_broken_settings_file_gives_empty_settings`, `effective_user_name_falls_back_to_email`; `core/login.rs`: `the_server_address_is_open_only_when_one_was_saved`, `connect_finds_the_server_with_autodiscover_then_signs_in`, `saved_settings_with_a_remembered_password_connect_on_their_own` |
+| `AccountSettings.UserName` | `user_name` (`core/settings.rs`) | `core/settings.rs`: `a_broken_settings_file_gives_empty_settings`, `effective_user_name_falls_back_to_email`; `core/login.rs`: `an_empty_user_name_shows_the_address_it_stands_for` |
+| `AccountSettings.EwsUrl` | `AccountSettings::ews_url` (`core/settings.rs`) | `core/settings.rs`: `settings_round_trip_through_json`; `core/login.rs`: `the_server_address_is_open_only_when_one_was_saved` |
+| `AccountSettings.UseWindowsAuth` | yok: Kerberos/Windows oturumu taşınmadı (Görev 4 kararı); eski dosyadaki alan okunur, yok sayılır | `core/settings.rs`: `a_windows_settings_file_with_use_windows_auth_still_loads` |
+| `AccountSettings.RememberPassword` | `remember_password` (`core/settings.rs`) | `core/settings.rs`: `a_windows_settings_file_with_use_windows_auth_still_loads`; `core/login.rs`: `an_unavailable_keyring_disables_remember_with_its_reason` |
+| `AccountSettings.EffectiveUserName` | `effective_user_name()` (`core/settings.rs`) | `core/settings.rs`: `a_broken_settings_file_gives_empty_settings`, `effective_user_name_falls_back_to_email` |
+| `AccountSettings.CreateCredentials()` | `postaci_ews::http::Credentials` uygulamada kurulur (`app/session.rs`) | `postaci-ews/tests/http_transport.rs`: `ntlm_handshake_happens_on_one_connection`, `password_is_not_in_debug_output` |
+| `StartupState` | Aşama 7 (bildirim, oturumla başlatma) — Görev 3 kararı | — (bu aşamada yok) |
+| `IStartupService` | Aşama 7 (bildirim, oturumla başlatma) — Görev 3 kararı | — (bu aşamada yok) |
+| `ICredentialStore` | `trait CredentialStore` (`core/settings.rs`); sistem anahtarlığı `app/keyring_store.rs` | `core/login.rs`: `connect_with_remember_saves_the_password_only_in_the_store` |
+| `MemoryCredentialStore` | `MemoryCredentialStore` (`core/settings.rs`) | `core/settings.rs`: `memory_store_saves_and_removes` |
+| `MemoryCredentialStore.GetPassword()` | `CredentialStore::get_password` (`core/settings.rs`) | `core/settings.rs`: `memory_store_saves_and_removes` |
+| `MemoryCredentialStore.SavePassword()` | `CredentialStore::save_password` (`core/settings.rs`) | `core/settings.rs`: `memory_store_saves_and_removes` |
+| `MemoryCredentialStore.RemovePassword()` | `CredentialStore::remove_password` (`core/settings.rs`) | `core/settings.rs`: `memory_store_saves_and_removes` |
+| `SettingsStore` | `SettingsStore` (`core/settings.rs`) | `core/settings.rs`: `settings_round_trip_through_json`, `a_broken_settings_file_gives_empty_settings`, `settings_never_contain_the_password` |
+| `SettingsStore.Exists` | `exists()` (`core/settings.rs`) | `core/settings.rs`: `settings_round_trip_through_json`; `core/login.rs`: `a_password_refused_by_the_mailbox_is_shown_under_the_password_field` |
+| `SettingsStore.Load()` | `load()` (`core/settings.rs`) | `core/settings.rs`: `settings_round_trip_through_json`, `a_windows_settings_file_with_use_windows_auth_still_loads`, `a_broken_settings_file_gives_empty_settings`; `core/login.rs`: `connect_finds_the_server_with_autodiscover_then_signs_in`, `an_unavailable_keyring_disables_remember_with_its_reason` |
+| `SettingsStore.Save()` | `save()` (`core/settings.rs`) | `core/settings.rs`: `settings_round_trip_through_json`, `a_broken_settings_file_gives_empty_settings`, `memory_store_saves_and_removes`; `core/login.rs`: `the_server_address_is_open_only_when_one_was_saved`, `connect_with_remember_saves_the_password_only_in_the_store`, `saved_settings_with_a_remembered_password_connect_on_their_own` |
+| `SettingsStore.DeleteAccount()` | `delete_account()` (`core/settings.rs`) | `core/settings.rs`: `settings_round_trip_through_json` |
+| `SettingsStore.LoadPreferences()` | `load_preferences()` (`core/settings.rs`) | `core/settings.rs`: `a_broken_settings_file_gives_empty_settings`, `preferences_round_trip_with_enum_names` |
+| `SettingsStore.SavePreferences()` | `save_preferences()` (`core/settings.rs`) | `core/settings.rs`: `a_broken_settings_file_gives_empty_settings`, `preferences_round_trip_with_enum_names`, `settings_never_contain_the_password` |
+| `MailSession` | `MailSession` (`core/session.rs`) | `core/session.rs`: `the_session_routes_requests_to_the_mailbox` |
+| `MailSession.Client` | `client` (`core/session.rs`) | `core/session.rs`: `the_session_routes_requests_to_the_mailbox` |
+| `MailSession.Account` | `MailSession::account` (`core/session.rs`) | `core/session.rs`: `the_session_routes_requests_to_the_mailbox` |
+| `MailSession.Preferences` | `MailSession::preferences` (`core/session.rs`) | `core/mail/main.rs`: `subfolders_hide_and_show_and_the_choice_is_kept` |
+| `MailSession.Photos` | `photos` (`core/session.rs`) | `core/session.rs`: `a_photo_is_looked_up_once_per_address`, `no_lookup_for_what_is_not_an_address` |
+| `MailSession.Dispose()` | `Drop` (istemci ve bağlantılar oturumla birlikte bırakılır) | — (Rust dilinin kendisi; ayrı test gerekmez) |
+
+### `AppInfo.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `AppInfo` | `app_info` modülü: `NAME`, `ID`, `VERSION` (`core/app_info.rs`) | `core/app_info.rs`: `the_name_and_id` |
+| `AppInfo.Name` | `const NAME` (`core/app_info.rs`) | `core/app_info.rs`: `the_name_and_id` |
+| `AppInfo.Id` | `const ID` (`core/app_info.rs`) | `core/app_info.rs`: `the_name_and_id` |
+| `AppInfo.LegacyId` | yok: Linux'ta önceki sürüm yok (Görev 3 kararı) | — (bu aşamada yok) |
+| `AppInfo.DataDirectory` | `paths::Dirs` (`config_dir`, `state_dir`, `cache_dir`; XDG) (`core/paths.rs`) | `core/paths.rs`: `xdg_folders_come_first`, `without_xdg_the_home_folders_are_used`, `postaci_home_holds_everything` |
+| `AppInfo.EarlierDataDirectories` | yok: Linux'ta önceki sürüm yok (Görev 3 kararı) | — (bu aşamada yok) |
+| `AppInfo.UseDataDirectory()` | `POSTACI_HOME` ortam değişkeni, `paths::dirs_from` (`core/paths.rs`) | `core/paths.rs`: `postaci_home_holds_everything` |
+| `AppInfo.MigrateEarlierData()` | yok: Linux'ta önceki sürüm yok (Görev 3 kararı) | — (bu aşamada yok) |
+
+### `AutoReplyViewModel.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `AutoReplyViewModel` | `AutoReplyViewModel` (`core/auto_reply.rs`) — bu aşamada şerit ve Kapat | `core/auto_reply.rs`: `the_banner_shows_while_replies_go_out_and_says_until_when`, `no_banner_when_replies_are_off_or_their_time_is_over`, `turning_off_from_the_banner_disables_auto_reply_and_hides_the_banner` |
+| `AutoReplyViewModel.IsScheduled` | Aşama 6 (ayarlar sayfası) — bu aşamada yalnız şerit ve Kapat (`core/auto_reply.rs`) | — (bu aşamada yok) |
+| `AutoReplyViewModel.StartTime` | Aşama 6 (ayarlar sayfası) — bu aşamada yalnız şerit ve Kapat (`core/auto_reply.rs`) | — (bu aşamada yok) |
+| `AutoReplyViewModel.EndDate` | Aşama 6 (ayarlar sayfası) — bu aşamada yalnız şerit ve Kapat (`core/auto_reply.rs`) | — (bu aşamada yok) |
+| `AutoReplyViewModel.EndTime` | Aşama 6 (ayarlar sayfası) — bu aşamada yalnız şerit ve Kapat (`core/auto_reply.rs`) | — (bu aşamada yok) |
+| `AutoReplyViewModel.InternalMessage` | Aşama 6 (ayarlar sayfası) — bu aşamada yalnız şerit ve Kapat (`core/auto_reply.rs`) | — (bu aşamada yok) |
+| `AutoReplyViewModel.ReplyToExternal` | Aşama 6 (ayarlar sayfası) — bu aşamada yalnız şerit ve Kapat (`core/auto_reply.rs`) | — (bu aşamada yok) |
+| `AutoReplyViewModel.ExternalMessage` | Aşama 6 (ayarlar sayfası) — bu aşamada yalnız şerit ve Kapat (`core/auto_reply.rs`) | — (bu aşamada yok) |
+| `AutoReplyViewModel.IsBusy` | Aşama 6 (ayarlar sayfası) — bu aşamada yalnız şerit ve Kapat (`core/auto_reply.rs`) | — (bu aşamada yok) |
+| `AutoReplyViewModel.InfoMessage` | `info_message` (`core/auto_reply.rs`) | `core/auto_reply.rs`: `turning_off_from_the_banner_disables_auto_reply_and_hides_the_banner` |
+| `AutoReplyViewModel.IsActive` | `is_active` (`core/auto_reply.rs`) | `core/auto_reply.rs`: `the_banner_shows_while_replies_go_out_and_says_until_when`, `turning_off_from_the_banner_disables_auto_reply_and_hides_the_banner` |
+| `AutoReplyViewModel.ServerState` | Aşama 6 (ayarlar sayfası) — bu aşamada yalnız şerit ve Kapat (`core/auto_reply.rs`) | — (bu aşamada yok) |
+| `AutoReplyViewModel.CanEditSchedule` | Aşama 6 (ayarlar sayfası) — bu aşamada yalnız şerit ve Kapat (`core/auto_reply.rs`) | — (bu aşamada yok) |
+| `AutoReplyViewModel.CanEditExternal` | Aşama 6 (ayarlar sayfası) — bu aşamada yalnız şerit ve Kapat (`core/auto_reply.rs`) | — (bu aşamada yok) |
+| `AutoReplyViewModel.HasChanges` | Aşama 6 (ayarlar sayfası) — bu aşamada yalnız şerit ve Kapat (`core/auto_reply.rs`) | — (bu aşamada yok) |
+| `AutoReplyViewModel.StatusText` | Aşama 6 (ayarlar sayfası) — bu aşamada yalnız şerit ve Kapat (`core/auto_reply.rs`) | — (bu aşamada yok) |
+| `AutoReplyViewModel.CopyInternalReply` | Aşama 6 (ayarlar sayfası) — bu aşamada yalnız şerit ve Kapat (`core/auto_reply.rs`) | — (bu aşamada yok) |
+| `AutoReplyViewModel.LoadAsync()` | `load()` (`core/auto_reply.rs`) | `core/auto_reply.rs`: `the_banner_shows_while_replies_go_out_and_says_until_when`, `no_banner_when_replies_are_off_or_their_time_is_over`, `turning_off_from_the_banner_disables_auto_reply_and_hides_the_banner` |
+| `AutoReplyViewModel.SaveAsync` | Aşama 6 (ayarlar sayfası) — bu aşamada yalnız şerit ve Kapat (`core/auto_reply.rs`) | — (bu aşamada yok) |
+| `AutoReplyViewModel.TurnOffAsync` | `turn_off()` (`core/auto_reply.rs`) | `core/auto_reply.rs`: `turning_off_from_the_banner_disables_auto_reply_and_hides_the_banner` |
+
+### `AvatarColor.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `AvatarColor` | `format::avatar` modülü (`core/format/avatar.rs`) | `core/format/avatar.rs`: `the_color_matches_the_windows_version`, `there_are_six_light_colors`, `initials_colors_follow_the_theme` |
+| `AvatarColor.Count` | `const COUNT` (`core/format/avatar.rs`) | `core/format/avatar.rs`: `a_person_keeps_one_initials_color_whatever_the_case`, `initials_colors_follow_the_theme` |
+| `AvatarColor.LightColors` | `const LIGHT_COLORS` (`core/format/avatar.rs`) | `core/format/avatar.rs`: `there_are_six_light_colors` |
+| `AvatarColor.Initials()` | `initials()` (`core/format/avatar.rs`) | `core/format/avatar.rs`: `a_person_keeps_one_initials_color_whatever_the_case`, `initials_are_the_first_and_last_words_first_letters`, `turkish_initials_keep_the_dotted_capital` |
+| `AvatarColor.Index()` | `color_index()` (`core/format/avatar.rs`) | `core/format/avatar.rs`: `a_person_keeps_one_initials_color_whatever_the_case`, `the_color_matches_the_windows_version` |
+
+### `ColorSet.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `ColorSetValues` | `Palette` açık/koyu değer tabloları, `Palette::values(dark)` (`core/theme.rs`) | `core/theme.rs`: `css_variables_name_every_key`, `a_palette_from_windows_with_only_nine_keys_opens` |
+| `ColorSetValues.Status()` | Aşama 4 (takvim, toplantı) — takvim durum renkleri, Görev 10 kararı | — (bu aşamada yok) |
+| `ColorSetValues.Get()` | Aşama 6 (ayarlar sayfası) — renk takımı düzenleyicisi, Görev 10 kararı | — (bu aşamada yok) |
+| `ColorSetValues.With()` | Aşama 6 (ayarlar sayfası) — renk takımı düzenleyicisi, Görev 10 kararı | — (bu aşamada yok) |
+| `ColorSet` | `Palette`, `parse()` (`core/theme.rs`) | `core/theme.rs`: `a_palette_from_windows_with_only_nine_keys_opens`, `unknown_palette_keys_are_ignored`, `a_bad_color_names_its_key`, `a_broken_file_is_an_error` |
+| `ColorSet.Keys` | `const KEYS` (`core/theme.rs`) | `core/theme.rs`: `shared_nine_keys_stay_rrggbb`, `a_palette_from_windows_with_only_nine_keys_opens`, `unknown_palette_keys_are_ignored` |
+| `ColorSet.BuiltIns` | `builtin()`: Buzul, Lagün, Kehribar, Grafit (`core/theme.rs`) | `core/theme.rs`: `the_built_in_sets_are_buzul_lagun_kehribar_grafit` |
+| `ColorSet.Default` | `default_palette()` (`core/theme.rs`) | `core/theme.rs`: `the_built_in_sets_are_buzul_lagun_kehribar_grafit`, `shared_nine_keys_stay_rrggbb` |
+| `ColorSet.IsBuiltIn` | Aşama 6 (ayarlar sayfası) — renk takımı düzenleyicisi, Görev 10 kararı | — (bu aşamada yok) |
+| `ColorSet.Values()` | `Palette::values(dark)` (`core/theme.rs`) | `core/theme.rs`: `css_variables_name_every_key` |
+| `ColorSet.Parse()` | `parse()` (`core/theme.rs`) | `core/theme.rs`: `shared_nine_keys_stay_rrggbb`, `a_palette_from_windows_with_only_nine_keys_opens`, `unknown_palette_keys_are_ignored` |
+| `ColorSet.ToJson()` | Aşama 6 (ayarlar sayfası) — renk takımı düzenleyicisi, Görev 10 kararı | — (bu aşamada yok) |
+
+### `DarkMessageColors.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `DarkMessageColors` | `message_html::dark::apply()` (`core/message_html/dark.rs`) | `core/message_html/dark.rs`: `white_backgrounds_become_the_page`, `dark_text_turns_light_and_keeps_its_hue`, `messages_with_their_own_dark_variant_are_left_alone` |
+| `DarkMessageColors.Apply()` | `apply()` (`core/message_html/dark.rs`) | `core/message_html/dark.rs`: `white_backgrounds_become_the_page`, `dark_text_turns_light_and_keeps_its_hue`, `colors_that_suit_a_dark_page_are_kept`; `core/message_html.rs`: `the_reading_font_and_zoom_apply` |
+
+### `Diagnostics.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `Diagnostics` | `diagnostics::log(op, kind)` (`core/diagnostics.rs`) | `core/diagnostics.rs`: `a_log_line_has_the_time_and_the_text`, `a_full_log_keeps_one_older_file`, `a_log_that_cannot_be_written_is_skipped` |
+| `Diagnostics.LogDirectory` | `paths::Dirs::state_dir` (`core/paths.rs`) | `core/paths.rs`: `xdg_folders_come_first` |
+| `Diagnostics.LogPath` | `<state_dir>/postaci.log` (`core/diagnostics.rs`) | `core/diagnostics.rs`: `a_log_line_has_the_time_and_the_text` |
+| `Diagnostics.Log()` | `log()` (`core/diagnostics.rs`) | `core/diagnostics.rs`: `a_log_line_has_the_time_and_the_text`, `a_full_log_keeps_one_older_file`, `a_log_that_cannot_be_written_is_skipped` |
+
+### `DirectoryPhotos.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `DirectoryPhotos` | `DirectoryPhotos` (`core/session.rs`) | `core/session.rs`: `a_photo_is_looked_up_once_per_address`, `no_lookup_for_what_is_not_an_address` |
+| `DirectoryPhotos.GetAsync()` | `get()` (`core/session.rs`) | `core/session.rs`: `a_photo_is_looked_up_once_per_address`, `no_lookup_for_what_is_not_an_address` |
+
+### `FileKind.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `FileKind` | `FileKind` (`core/format/file_kind.rs`) | `core/format/file_kind.rs`: `file_tags_take_the_office_colors` |
+| `FileKinds` | `format::file_kind` modülü: `kind_of(name, is_item)`, `css_class` (`core/format/file_kind.rs`) | `core/format/file_kind.rs`: `file_tags_take_the_office_colors` |
+| `FileKinds.Tag()` | `tag()` (`core/format/file_kind.rs`) | `core/format/file_kind.rs`: `files_get_a_colored_tag_only_for_office_and_pdf`, `file_tags_take_the_office_colors` |
+| `FileKinds.Glyph()` | XAML'e özgü (Segoe simgesi; uygulama `FileIcon` ile seçer, `app/mail/attachments.rs`) — Görev 2 kararı | — (görsel; `--demo` önizlemesinde denetlendi) |
+
+### `ItemViewModels.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `FolderViewModel` | `FolderViewModel` (`core/mail/folders.rs`) | `core/mail/folders.rs`: `each_folder_is_followed_by_its_subfolders`, `folder_rows_have_names`, `sent_items_and_the_outbox_show_no_unread_count` |
+| `FolderViewModel.Id` | `id` (`core/mail/folders.rs`) | `core/mail/folders.rs`: `each_folder_is_followed_by_its_subfolders`, `only_deleted_items_and_junk_can_be_emptied`; `core/mail/items.rs`: `a_conversation_in_the_reading_pane_is_titled_by_its_topic`; `core/mail/attachments.rs`: `attachment_file_names_stay_inside_the_folder_and_do_not_collide` |
+| `FolderViewModel.DisplayName` | `display_name()` (`core/mail/folders.rs`) | `core/mail/folders.rs`: `standard_folders_use_the_interface_language` |
+| `FolderViewModel.Depth` | `depth` (`core/mail/folders.rs`) | `core/mail/folders.rs`: `each_folder_is_followed_by_its_subfolders` |
+| `FolderViewModel.WellKnown` | `well_known` (`core/mail/folders.rs`) | `core/mail/main.rs`: `a_late_answer_for_the_previous_folder_does_not_replace_the_list`, `more_messages_load_under_the_first_page`, `an_empty_folder_says_nothing_under_the_list`; `core/mail/connection.rs`: `load_more_keeps_the_selected_message`, `reconnect_loads_the_folders_that_never_loaded`, `a_new_conversation_comes_in_on_top_and_the_selection_stays`; `core/mail/search.rs`: `a_search_in_all_folders_skips_deleted_items_junk_and_the_outbox_with_their_subfolders` |
+| `FolderViewModel.ShowsRecipients` | `shows_recipients()` (`core/mail/folders.rs`) | `core/mail/folders.rs`: `standard_folders_use_the_interface_language` |
+| `FolderViewModel.UnreadCount` | `unread_count` (`core/mail/folders.rs`) | `core/mail/folders.rs`: `a_closed_folder_shows_its_subfolders_unread_mail`, `sent_items_and_the_outbox_show_no_unread_count`; `core/mail/items.rs`: `marking_a_conversation_unread_counts_all_its_items` |
+| `FolderViewModel.TotalCount` | `total_count` (`core/mail/folders.rs`) | `core/mail/actions.rs`: `emptying_deleted_items_clears_it_and_ends_undo`; `core/mail/search.rs`: `a_search_in_several_folders_is_merged_newest_first` |
+| `FolderViewModel.Parent` | `FolderViewModel::parent_id` (`core/mail/folders.rs`) | `core/mail/folders.rs`: `each_folder_is_followed_by_its_subfolders`, `children_of_a_collapsed_folder_are_not_listed` |
+| `FolderViewModel.HasChildren` | `has_children` (`core/mail/folders.rs`) | `core/mail/folders.rs`: `each_folder_is_followed_by_its_subfolders` |
+| `FolderViewModel.IsExpanded` | `is_expanded` (`core/mail/folders.rs`) | `core/mail/folders.rs`: `each_folder_is_followed_by_its_subfolders`, `a_closed_folder_shows_its_subfolders_unread_mail`; `core/mail/items.rs`: `updating_a_conversation_keeps_it_open` |
+| `FolderViewModel.HasUnread` | `has_unread()` (`core/mail/folders.rs`) | `core/mail/folders.rs`: `sent_items_and_the_outbox_show_no_unread_count` |
+| `FolderViewModel.UnreadText` | `unread_text()` (`core/mail/folders.rs`) | `core/mail/folders.rs`: `a_closed_folder_shows_its_subfolders_unread_mail`, `sent_items_and_the_outbox_show_no_unread_count` |
+| `FolderViewModel.ChevronGlyph` | XAML'e özgü (Segoe simgesi; `app/mail/folders.rs` `is_expanded`'dan seçer) — Görev 5 kararı | — (görsel; `--demo` önizlemesinde denetlendi) |
+| `FolderViewModel.ToggleLabel` | `toggle_label()` (`core/mail/folders.rs`) | doğrudan test yok — `folder_rows_have_names` ile aynı metin tablosundan; düğme `app/mail/folders.rs` |
+| `FolderViewModel.AccessibleName` | `accessible_name()` (`core/mail/folders.rs`) | `core/mail/folders.rs`: `a_closed_folder_shows_its_subfolders_unread_mail`, `folder_rows_have_names`; `core/mail/items.rs`: `message_row_reads_state_sender_subject_and_flags`, `read_message_without_flags_reads_only_what_the_row_shows`, `a_message_opened_under_a_newer_conversation_keeps_its_day` |
+| `FolderViewModel.ToString()` | XAML'e özgü (WinUI erişilebilirlik adı; Rust'ta `Debug`) | — (ayrı test gerekmez) |
+| `FolderViewModel.IsInside()` | `is_inside()` (`core/mail/folders.rs`) | `core/mail/folders.rs`: `each_folder_is_followed_by_its_subfolders` |
+| `FolderViewModel.Glyph` | XAML'e özgü (Segoe simgesi; `app/mail/folders.rs` `well_known`'dan seçer) — Görev 5 kararı | — (görsel; `--demo` önizlemesinde denetlendi) |
+| `FolderViewModel.Flatten()` | `flatten_tree()` (`core/mail/folders.rs`) | `core/mail/folders.rs`: `each_folder_is_followed_by_its_subfolders`, `children_of_a_collapsed_folder_are_not_listed` |
+| `MessageItemViewModel` | `MessageItemViewModel::for_message`, `for_conversation` (`core/mail/items.rs`) | `core/mail/items.rs`: `message_row_reads_state_sender_subject_and_flags`, `a_conversation_row_takes_its_newest_senders_initials`, `a_row_in_sent_items_names_the_recipients` |
+| `MessageItemViewModel.Summary` | `summary()` (`core/mail/items.rs`) | `core/mail/items.rs`: `a_row_shows_the_senders_photo_but_not_in_folders_that_list_recipients`, `a_row_in_sent_items_names_the_recipients`, `a_conversation_row_takes_its_newest_senders_initials` |
+| `MessageItemViewModel.Id` | `id` (`core/mail/folders.rs`) | `core/mail/folders.rs`: `each_folder_is_followed_by_its_subfolders`, `only_deleted_items_and_junk_can_be_emptied`; `core/mail/items.rs`: `a_conversation_in_the_reading_pane_is_titled_by_its_topic`; `core/mail/attachments.rs`: `attachment_file_names_stay_inside_the_folder_and_do_not_collide` |
+| `MessageItemViewModel.Conversation` | `conversation()` (`core/mail/items.rs`) | `core/mail/items.rs`: `a_row_shows_the_senders_photo_but_not_in_folders_that_list_recipients`, `a_conversation_row_takes_its_newest_senders_initials`, `a_message_opened_under_a_newer_conversation_keeps_its_day` |
+| `MessageItemViewModel.LatestSender` | `latest_sender` (`core/mail/items.rs`) | `core/mail/items.rs`: `a_conversation_row_takes_its_newest_senders_initials` |
+| `MessageItemViewModel.ItemIds` | `item_ids()` (`core/mail/items.rs`) | `core/mail/items.rs`: `marking_a_conversation_unread_counts_all_its_items` |
+| `MessageItemViewModel.ResultFolder` | `MessageItemViewModel::result_folder` (`core/mail/items.rs`) | `core/mail/search.rs`: `a_search_in_all_folders_shows_where_each_result_is` |
+| `MessageItemViewModel.HasResultFolder` | `has_result_folder()` (`core/mail/items.rs`) | `core/mail/search.rs`: `a_search_in_all_folders_shows_where_each_result_is` |
+| `MessageItemViewModel.ResultFolderName` | `MessageItemViewModel::result_folder` (`ResultFolder::display_name`) (`core/mail/items.rs`) | `core/mail/search.rs`: `a_search_in_all_folders_shows_where_each_result_is` |
+| `MessageItemViewModel.ResultFolderGlyph` | XAML'e özgü (Segoe simgesi) — Görev 5 kararı | — (görsel) |
+| `MessageItemViewModel.IsRead` | `is_read` (`core/mail/items.rs`) | `core/mail/items.rs`: `message_row_reads_state_sender_subject_and_flags`, `a_message_opened_under_a_newer_conversation_keeps_its_day`, `marking_a_conversation_unread_counts_all_its_items` |
+| `MessageItemViewModel.IsUnread` | `is_unread()` (`core/mail/items.rs`) | `core/mail/items.rs`: `marking_a_conversation_unread_counts_all_its_items`, `message_row_reads_state_sender_subject_and_flags` |
+| `MessageItemViewModel.UnreadItems` | `unread_items()` (`core/mail/items.rs`) | `core/mail/items.rs`: `marking_a_conversation_unread_counts_all_its_items` |
+| `MessageItemViewModel.SetRead()` | `set_read()` (`core/mail/items.rs`) | `core/mail/items.rs`: `marking_a_conversation_unread_counts_all_its_items` |
+| `MessageItemViewModel.MessageCount` | `message_count` (`core/mail/items.rs`) | `core/mail/items.rs`: `updating_a_conversation_keeps_it_open` |
+| `MessageItemViewModel.CountText` | `count_text()` (`core/mail/items.rs`) | `core/mail/items.rs`: `a_conversation_with_several_messages_opens_in_the_list` |
+| `MessageItemViewModel.HasCount` | `has_count()` (`core/mail/items.rs`) | `core/mail/items.rs`: `a_conversation_with_several_messages_opens_in_the_list` |
+| `MessageItemViewModel.CountStyle` | XAML'e özgü (XAML stil adı; uygulama `is_unread`'den sınıf seçer) — Görev 5 kararı | — (görsel) |
+| `MessageItemViewModel.CountTextStyle` | XAML'e özgü (XAML stil adı) — Görev 5 kararı | — (görsel) |
+| `MessageItemViewModel.HasExpanderColumn` | `has_expander_column()` (`core/mail/items.rs`) | `core/mail/items.rs`: `a_conversation_with_several_messages_opens_in_the_list` |
+| `MessageItemViewModel.CanExpand` | `can_expand()` (`core/mail/items.rs`) | `core/mail/items.rs`: `a_conversation_with_several_messages_opens_in_the_list` |
+| `MessageItemViewModel.Parent` | `parent_id()` (`core/mail/items.rs`) | `core/mail/items.rs`: `a_conversation_with_several_messages_opens_in_the_list`, `expanding_a_conversation_opens_its_folded_messages` |
+| `MessageItemViewModel.IsChild` | `is_child()` (`core/mail/items.rs`) | `core/mail/items.rs`: `a_message_opened_under_a_newer_conversation_keeps_its_day` |
+| `MessageItemViewModel.IndentWidth` | `indent_width()` (`core/mail/items.rs`) | `core/mail/items.rs`: `a_message_opened_under_a_newer_conversation_keeps_its_day` |
+| `MessageItemViewModel.ShowSubject` | `show_subject()` (`core/mail/items.rs`) | `core/mail/items.rs`: `a_message_opened_under_a_newer_conversation_keeps_its_day` |
+| `MessageItemViewModel.HasPreview` | `has_preview()` (`core/mail/items.rs`) | doğrudan test yok — önizleme metninin boş olmamasıdır; satır `app/mail/row.rs` |
+| `MessageItemViewModel.UpdateConversation()` | `update_conversation()` (`core/mail/items.rs`) | `core/mail/items.rs`: `updating_a_conversation_keeps_it_open` |
+| `MessageItemViewModel.ForThreadMessage()` | `for_thread_message()` (`core/mail/items.rs`) | `core/mail/items.rs`: `a_message_opened_under_a_newer_conversation_keeps_its_day` |
+| `MessageItemViewModel.ForPlaceholder()` | `for_placeholder()` (`core/mail/items.rs`) | `core/mail/items.rs`: `a_message_opened_under_a_newer_conversation_keeps_its_day` |
+| `MessageItemViewModel.IsPlaceholder` | `is_placeholder` (`core/mail/items.rs`) | `core/mail/items.rs`: `a_message_opened_under_a_newer_conversation_keeps_its_day` |
+| `MessageItemViewModel.Sender` | `sender()` (`core/mail/items.rs`) | `core/mail/items.rs`: `a_row_shows_the_senders_photo_but_not_in_folders_that_list_recipients`, `a_row_in_sent_items_names_the_recipients`, `a_conversation_row_takes_its_newest_senders_initials` |
+| `MessageItemViewModel.PhotoAddress` | `photo_address()` (`core/mail/items.rs`) | `core/mail/items.rs`: `a_row_shows_the_senders_photo_but_not_in_folders_that_list_recipients` |
+| `MessageItemViewModel.AvatarName` | `avatar_name()` (`core/mail/items.rs`) | `core/mail/items.rs`: `a_conversation_row_takes_its_newest_senders_initials` |
+| `MessageItemViewModel.AvatarKey` | `avatar_key()` (`core/mail/items.rs`) | `core/mail/items.rs`: `a_conversation_row_takes_its_newest_senders_initials`, `the_reading_pane_header_names_the_people_and_the_date` |
+| `MessageItemViewModel.Subject` | `subject()` (`core/mail/items.rs`) | `core/mail/items.rs`: `a_conversation_row_takes_its_newest_senders_initials`, `message_row_reads_state_sender_subject_and_flags`, `a_message_opened_under_a_newer_conversation_keeps_its_day` |
+| `MessageItemViewModel.Preview` | `preview()` (`core/mail/items.rs`) | `core/mail/items.rs`: `a_conversation_row_takes_its_newest_senders_initials`, `a_message_opened_under_a_newer_conversation_keeps_its_day`, `a_conversation_in_the_reading_pane_is_titled_by_its_topic` |
+| `MessageItemViewModel.DateText` | `date_text()` (`core/mail/items.rs`) | `core/mail/items.rs`: `message_row_reads_state_sender_subject_and_flags`, `read_message_without_flags_reads_only_what_the_row_shows`, `a_message_opened_under_a_newer_conversation_keeps_its_day` |
+| `MessageItemViewModel.HasAttachments` | `has_attachments()` (`core/mail/items.rs`) | `core/mail/items.rs`: `message_row_reads_state_sender_subject_and_flags` |
+| `MessageItemViewModel.IsHighImportance` | `is_high_importance()` (`core/mail/items.rs`) | `core/mail/items.rs`: `message_row_reads_state_sender_subject_and_flags` |
+| `MessageItemViewModel.IsMeeting` | `is_meeting()` (`core/mail/items.rs`) | `core/mail/items.rs`: `meeting_rows_say_what_they_are` |
+| `MessageItemViewModel.IsMeetingCancellation` | `is_meeting_cancellation()` (`core/mail/items.rs`) | `core/mail/items.rs`: `meeting_rows_say_what_they_are` |
+| `MessageItemViewModel.AccessibleName` | `accessible_name()` (`core/mail/folders.rs`) | `core/mail/folders.rs`: `a_closed_folder_shows_its_subfolders_unread_mail`, `folder_rows_have_names`; `core/mail/items.rs`: `message_row_reads_state_sender_subject_and_flags`, `read_message_without_flags_reads_only_what_the_row_shows`, `a_message_opened_under_a_newer_conversation_keeps_its_day` |
+| `MessageItemViewModel.ToString()` | XAML'e özgü (WinUI erişilebilirlik adı; Rust'ta `accessible_name()`) | `core/mail/items.rs`: `message_row_reads_state_sender_subject_and_flags` |
+| `AttachmentViewModel` | `AttachmentViewModel` (`core/mail/items.rs`) | `core/mail/items.rs`: `several_attachments_are_counted_and_summed`, `pictures_in_the_body_are_not_listed_as_attachments` |
+| `AttachmentViewModel.Info` | `info` (`core/mail/items.rs`) | `core/mail/items.rs`: `pictures_in_the_body_are_not_listed_as_attachments`; `core/mail/attachments.rs`: `attachment_file_names_stay_inside_the_folder_and_do_not_collide` |
+| `AttachmentViewModel.Name` | `name` (`core/mail/folders.rs`) | `core/mail/folders.rs`: `folder_rows_have_names`; `core/mail/items.rs`: `a_row_shows_the_senders_photo_but_not_in_folders_that_list_recipients`, `a_row_in_sent_items_names_the_recipients`, `pictures_in_the_body_are_not_listed_as_attachments`; `core/mail/attachments.rs`: `attachment_file_names_stay_inside_the_folder_and_do_not_collide` |
+| `AttachmentViewModel.SizeText` | `size_text()` (`core/mail/items.rs`) | `core/mail/items.rs`: `several_attachments_are_counted_and_summed` |
+| `AttachmentViewModel.ToString()` | XAML'e özgü (WinUI erişilebilirlik adı; Rust'ta `AttachmentViewModel::accessible_name()`) | `core/mail/items.rs`: `several_attachments_are_counted_and_summed` |
+| `AttachmentViewModel.Kind` | `kind()` (`core/mail/items.rs`) | `core/format/file_kind.rs`: `files_get_a_colored_tag_only_for_office_and_pdf`; `core/mail/watcher.rs`: `changes_arrive_and_a_reconnect_reports_an_empty_batch`; `core/mail/connection.rs`: `only_mail_changes_call_for_a_check` |
+| `MessageDetailViewModel` | `MessageDetailViewModel` (`core/mail/items.rs`) | `core/mail/items.rs`: `the_reading_pane_header_names_the_people_and_the_date`, `a_conversation_in_the_reading_pane_is_titled_by_its_topic`, `remote_pictures_wait_for_the_reader` |
+| `MessageDetailViewModel.allowRemoteContent` | `allow_remote_content` (`core/mail/items.rs`) | `core/mail/items.rs`: `remote_pictures_wait_for_the_reader` |
+| `MessageDetailViewModel.ThreadCount` | `thread_count()` (`core/mail/items.rs`) | `core/mail/items.rs`: `a_conversation_in_the_reading_pane_is_titled_by_its_topic` |
+| `MessageDetailViewModel.IsThread` | `is_thread()` (`core/mail/items.rs`) | `core/mail/items.rs`: `the_reading_pane_header_names_the_people_and_the_date`, `a_conversation_in_the_reading_pane_is_titled_by_its_topic` |
+| `MessageDetailViewModel.ThreadText` | `thread_text()` (`core/mail/items.rs`) | `core/mail/items.rs`: `a_conversation_in_the_reading_pane_is_titled_by_its_topic` |
+| `MessageDetailViewModel.CanExpandThread` | `can_expand_thread()` (`core/mail/items.rs`) | `core/mail/items.rs`: `expanding_a_conversation_opens_its_folded_messages` |
+| `MessageDetailViewModel.ExpandThread` | `expand_thread()` (`core/mail/items.rs`) | `core/mail/items.rs`: `expanding_a_conversation_opens_its_folded_messages` |
+| `MessageDetailViewModel.HasSeveralAttachments` | `has_several_attachments()` (`core/mail/items.rs`) | `core/mail/items.rs`: `several_attachments_are_counted_and_summed` |
+| `MessageDetailViewModel.Detail` | `detail()` (`core/mail/items.rs`) | `core/mail/items.rs`: `several_attachments_are_counted_and_summed`, `pictures_in_the_body_are_not_listed_as_attachments`, `the_reading_pane_header_names_the_people_and_the_date` |
+| `MessageDetailViewModel.Subject` | `subject()` (`core/mail/items.rs`) | `core/mail/items.rs`: `a_conversation_row_takes_its_newest_senders_initials`, `message_row_reads_state_sender_subject_and_flags`, `a_message_opened_under_a_newer_conversation_keeps_its_day` |
+| `MessageDetailViewModel.HeaderSubject` | `header_subject()` (`core/mail/items.rs`) | `core/mail/items.rs`: `the_reading_pane_header_names_the_people_and_the_date`, `a_conversation_in_the_reading_pane_is_titled_by_its_topic` |
+| `MessageDetailViewModel.FromName` | `from_name()` (`core/mail/items.rs`) | `core/mail/items.rs`: `the_reading_pane_header_names_the_people_and_the_date` |
+| `MessageDetailViewModel.FromAddress` | `from_address()` (`core/mail/items.rs`) | `core/mail/items.rs`: `the_reading_pane_header_names_the_people_and_the_date` |
+| `MessageDetailViewModel.AvatarKey` | `avatar_key()` (`core/mail/items.rs`) | `core/mail/items.rs`: `a_conversation_row_takes_its_newest_senders_initials`, `the_reading_pane_header_names_the_people_and_the_date` |
+| `MessageDetailViewModel.ToText` | `to_text()` (`core/mail/items.rs`) | `core/mail/items.rs`: `the_reading_pane_header_names_the_people_and_the_date` |
+| `MessageDetailViewModel.CcText` | `cc_text()` (`core/mail/items.rs`) | `core/mail/items.rs`: `the_reading_pane_header_names_the_people_and_the_date` (`has_cc`) |
+| `MessageDetailViewModel.HasCc` | `has_cc()` (`core/mail/items.rs`) | `core/mail/items.rs`: `the_reading_pane_header_names_the_people_and_the_date` |
+| `MessageDetailViewModel.DateText` | `date_text()` (`core/mail/items.rs`) | `core/mail/items.rs`: `message_row_reads_state_sender_subject_and_flags`, `read_message_without_flags_reads_only_what_the_row_shows`, `a_message_opened_under_a_newer_conversation_keeps_its_day` |
+| `MessageDetailViewModel.HeaderDateText` | `header_date_text()` (`core/mail/items.rs`) | `core/mail/items.rs`: `the_reading_pane_header_names_the_people_and_the_date` |
+| `MessageDetailViewModel.IsHighImportance` | `is_high_importance()` (`core/mail/items.rs`) | doğrudan test yok — iletinin `importance` alanını okur; başlık `app/mail/header.rs` |
+| `MessageDetailViewModel.Attachments` | `attachments` (`core/mail/items.rs`) | `core/mail/items.rs`: `several_attachments_are_counted_and_summed`, `pictures_in_the_body_are_not_listed_as_attachments` |
+| `MessageDetailViewModel.HasAttachments` | `has_attachments()` (`core/mail/items.rs`) | `core/mail/items.rs`: `message_row_reads_state_sender_subject_and_flags` |
+| `MessageDetailViewModel.AllowRemoteContent` | `allow_remote_content` (`core/mail/items.rs`) | `core/mail/items.rs`: `remote_pictures_wait_for_the_reader` |
+| `MessageDetailViewModel.HasBlockedContent` | `has_blocked_content()` (`core/mail/items.rs`) | `core/mail/items.rs`: `remote_pictures_wait_for_the_reader` |
+| `MessageDetailViewModel.ShowRemoteContentBanner` | `show_remote_content_banner()` (`core/mail/items.rs`) | `core/mail/items.rs`: `remote_pictures_wait_for_the_reader` |
+| `MessageDetailViewModel.DisplayHtml` | `body_html()` + `message_html::prepare` (`core/mail/items.rs`, `core/message_html.rs`); çerçeve `app/mail/body.rs` | `core/message_html.rs`: `cid_images_are_served_from_the_app_protocol`, `the_reading_font_and_zoom_apply`; `app/mail/body.rs`: `the_frame_lets_no_script_run` |
+| `MessageDetailViewModel.LoadInlineImagesAsync()` | yok: cid resimleri `postaci://cid/…` ile uygulama protokolünden gelir (`app/mail/protocol.rs`) — Görev 10 kararı | `app/mail/protocol.rs`: `protocol_parses_cid_and_attachment_urls`, `protocol_finds_the_attachment_the_url_names` |
+| `MessageDetailViewModel.InlineImages` | yok: `postaci://cid/…` (`app/mail/protocol.rs`) — Görev 10 kararı | `app/mail/protocol.rs`: `protocol_finds_the_attachment_the_url_names` |
+| `MessageDetailViewModel.ApplyInlineImages()` | yok: `message_html::prepare` cid'i protokol adresine çevirir — Görev 10 kararı | `core/message_html.rs`: `cid_images_are_served_from_the_app_protocol` |
+
+### `LoginViewModel.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `LoginViewModel` | `LoginViewModel` (`core/login.rs`) | `core/login.rs`: `connect_finds_the_server_with_autodiscover_then_signs_in`, `the_steps_show_while_connecting`, `cancel_stops_connecting_and_unlocks_the_fields` |
+| `LoginViewModel.UserName` | `user_name` (`core/login.rs`) | `core/login.rs`: `an_empty_user_name_shows_the_address_it_stands_for` |
+| `LoginViewModel.EwsUrl` | `ews_url` (`core/login.rs`) | `core/login.rs`: `the_server_address_is_open_only_when_one_was_saved`, `connect_finds_the_server_with_autodiscover_then_signs_in`, `saved_settings_with_a_remembered_password_connect_on_their_own` |
+| `LoginViewModel.ShowServerField` | `show_server_field` (`core/login.rs`) | `core/login.rs`: `the_server_address_is_open_only_when_one_was_saved`, `a_server_not_found_opens_its_address_with_the_error` |
+| `LoginViewModel.UseWindowsAuth` | yok: Kerberos/Windows oturumu taşınmadı — Görev 4 kararı | — (bu aşamada yok) |
+| `LoginViewModel.RememberPassword` | `remember_password` (`core/login.rs`) | `core/login.rs`: `an_unavailable_keyring_disables_remember_with_its_reason` |
+| `LoginViewModel.ErrorMessage` | `error_message` (`core/login.rs`) | `core/login.rs`: `a_refused_password_is_shown_under_the_password_field_and_not_retried`, `a_missing_password_is_shown_under_the_password_field`, `a_server_not_found_opens_its_address_with_the_error` |
+| `LoginViewModel.PasswordError` | `password_error` (`core/login.rs`) | `core/login.rs`: `a_refused_password_is_shown_under_the_password_field_and_not_retried`, `a_password_refused_by_the_mailbox_is_shown_under_the_password_field`, `a_missing_password_is_shown_under_the_password_field` |
+| `LoginViewModel.ServerError` | `server_error` (`core/login.rs`) | `core/login.rs`: `a_server_not_found_opens_its_address_with_the_error` |
+| `LoginViewModel.IsFindingServer` | `is_finding_server` (`core/login.rs`) | `core/login.rs`: `the_steps_show_while_connecting`, `cancel_stops_connecting_and_unlocks_the_fields` |
+| `LoginViewModel.ServerFound` | `LoginState::server_found` (`core/login.rs`) | `core/login.rs`: `connect_finds_the_server_with_autodiscover_then_signs_in`, `the_steps_show_while_connecting` |
+| `LoginViewModel.ConnectingText` | `connecting_text` (`core/login.rs`) | `core/login.rs`: `connect_finds_the_server_with_autodiscover_then_signs_in`, `the_steps_show_while_connecting` |
+| `LoginViewModel.IsPasswordLogin` | yok: tek yöntem parola — Görev 4 kararı | — (bu aşamada yok) |
+| `LoginViewModel.IsIdle` | `LoginState::is_idle()` (`core/login.rs`) | `core/login.rs`: `cancel_stops_connecting_and_unlocks_the_fields` |
+| `LoginViewModel.IsConnecting` | `LoginState::is_busy` (`core/login.rs`) | `core/login.rs`: `connect_finds_the_server_with_autodiscover_then_signs_in` |
+| `LoginViewModel.HasErrorMessage` | `LoginState::has_error()` (`core/login.rs`) | `core/login.rs`: `a_missing_password_is_shown_under_the_password_field` |
+| `LoginViewModel.HasPasswordError` | `LoginState::password_error` (Some/None) (`core/login.rs`) | `core/login.rs`: `a_missing_password_is_shown_under_the_password_field`, `a_refused_password_is_shown_under_the_password_field_and_not_retried` |
+| `LoginViewModel.HasServerError` | `LoginState::server_error` (Some/None) (`core/login.rs`) | `core/login.rs`: `connect_finds_the_server_with_autodiscover_then_signs_in` |
+| `LoginViewModel.UserNamePlaceholder` | `user_name_placeholder()` (`core/login.rs`) | `core/login.rs`: `an_empty_user_name_shows_the_address_it_stands_for` |
+| `LoginViewModel.ShowServerStep` | `show_server_step()` (`core/login.rs`) | `core/login.rs`: `connect_finds_the_server_with_autodiscover_then_signs_in`, `the_steps_show_while_connecting`, `cancel_stops_connecting_and_unlocks_the_fields` |
+| `LoginViewModel.ServerStepText` | `server_step_text()` (`core/login.rs`) | `core/login.rs`: `the_steps_show_while_connecting` |
+| `LoginViewModel.HasError` | `has_error()` (`core/login.rs`) | `core/login.rs`: `connect_finds_the_server_with_autodiscover_then_signs_in`, `cancel_stops_connecting_and_unlocks_the_fields` |
+| `LoginViewModel.CanAutoConnect` | `can_auto_connect()` (`core/login.rs`) | `core/login.rs`: `saved_settings_with_a_remembered_password_connect_on_their_own`, `after_the_server_refused_the_password_it_is_asked_for_not_tried_again` |
+| `LoginViewModel.IsConnected` | `is_connected` (`core/login.rs`) | `core/login.rs`: `connect_finds_the_server_with_autodiscover_then_signs_in`, `cancel_stops_connecting_and_unlocks_the_fields`, `a_refused_password_is_shown_under_the_password_field_and_not_retried` |
+| `LoginViewModel.Connected` | `Connected` (`core/login.rs`) | `core/mail/connection.rs`: `a_refused_password_while_connected_stops_everything_and_asks_again` |
+| `LoginViewModel.ShowServer` | `show_server()` (`core/login.rs`) | `core/login.rs`: `the_server_address_is_open_only_when_one_was_saved` |
+| `LoginViewModel.ConnectAsync` | `connect()` (`core/login.rs`) | `core/login.rs`: `connect_needs_an_address`, `connect_finds_the_server_with_autodiscover_then_signs_in`, `the_steps_show_while_connecting` |
+
+### `MailFormat.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `MailFormat` | `format::mail_format` modülü (`core/format/mail_format.rs`) | `core/format/mail_format.rs`: `list_time_shows_only_the_hour_today_and_yesterday`, `day_and_month_follow_the_culture_order` |
+| `MailFormat.now` | `now()` (`core/format/mail_format.rs`) | `core/format/mail_format.rs`: `a_row_names_its_day_only_where_the_heading_does_not`, `a_message_opened_under_a_newer_conversation_keeps_its_day`, `list_time_shows_only_the_hour_today_and_yesterday`; `core/message_html.rs`: `the_newest_and_unread_messages_are_open_the_older_folded`, `a_header_has_the_short_date_with_the_full_one_on_hover_and_the_recipients_joined`, `conversation_headers_have_no_fixed_text_colors`; `core/mail/items.rs`: `message_row_reads_state_sender_subject_and_flags`, `read_message_without_flags_reads_only_what_the_row_shows`, `a_message_opened_under_a_newer_conversation_keeps_its_day` |
+| `MailFormat.DayGroup()` | `groups::group_key`, `group_title` (`core/format/groups.rs`) | `core/format/groups.rs`: `a_message_goes_under_its_day`, `earlier_in_the_month_than_last_week_has_its_own_heading`, `a_us_week_starts_on_sunday` |
+| `MailFormat.LongDate()` | `long_date()` (`core/format/mail_format.rs`) | `core/format/mail_format.rs`: `the_long_date_names_the_weekday_and_time`; `core/message_html.rs`: `a_header_has_the_short_date_with_the_full_one_on_hover_and_the_recipients_joined` |
+| `MailFormat.DayMonth()` | `day_month()` (`core/format/mail_format.rs`) | `core/format/mail_format.rs`: `day_and_month_follow_the_culture_order` |
+| `MailFormat.DayMonthYear()` | `day_month_year()` (`core/format/mail_format.rs`) | `core/format/mail_format.rs`: `day_and_month_follow_the_culture_order` |
+| `MailFormat.DayRange()` | `day_range()` (`core/format/mail_format.rs`) | `core/format/mail_format.rs`: `a_span_of_days_names_a_shared_month_and_year_once` |
+| `MailFormat.FileSize()` | `file_size()` (`core/format/mail_format.rs`) | `core/format/mail_format.rs`: `file_sizes_use_the_cultures_decimal_separator` |
+| `MailFormat.PlainTextToHtml()` | `message_html::text_body()` (`core/message_html.rs`) | `core/message_html.rs`: `a_plain_text_body_is_shown_as_written` |
+| `MailFormat.PrepareForDisplay()` | `message_html::prepare()` (`core/message_html.rs`) | `core/message_html.rs`: `a_hostile_body_runs_nothing_and_loads_nothing_remote`, `remote_pictures_load_once_allowed`, `dark_scheme_is_offered_only_when_asked` |
+| `MailFormat.HasRemoteContent()` | `has_remote_content()` (`core/message_html.rs`) | `core/message_html.rs`: `a_hostile_body_runs_nothing_and_loads_nothing_remote`, `remote_content_is_what_the_banner_offers` |
+| `MailFormat.DarkPageBackground` | `BodyOptions::dark_background` (`core/message_html.rs`) | `core/message_html.rs`: `only_the_dark_scheme_adapts_colors` |
+| `PageColorScheme` | `BodyOptions { dark, light_background }` (`core/message_html.rs`); seçim `app/mail/body.rs` `body_options` | `core/message_html.rs`: `dark_scheme_is_offered_only_when_asked`, `only_the_dark_scheme_adapts_colors`; `app/mail/body.rs`: `bodies_are_dark_only_in_the_dark_app_with_dark_bodies_on` |
+| `PageColorScheme.IsOpenInThread()` | `is_open_in_thread()` (`core/message_html.rs`) | `core/message_html.rs`: `the_newest_and_unread_messages_are_open_the_older_folded` |
+| `PageColorScheme.RecipientLine()` | `recipient_line()` (`core/format/mail_format.rs`) | `core/format/mail_format.rs`: `a_recipient_line_names_up_to_four_then_counts_the_rest` |
+| `PageColorScheme.PrintHeader()` | `print_header()` (`core/message_html.rs`) | `core/message_html.rs`: `a_printout_starts_with_the_header` |
+| `PageColorScheme.AddPrintHeader()` | `add_print_header()` (`core/message_html.rs`) | `core/message_html.rs`: `a_printout_starts_with_the_header` |
+| `PageColorScheme.ConversationTopic()` | `conversation_topic()` (`core/format/mail_format.rs`) | `core/format/mail_format.rs`: `a_conversation_title_leaves_out_reply_prefixes` |
+| `PageColorScheme.ShownRecipients()` | `shown_recipients()` (`core/format/mail_format.rs`) | `core/format/mail_format.rs`: `a_recipient_line_names_up_to_four_then_counts_the_rest` |
+| `PageColorScheme.DefaultComposeFont` | Aşama 3 (yazma, yanıt, iletme) | — (bu aşamada yok) |
+| `PageColorScheme.DefaultComposeFontSize` | Aşama 3 (yazma, yanıt, iletme) | — (bu aşamada yok) |
+| `PageColorScheme.fontFamily` | `font_family` (`core/message_html.rs`) | `core/message_html.rs`: `the_reading_font_and_zoom_apply` |
+| `PageColorScheme.ApplyReadingPreferences()` | `prepare()`'in `BodyOptions` `font_family`, `override_fonts`, `zoom` alanları (`core/message_html.rs`) | `core/message_html.rs`: `the_reading_font_and_zoom_apply` |
+| `PageColorScheme.ExtractHead()` | `prepare()` içinde (gövdenin `<head>`'i korunur, CSP eklenir) (`core/message_html.rs`) | `core/message_html.rs`: `a_hostile_body_runs_nothing_and_loads_nothing_remote`, `extract_body_html_drops_document_wrapper_and_scripts` |
+| `PageColorScheme.ExtractBodyHtml()` | `extract_body_html()` (`core/message_html.rs`) | `core/message_html.rs`: `extract_body_html_drops_document_wrapper_and_scripts` |
+| `PageColorScheme.HtmlToPlainText()` | `html_to_plain_text()` (`core/message_html.rs`) | `core/message_html.rs`: `html_to_plain_text_keeps_line_structure` |
+| `PageColorScheme.ReplaceContentId()` | `prepare()` cid'i `postaci://cid/…` yapar (`core/message_html.rs`) — Görev 10 kararı | `core/message_html.rs`: `cid_images_are_served_from_the_app_protocol`, `a_body_references_a_picture_by_its_content_id` |
+| `PageColorScheme.ReferencesContentId()` | `references_content_id()` (`core/message_html.rs`) | `core/message_html.rs`: `a_body_references_a_picture_by_its_content_id` |
+| `PageColorScheme.ExtractInlineImages()` | Aşama 3 (yazma, yanıt, iletme) — yapıştırılan resimler | — (bu aşamada yok) |
+| `PageColorScheme.GuessContentType()` | Aşama 3 (yazma, yanıt, iletme) — yapıştırılan resimler | — (bu aşamada yok) |
+| `RecipientParser` | `format::recipients` modülü: `parse`, `parse_named`, `last_token`, `replace_last_token` (`core/format/recipients.rs`) — arayüzü Aşama 3 (yazma, yanıt, iletme) | `core/format/recipients.rs`: `names_quotes_and_invalid_tokens`, `replaces_the_token_being_typed` |
+| `RecipientParser.Parse()` | `parse()` (`core/format/recipients.rs`) | `core/format/recipients.rs`: `names_quotes_and_invalid_tokens`, `the_same_address_in_other_case_counts_once` |
+| `RecipientParser.ParseNamed()` | `parse_named()` (`core/format/recipients.rs`) | `core/format/recipients.rs`: `named_addresses_keep_the_typed_names` |
+| `RecipientParser.LastToken()` | `last_token()` (`core/format/recipients.rs`) | `core/format/recipients.rs`: `replaces_the_token_being_typed` |
+| `RecipientParser.ReplaceLastToken()` | `replace_last_token()` (`core/format/recipients.rs`) | `core/format/recipients.rs`: `replaces_the_token_being_typed` |
+
+### `MailboxWatcher.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `MailboxWatcher` | `MailboxWatcher::start` (`core/mail/watcher.rs`) | `core/mail/watcher.rs`: `changes_arrive_and_a_reconnect_reports_an_empty_batch`, `a_refused_password_stops_the_watcher` |
+| `MailboxWatcher.ConnectionMinutes` | akış bağlantısının süresi, `watcher.rs` sabiti | `core/mail/watcher.rs`: `changes_arrive_and_a_reconnect_reports_an_empty_batch` |
+| `MailboxWatcher.FirstRetryDelay` | 15 sn ilk bekleme (`core/mail/watcher.rs`) | `core/mail/watcher.rs`: `the_watcher_backs_off_from_15_seconds_to_5_minutes` |
+| `MailboxWatcher.MaxRetryDelay` | 5 dk en uzun bekleme (`core/mail/watcher.rs`) | `core/mail/watcher.rs`: `the_watcher_backs_off_from_15_seconds_to_5_minutes` |
+| `MailboxWatcher.Changed` | `MailboxWatcher::start(client, on_events)` geri çağrısı (`core/mail/watcher.rs`) | `core/mail/watcher.rs`: `changes_arrive_and_a_reconnect_reports_an_empty_batch` |
+| `MailboxWatcher.IsConnected` | `is_connected()` (`core/mail/watcher.rs`) | `core/mail/watcher.rs`: `the_watcher_backs_off_from_15_seconds_to_5_minutes` |
+| `MailboxWatcher.Wake()` | `wake()` (`core/mail/watcher.rs`) | `core/mail/watcher.rs`: `waking_connects_again_at_once` |
+| `MailboxWatcher.RunAsync()` | `MailboxWatcher::start` içindeki görev (`core/mail/watcher.rs`) | `core/mail/watcher.rs`: `changes_arrive_and_a_reconnect_reports_an_empty_batch`, `waking_connects_again_at_once` |
+
+### `MainViewModel.Connection.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `MainViewModel` | `MainViewModel` (`core/mail/connection.rs`) | `core/mail/connection.rs`: `new_mail_arriving_keeps_the_selected_message`, `mail_read_or_gone_elsewhere_follows_in_the_list` |
+| `MainViewModel.IsOffline` | `MailState::is_offline` (`core/mail/list.rs`) | `core/mail/connection.rs`: `the_offline_strip_clears_when_the_server_answers_again` |
+| `MainViewModel.OfflineDetail` | `MailState::offline_detail()` (`core/mail/list.rs`) | `core/mail/connection.rs`: `the_offline_strip_clears_when_the_server_answers_again` |
+| `MainViewModel.HasOfflineDetail` | `!offline_detail().is_empty()` (`core/mail/list.rs`) | `core/mail/connection.rs`: `the_offline_strip_clears_when_the_server_answers_again` |
+| `MainViewModel.SetReachable()` | `set_reachable()` (`core/mail/connection.rs`); ağ izleyicisi `app/shell.rs` | `core/mail/connection.rs`: `the_offline_strip_clears_when_the_server_answers_again`, `reconnect_loads_the_folders_that_never_loaded` |
+| `MainViewModel.ReconnectAsync` | `reconnect()` (`core/mail/connection.rs`) | `core/mail/connection.rs`: `the_offline_strip_clears_when_the_server_answers_again`, `reconnect_loads_the_folders_that_never_loaded`, `only_mail_changes_call_for_a_check` |
+
+### `MainViewModel.Folders.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `MainViewModel` | `MainViewModel` (`core/mail/main.rs`, `core/mail/actions.rs`) | `core/mail/main.rs`: `subfolders_hide_and_show_and_the_choice_is_kept` |
+| `MainViewModel.CanEmpty()` | `can_empty()` (`core/mail/folders.rs`) | `core/mail/actions.rs`: `emptying_deleted_items_clears_it_and_ends_undo`; `core/mail/folders.rs`: `only_deleted_items_and_junk_can_be_emptied` |
+| `MainViewModel.MarkFolderReadAsync()` | `mark_folder_read()` (`core/mail/actions.rs`) | `core/mail/actions.rs`: `marking_a_folder_read_marks_its_rows_and_count`, `an_action_that_fails_without_a_connection_still_says_so` |
+| `MainViewModel.EmptyFolderAsync()` | `empty_folder()` (`core/mail/actions.rs`) | `core/mail/main.rs`: `an_empty_folder_says_nothing_under_the_list`; `core/mail/actions.rs`: `emptying_deleted_items_clears_it_and_ends_undo`; `core/mail/list.rs`: `an_empty_folder_shows_its_own_words`, `an_empty_folder_leaves_the_reading_pane_blank` |
+| `MainViewModel.HasPlaceholderDetail` | `has_placeholder_detail()` (`core/mail/list.rs`) | `core/mail/list.rs`: `the_empty_reading_pane_says_what_waits_in_the_folder` |
+| `MainViewModel.CanOpenFirstUnread` | `can_open_first_unread()` (`core/mail/list.rs`) | `core/mail/main.rs`: `open_first_unread_opens_the_first_unread_row`; `core/mail/list.rs`: `the_empty_reading_pane_says_what_waits_in_the_folder` |
+| `MainViewModel.OpenFirstUnread` | `open_first_unread()` (`core/mail/main.rs`) | `core/mail/main.rs`: `open_first_unread_opens_the_first_unread_row` |
+| `MainViewModel.VisibleFolders` | `MailState::visible_folders()` (`core/mail/list.rs`) | `core/mail/main.rs`: `subfolders_hide_and_show_and_the_choice_is_kept`, `closing_the_folder_around_the_open_one_opens_it_and_opening_a_hidden_one_shows_it` |
+| `MainViewModel.SetFolderExpanded()` | `set_folder_expanded()` (`core/mail/main.rs`) | `core/mail/main.rs`: `subfolders_hide_and_show_and_the_choice_is_kept`, `closing_the_folder_around_the_open_one_opens_it_and_opening_a_hidden_one_shows_it` |
+
+### `MainViewModel.Move.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `MainViewModel` | `MainViewModel` (`core/mail/actions.rs`) | `core/mail/actions.rs`: `a_move_can_be_undone`, `a_delete_can_be_undone` |
+| `MainViewModel.Undo` | `undo()` (`core/mail/actions.rs`) | `core/mail/actions.rs`: `a_move_can_be_undone`, `a_delete_can_be_undone`, `deleting_in_deleted_items_asks_before_hard_delete` |
+| `MainViewModel.DeleteAsync` | `delete()` (`core/mail/actions.rs`) | `core/mail/actions.rs`: `a_delete_can_be_undone`, `deleting_in_deleted_items_asks_before_hard_delete`, `emptying_deleted_items_clears_it_and_ends_undo` |
+| `MainViewModel.MoveToAsync` | `move_to()` (`core/mail/actions.rs`) | `core/mail/actions.rs`: `a_move_can_be_undone`, `undo_after_switching_folder_still_restores`, `the_undo_offer_closes_by_itself` |
+| `MainViewModel.MoveAsync()` | `move_to()`, `drop_on_folder()` (`core/mail/actions.rs`) | `core/mail/actions.rs`: `a_move_can_be_undone`, `rows_dropped_on_a_folder_move_there`, `a_failed_move_keeps_the_rows_and_says_so` |
+
+### `MainViewModel.Search.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `MainViewModel` | `MainViewModel` (`core/mail/search.rs`) | `core/mail/search.rs`: `a_newer_search_replaces_an_older_slower_one`, `another_folder_ends_the_search` |
+| `MainViewModel.Filters` | `filters()` (`core/mail/search.rs`) | `core/mail/search.rs`: `filters_are_added_to_the_words_searched_for`, `quick_filters_narrow_the_list_and_the_title_says_so`; `core/mail/list.rs`: `a_filter_that_leaves_nothing_says_so_and_can_be_taken_off`; `core/mail/main.rs`: `filters_and_the_conversation_view_reload_the_list` |
+| `MainViewModel.FilterUnread` | `MailFilters::with(MailFilter::Unread, on)` (`core/mail/list.rs`) | `core/mail/search.rs`: `quick_filters_narrow_the_list_and_the_title_says_so` |
+| `MainViewModel.FilterAttachments` | `MailFilter::Attachments` (`core/mail/list.rs`) | `core/mail/search.rs`: `filters_are_added_to_the_words_searched_for`, `quick_filters_narrow_the_list_and_the_title_says_so` |
+| `MainViewModel.FilterImportant` | `MailFilter::Important` (`core/mail/list.rs`) | `core/mail/search.rs`: `filters_are_added_to_the_words_searched_for` |
+| `MainViewModel.IsSearchActive` | `is_search_active()` (`core/mail/list.rs`) | `core/mail/search.rs`: `a_search_in_all_folders_shows_where_each_result_is`, `status_line_is_hidden_while_searching`, `another_folder_ends_the_search`; `core/mail/list.rs`: `a_filter_that_leaves_nothing_says_so_and_can_be_taken_off`; `core/mail/main.rs`: `filters_and_the_conversation_view_reload_the_list` |
+| `MainViewModel.ShowConversationToggle` | `show_conversation_toggle()` (`core/mail/list.rs`) | `core/mail/search.rs`: `quick_filters_narrow_the_list_and_the_title_says_so` |
+| `MainViewModel.SearchAllFolders` | `search_all_folders` (`core/mail/list.rs`) | `core/mail/search.rs`: `a_search_in_all_folders_shows_where_each_result_is` |
+| `MainViewModel.ListTitle` | `list_title()` (`core/mail/list.rs`) | `core/mail/search.rs`: `quick_filters_narrow_the_list_and_the_title_says_so`, `a_search_in_all_folders_shows_where_each_result_is`, `a_newer_search_replaces_an_older_slower_one` |
+| `MainViewModel.HighlightTerms` | `highlight_terms()` (`core/mail/search.rs`) | `core/mail/search.rs`: `only_plain_words_are_marked`, `a_search_in_all_folders_shows_where_each_result_is`, `another_folder_ends_the_search` |
+| `MainViewModel.SearchAsync` | `search()` (`core/mail/main.rs`) | `core/mail/search.rs`: `filters_are_added_to_the_words_searched_for`, `a_search_in_several_folders_is_merged_newest_first`, `a_search_in_all_folders_skips_deleted_items_junk_and_the_outbox_with_their_subfolders`; `core/mail/list.rs`: `an_empty_list_says_whether_a_search_found_nothing` |
+| `MainViewModel.ClearSearchAsync` | `clear_search()` (`core/mail/main.rs`) | `core/mail/search.rs`: `status_line_is_hidden_while_searching` |
+
+### `MainViewModel.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `MainViewModel` | `MainViewModel` (`core/mail/main.rs`) | `core/mail/main.rs`: `the_inbox_opens_first_with_its_messages`, `more_messages_load_under_the_first_page` |
+| `MainViewModel.MessageGroups` | `MailState::groups()` (`core/mail/list.rs`) | `core/mail/list.rs`: `rows_go_under_day_headings_and_messages_under_their_conversation` |
+| `MainViewModel.AccountEmail` | `MailState::account_email` (`core/mail/list.rs`) | `core/mail/main.rs`: `the_account_name_is_the_address_when_the_directory_knows_no_one` |
+| `MainViewModel.AccountName` | `account_name` (`core/mail/list.rs`) | `core/mail/main.rs`: `the_account_name_is_the_address_when_the_directory_knows_no_one`; `core/mail/list.rs`: `the_inbox_count_and_the_account_title` |
+| `MainViewModel.AccountTitle` | `account_title()` (`core/mail/list.rs`) | `core/mail/main.rs`: `the_account_name_is_the_address_when_the_directory_knows_no_one`; `core/mail/list.rs`: `the_inbox_count_and_the_account_title` |
+| `MainViewModel.HasAccountName` | `has_account_name()` (`core/mail/list.rs`) | `core/mail/list.rs`: `the_inbox_count_and_the_account_title` |
+| `MainViewModel.Client` | `client()` (`core/mail/main.rs`) | `core/session.rs`: `the_session_routes_requests_to_the_mailbox`; `core/mail/watcher.rs`: `the_watcher_backs_off_from_15_seconds_to_5_minutes`, `changes_arrive_and_a_reconnect_reports_an_empty_batch`, `waking_connects_again_at_once` |
+| `MainViewModel.Folders` | `folders` (`core/mail/list.rs`) | `core/mail/main.rs`: `subfolders_hide_and_show_and_the_choice_is_kept`; `core/mail/list.rs`: `the_empty_reading_pane_says_what_waits_in_the_folder`; `core/mail/connection.rs`: `reconnect_loads_the_folders_that_never_loaded`; `core/mail/search.rs`: `a_search_in_several_folders_is_merged_newest_first`, `a_search_in_all_folders_skips_deleted_items_junk_and_the_outbox_with_their_subfolders`, `a_search_in_all_folders_shows_where_each_result_is` |
+| `MainViewModel.InboxUnreadCount` | `inbox_unread_count()` (`core/mail/list.rs`) | `core/mail/list.rs`: `the_inbox_count_and_the_account_title` |
+| `MainViewModel.NewMailArrived` | `MailEvent::NewMailArrived` (`core/mail/main.rs`) | `core/mail/connection.rs`: `new_mail_arriving_keeps_the_selected_message` |
+| `MainViewModel.MessagesRead` | `MailEvent::MessagesRead` (`core/mail/main.rs`) | `core/mail/connection.rs`: `mail_read_or_gone_elsewhere_follows_in_the_list` |
+| `MainViewModel.Messages` | `messages` (`core/mail/list.rs`) | `core/mail/main.rs`: `the_inbox_opens_first_with_its_messages`, `selecting_marks_read_when_mode_is_when_selected`, `a_read_receipt_request_is_not_answered_silently`; `core/mail/list.rs`: `placeholder_rows_show_only_while_an_empty_list_loads`, `an_empty_folder_leaves_the_reading_pane_blank`, `the_read_button_says_what_it_will_do`; `core/mail/actions.rs`: `toggle_read_marks_the_selection_read_or_all_read_unread`, `mark_read_and_unread_send_only_the_rows_that_change`, `deleting_in_deleted_items_asks_before_hard_delete`; `core/mail/connection.rs`: `load_more_keeps_the_selected_message`, `mail_read_or_gone_elsewhere_follows_in_the_list`, `reconnect_loads_the_folders_that_never_loaded`; `core/mail/search.rs`: `quick_filters_narrow_the_list_and_the_title_says_so`, `a_search_in_all_folders_shows_where_each_result_is`, `another_folder_ends_the_search` |
+| `MainViewModel.SelectedItems` | `MailState::selected_items()` (`core/mail/list.rs`) | `core/mail/actions.rs`: `toggle_read_marks_the_selection_read_or_all_read_unread`, `a_delete_can_be_undone` |
+| `MainViewModel.HasSelection` | `has_selection()` (`core/mail/list.rs`) | `core/mail/list.rs`: `several_selected_messages_are_counted_in_the_reading_pane` |
+| `MainViewModel.IsMultiSelect` | `is_multi_select()` (`core/mail/list.rs`) | `core/mail/list.rs`: `several_selected_messages_are_counted_in_the_reading_pane` |
+| `MainViewModel.PlaceholderText` | `placeholder_text()` (`core/mail/list.rs`) | `core/mail/list.rs`: `several_selected_messages_are_counted_in_the_reading_pane` |
+| `MainViewModel.SetSelection()` | `set_selection()` (`core/mail/main.rs`) | `core/mail/main.rs`: `selecting_marks_read_when_mode_is_when_selected`, `a_read_receipt_request_is_not_answered_silently`, `never_mode_does_not_mark_read` |
+| `MainViewModel.ToggleMarksRead` | `toggle_marks_read()` (`core/mail/list.rs`) | `core/mail/list.rs`: `the_read_button_says_what_it_will_do` |
+| `MainViewModel.ToggleReadLabel` | `toggle_read_label()` (`core/mail/list.rs`) | `core/mail/list.rs`: `the_read_button_says_what_it_will_do` |
+| `MainViewModel.ToggleReadShortcut` | `toggle_read_shortcut()` (`core/mail/list.rs`) | `core/mail/list.rs`: `the_read_button_says_what_it_will_do` |
+| `MainViewModel.ToggleReadToolTip` | `MailState::toggle_read_tooltip()` (`core/mail/list.rs`) | `core/mail/list.rs`: `the_read_button_says_what_it_will_do` |
+| `MainViewModel.IsConversationView` | `MailState::is_conversation_view` (`core/mail/list.rs`) | `core/mail/main.rs`: `filters_and_the_conversation_view_reload_the_list`, `conversation_view_lists_threads_and_opens_the_whole_conversation` |
+| `MainViewModel.IsMeetingRequest` | Aşama 4 (takvim, toplantı) — toplantı bandı | — (bu aşamada yok) |
+| `MainViewModel.IsMeetingCancellation` | Aşama 4 (takvim, toplantı) — toplantı bandı | — (bu aşamada yok) |
+| `MainViewModel.IsMeetingReply` | Aşama 4 (takvim, toplantı) — toplantı bandı | — (bu aşamada yok) |
+| `MainViewModel.ShowsMeetingBand` | Aşama 4 (takvim, toplantı) — toplantı bandı | — (bu aşamada yok) |
+| `MainViewModel.MeetingBandName` | Aşama 4 (takvim, toplantı) — toplantı bandı | — (bu aşamada yok) |
+| `MainViewModel.HasInvitation` | Aşama 4 (takvim, toplantı) — toplantı bandı | — (bu aşamada yok) |
+| `MainViewModel.HasCurrent` | `MailState::has_current()` (`core/mail/list.rs`) | `core/mail/list.rs`: `an_empty_folder_leaves_the_reading_pane_blank` |
+| `MainViewModel.ShowPlaceholder` | `show_placeholder()` (`core/mail/list.rs`) | `core/mail/main.rs`: `the_inbox_opens_first_with_its_messages`, `an_empty_folder_says_nothing_under_the_list`; `core/mail/list.rs`: `an_empty_folder_leaves_the_reading_pane_blank` |
+| `MainViewModel.HasMore` | `has_more` (`core/mail/list.rs`) | `core/mail/main.rs`: `the_inbox_opens_first_with_its_messages`; `core/mail/search.rs`: `a_search_in_several_folders_is_merged_newest_first` |
+| `MainViewModel.IsListEmpty` | `is_list_empty()` (`core/mail/list.rs`) | `core/mail/main.rs`: `an_empty_folder_says_nothing_under_the_list`; `core/mail/list.rs`: `placeholder_rows_show_only_while_an_empty_list_loads` |
+| `MainViewModel.ShowListSkeleton` | `show_list_skeleton()` (`core/mail/list.rs`) | `core/mail/list.rs`: `placeholder_rows_show_only_while_an_empty_list_loads` |
+| `MainViewModel.EmptyListText` | `empty_list_text()` (`core/mail/list.rs`) | `core/mail/list.rs`: `an_empty_list_says_whether_a_search_found_nothing`, `an_empty_folder_shows_its_own_words`, `a_filter_that_leaves_nothing_says_so_and_can_be_taken_off` |
+| `MainViewModel.EmptyListDetail` | `empty_list_detail()` (`core/mail/list.rs`) | `core/mail/main.rs`: `an_empty_folder_says_nothing_under_the_list`; `core/mail/list.rs`: `an_empty_list_says_whether_a_search_found_nothing`, `an_empty_folder_shows_its_own_words`, `a_filter_that_leaves_nothing_says_so_and_can_be_taken_off` |
+| `MainViewModel.HasEmptyListDetail` | `has_empty_list_detail()` (`core/mail/list.rs`) | `core/mail/list.rs`: `an_empty_list_says_whether_a_search_found_nothing` |
+| `MainViewModel.EmptyListGlyph` | XAML'e özgü (Segoe simgesi; uygulama `empty_kind()`'dan seçer, `app/mail/list.rs`) | `core/mail/list.rs`: `an_empty_folder_shows_its_own_words` |
+| `MainViewModel.CanClearFilters` | `can_clear_filters()` (`core/mail/list.rs`) | `core/mail/main.rs`: `filters_and_the_conversation_view_reload_the_list`; `core/mail/list.rs`: `an_empty_folder_shows_its_own_words`, `a_filter_that_leaves_nothing_says_so_and_can_be_taken_off` |
+| `MainViewModel.ClearFiltersText` | `clear_filters_text()` (`core/mail/list.rs`) | `core/mail/list.rs`: `a_filter_that_leaves_nothing_says_so_and_can_be_taken_off` |
+| `MainViewModel.ClearFiltersAsync` | `clear_filters()` (`core/mail/main.rs`) | `core/mail/main.rs`: `filters_and_the_conversation_view_reload_the_list` |
+| `MainViewModel.IsLoadingMessage` | `is_loading_message` (`core/mail/list.rs`) | `core/mail/main.rs`: `a_late_body_for_the_previous_message_is_not_shown`, `a_message_that_cannot_be_read_says_so`, `the_message_below_is_read_ahead_and_opens_without_a_wait` |
+| `MainViewModel.SearchText` | `search_text` (`core/mail/list.rs`) | `core/mail/search.rs`: `status_line_is_hidden_while_searching`, `another_folder_ends_the_search` |
+| `MainViewModel.ActiveQuery` | `active_query` (`core/mail/list.rs`) | `core/mail/list.rs`: `an_empty_list_says_whether_a_search_found_nothing` |
+| `MainViewModel.StatusText` | `status_text` (`core/mail/list.rs`) | `core/mail/main.rs`: `the_inbox_opens_first_with_its_messages`, `an_empty_folder_says_nothing_under_the_list`, `filters_and_the_conversation_view_reload_the_list`; `core/mail/connection.rs`: `new_mail_arriving_keeps_the_selected_message`, `the_page_reports_what_it_did_with_an_attachment`; `core/mail/search.rs`: `a_search_in_all_folders_shows_where_each_result_is`, `status_line_is_hidden_while_searching` |
+| `MainViewModel.ErrorMessage` | `error_message` (`core/mail/list.rs`) | `core/mail/main.rs`: `selecting_marks_read_when_mode_is_when_selected`, `a_message_that_cannot_be_read_says_so`, `the_list_without_a_connection_says_so_quietly`; `core/mail/actions.rs`: `undo_after_switching_folder_still_restores`, `a_failed_move_keeps_the_rows_and_says_so`, `deleting_a_message_already_gone_elsewhere_just_takes_its_row_out`; `core/mail/connection.rs`: `a_refused_password_while_connected_stops_everything_and_asks_again`, `the_offline_strip_clears_when_the_server_answers_again`, `send_receive_says_what_went_wrong_and_the_next_check_takes_it_away` |
+| `MainViewModel.ConfirmAsync` | `confirm` (`core/mail/main.rs`) | `core/mail/actions.rs`: `deleting_in_deleted_items_asks_before_hard_delete` |
+| `MainViewModel.ComposeRequested` | Aşama 3 (yazma, yanıt, iletme) — araç çubuğunda düğme var, devre dışı | — (bu aşamada yok) |
+| `MainViewModel.OpenWhenLoaded` | Aşama 7 (bildirim, oturumla başlatma) | — (bu aşamada yok) |
+| `MainViewModel.InitializeAsync()` | `initialize()` (`core/mail/main.rs`) | `core/mail/main.rs`: `a_late_answer_for_the_previous_folder_does_not_replace_the_list`, `more_messages_load_under_the_first_page`, `an_empty_folder_says_nothing_under_the_list`; `core/mail/connection.rs`: `load_more_keeps_the_selected_message`, `reconnect_loads_the_folders_that_never_loaded`, `a_new_conversation_comes_in_on_top_and_the_selection_stays` |
+| `MainViewModel.ToggleConversationAsync` | `toggle_conversation()` (`core/mail/main.rs`) | `core/mail/main.rs`: `opening_a_conversation_lists_its_messages_under_it`, `a_conversation_listed_with_its_messages_opens_without_asking`, `opening_a_conversation_lists_its_messages_without_their_text` |
+| `MainViewModel.RefreshAsync` | `refresh()` (`core/mail/main.rs`) | `core/mail/connection.rs`: `a_refused_password_while_connected_stops_everything_and_asks_again` |
+| `MainViewModel.LoadMoreAsync` | `load_more()` (`core/mail/main.rs`) | `core/mail/main.rs`: `more_messages_load_under_the_first_page`; `core/mail/connection.rs`: `load_more_keeps_the_selected_message` |
+| `MainViewModel.NewMail` | Aşama 3 (yazma, yanıt, iletme) — araç çubuğunda düğme var, devre dışı | — (bu aşamada yok) |
+| `MainViewModel.GetPhotoAsync()` | `DirectoryPhotos::get` (`core/session.rs`); satırda `app/mail/mod.rs` önbelleği | `core/session.rs`: `a_photo_is_looked_up_once_per_address`, `no_lookup_for_what_is_not_an_address` |
+| `MainViewModel.GetAccountPersonAsync()` | Aşama 5 (kişi kartı) — hesap adı ayrıca `load_account_name` ile okunur | — (bu aşamada yok) |
+| `MainViewModel.NewMailTo()` | Aşama 3 (yazma, yanıt, iletme) — araç çubuğunda düğme var, devre dışı | — (bu aşamada yok) |
+| `MainViewModel.IsDraftsFolder` | `MailState::is_drafts_folder()` (`core/mail/list.rs`) | doğrudan test yok — klasörün `well_known`'ını okur; "Taslağı düzenle" düğmesi Aşama 3 (yazma, yanıt, iletme) |
+| `MainViewModel.EditDraft` | Aşama 3 (yazma, yanıt, iletme) — araç çubuğunda düğme var, devre dışı | — (bu aşamada yok) |
+| `MainViewModel.Reply` | Aşama 3 (yazma, yanıt, iletme) — araç çubuğunda düğme var, devre dışı | — (bu aşamada yok) |
+| `MainViewModel.ReplyAll` | Aşama 3 (yazma, yanıt, iletme) — araç çubuğunda düğme var, devre dışı | — (bu aşamada yok) |
+| `MainViewModel.Forward` | Aşama 3 (yazma, yanıt, iletme) — araç çubuğunda düğme var, devre dışı | — (bu aşamada yok) |
+| `MainViewModel.ToggleReadAsync` | `toggle_read()` (`core/mail/actions.rs`) | `core/mail/actions.rs`: `toggle_read_marks_the_selection_read_or_all_read_unread` |
+| `MainViewModel.MarkReadAsync` | `mark_read()` (`core/mail/actions.rs`) | `core/mail/main.rs`: `never_mode_does_not_mark_read`; `core/mail/actions.rs`: `mark_read_and_unread_send_only_the_rows_that_change` |
+| `MainViewModel.MarkUnreadAsync` | `mark_unread()` (`core/mail/actions.rs`) | `core/mail/actions.rs`: `mark_read_and_unread_send_only_the_rows_that_change`, `marking_a_message_already_gone_elsewhere_is_not_an_error` |
+| `MainViewModel.MarkReadFromNotificationAsync()` | Aşama 7 (bildirim, oturumla başlatma) | — (bu aşamada yok) |
+| `MainViewModel.RespondFromNotificationAsync()` | Aşama 7 (bildirim, oturumla başlatma) | — (bu aşamada yok) |
+| `MainViewModel.InvitationForNotificationAsync()` | Aşama 7 (bildirim, oturumla başlatma) | — (bu aşamada yok) |
+| `MainViewModel.DeleteFromNotificationAsync()` | Aşama 7 (bildirim, oturumla başlatma) | — (bu aşamada yok) |
+| `MainViewModel.RespondToMeetingAsync` | Aşama 4 (takvim, toplantı) — toplantı bandı | — (bu aşamada yok) |
+| `MainViewModel.RemoveFromCalendarAsync` | Aşama 4 (takvim, toplantı) — toplantı bandı | — (bu aşamada yok) |
+| `MainViewModel.DownloadAttachmentAsync()` | `download_attachment()` (`core/mail/main.rs`) | `core/mail/main.rs`: `an_attachment_is_downloaded_as_the_server_sends_it` |
+| `MainViewModel.BackgroundRefreshAsync()` | `background_refresh()` (`core/mail/connection.rs`) | `core/mail/actions.rs`: `mail_brought_back_to_the_inbox_is_not_new_mail`; `core/mail/connection.rs`: `new_mail_arriving_keeps_the_selected_message`, `mail_read_or_gone_elsewhere_follows_in_the_list`, `a_refused_password_while_connected_stops_everything_and_asks_again` |
+| `MainViewModel.SendReceiveAsync` | `send_receive()` (`core/mail/connection.rs`) | `core/mail/connection.rs`: `a_refused_password_while_connected_stops_everything_and_asks_again`, `send_receive_says_what_went_wrong_and_the_next_check_takes_it_away`, `a_check_cut_off_during_the_secure_handshake_goes_quietly_offline` |
+| `MainViewModel.IsReorderingList` | XAML'e özgü (WinUI liste yeniden sıralama) — Görev 9 kararı | — (bu aşamada yok) |
+| `MainViewModel.RowsUpdated` | XAML'e özgü (WinUI koleksiyon olayı; Dioxus durumdan çizer) | — (bu aşamada yok) |
+| `MainViewModel.ConcernsMail()` | `concerns_mail()` (`core/mail/connection.rs`) | `core/mail/connection.rs`: `only_mail_changes_call_for_a_check` |
+| `MainViewModel.GoToInboxAsync` | `go_to_inbox()` (`core/mail/main.rs`); Ctrl+Shift+I `app/shell.rs` | `app/shortcuts.rs`: `mail_shortcuts_map_like_windows` |
+| `MainViewModel.OpenInboxMessageAsync()` | Aşama 7 (bildirim, oturumla başlatma) | — (bu aşamada yok) |
+
+### `MergedSearch.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `MergedSearch` | `MergedSearch` (`core/mail/search.rs`) | `core/mail/search.rs`: `a_search_in_several_folders_is_merged_newest_first`, `a_search_in_all_folders_skips_deleted_items_junk_and_the_outbox_with_their_subfolders` |
+| `MergedSearch.FolderPageSize` | `FOLDER_PAGE_SIZE` (`core/mail/search.rs`) | `core/mail/search.rs`: `a_search_in_several_folders_is_merged_newest_first` |
+| `MergedSearch.Folder` | `folder()` (`core/mail/search.rs`) | `core/mail/search.rs`: `a_search_in_several_folders_is_merged_newest_first`, `a_search_in_all_folders_skips_deleted_items_junk_and_the_outbox_with_their_subfolders`, `a_search_in_all_folders_shows_where_each_result_is` |
+| `MergedSearch.Waiting` | `MergedSearch` kaynaklarının `waiting` kuyruğu (`core/mail/search.rs`) | `core/mail/search.rs`: `a_search_in_several_folders_is_merged_newest_first` |
+| `MergedSearch.Offset` | kaynak başına sayfa konumu (`core/mail/search.rs`) | `core/mail/search.rs`: `a_search_in_several_folders_is_merged_newest_first` |
+| `MergedSearch.Total` | kaynak başına toplam (`core/mail/search.rs`) | `core/mail/search.rs`: `a_search_in_several_folders_is_merged_newest_first` |
+| `MergedSearch.Done` | kaynağın `done` bayrağı (`core/mail/search.rs`) | `core/mail/search.rs`: `a_search_in_several_folders_is_merged_newest_first` |
+| `MergedSearch.NeedsMore` | `needs_more()` (`core/mail/search.rs`) | `core/mail/search.rs`: `a_search_in_several_folders_is_merged_newest_first` |
+| `MergedSearch.TotalCount` | `total_count()` (`core/mail/search.rs`) | `core/mail/search.rs`: `a_search_in_several_folders_is_merged_newest_first` |
+| `MergedSearch.HasMore` | `has_more()` (`core/mail/search.rs`) | `core/mail/search.rs`: `a_search_in_several_folders_is_merged_newest_first` |
+| `MergedSearch.NextAsync()` | `next()` (`core/mail/search.rs`) | `core/mail/search.rs`: `a_search_in_several_folders_is_merged_newest_first` |
+
+### `MessageGroups.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `MessageGroup` | `groups::runs()` ile `(GroupKey, aralık)` (`core/format/groups.rs`) — Görev 2 kararı | `core/format/groups.rs`: `rows_fall_under_their_day_in_list_order` |
+| `MessageGroup.ToString()` | XAML'e özgü (WinUI erişilebilirlik adı; başlık metni `group_title()`) | `core/format/groups.rs`: `a_message_goes_under_its_day` |
+| `MessageGroups` | `groups::runs()` (`core/format/groups.rs`) — Görev 2 kararı | `core/format/groups.rs`: `rows_fall_under_their_day_in_list_order`, `after_midnight_the_same_rows_get_new_headings`, `an_empty_list_has_no_headings` |
+| `MessageGroups.now` | `now()` (`core/format/groups.rs`) | `core/format/groups.rs`: `a_message_goes_under_its_day`, `rows_fall_under_their_day_in_list_order` |
+| `MessageGroups.Groups` | `MailState::groups()` (`core/mail/list.rs`) | `core/mail/list.rs`: `rows_go_under_day_headings_and_messages_under_their_conversation` |
+| `MessageGroups.IsMovingRows` | XAML'e özgü (WinUI koleksiyon aynalaması) — Görev 2 kararı | — (bu aşamada yok) |
+| `MessageGroups.Pause()` | XAML'e özgü (WinUI koleksiyon aynalaması) — Görev 2 kararı | — (bu aşamada yok) |
+| `MessageGroups.Resume()` | XAML'e özgü (WinUI koleksiyon aynalaması) — Görev 2 kararı | — (bu aşamada yok) |
+| `MessageGroups.Sync()` | XAML'e özgü (WinUI koleksiyon aynalaması; Dioxus her çizimde `runs()`'dan alır) — Görev 2 kararı | — (bu aşamada yok) |
+| `MessageGroups.RowsMoved` | XAML'e özgü (WinUI koleksiyon olayı) — Görev 2 kararı | — (bu aşamada yok) |
+
+### `MoveTargets.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `MoveEntry` | `MoveEntry` (`core/mail/move_targets.rs`) | `core/mail/move_targets.rs`: `move_offers_the_folders_mail_can_go_to` |
+| `MoveEntry.IsFolder` | `is_folder()` (`core/mail/move_targets.rs`) | `core/mail/move_targets.rs`: `move_offers_the_folders_mail_can_go_to` |
+| `MoveEntry.IsHeader` | `is_header()` (`core/mail/move_targets.rs`) | `core/mail/move_targets.rs`: `move_offers_the_folders_mail_can_go_to` |
+| `MoveEntry.Text` | `text()` (`core/mail/move_targets.rs`) | `core/mail/move_targets.rs`: `move_offers_the_folders_mail_can_go_to` |
+| `MoveEntry.Glyph` | XAML'e özgü (Segoe simgesi; `app/mail/move_picker.rs` seçer) | — (görsel) |
+| `MoveEntry.IndentWidth` | `indent_width()` (`core/mail/move_targets.rs`) | `core/mail/move_targets.rs`: `move_offers_the_folders_mail_can_go_to` |
+| `MoveEntry.ToString()` | XAML'e özgü (WinUI erişilebilirlik adı) | — (ayrı test gerekmez) |
+| `MoveTargets` | `mail::move_targets` modülü: `all`, `entries`, `remember` (`core/mail/move_targets.rs`) | `core/mail/move_targets.rs`: `move_offers_the_folders_mail_can_go_to`, `folders_starting_with_the_words_come_first` |
+| `MoveTargets.RecentKept` | `RECENT_KEPT` (`core/mail/move_targets.rs`) | `core/mail/actions.rs`: `a_move_can_be_undone` |
+| `MoveTargets.All()` | `all()` (`core/mail/move_targets.rs`) | `core/mail/move_targets.rs`: `move_offers_the_folders_mail_can_go_to` |
+| `MoveTargets.Recent()` | `recent()` (`core/mail/move_targets.rs`) | `core/mail/move_targets.rs`: `move_offers_the_folders_mail_can_go_to` |
+| `MoveTargets.Matching()` | `matching()` (`core/mail/move_targets.rs`) | `core/mail/move_targets.rs`: `folders_starting_with_the_words_come_first` |
+| `MoveTargets.Entries()` | `entries()` (`core/mail/move_targets.rs`) | `core/mail/move_targets.rs`: `move_offers_the_folders_mail_can_go_to` |
+| `MoveTargets.Remember()` | `remember()` (`core/mail/move_targets.rs`) | `core/mail/move_targets.rs`: `move_offers_the_folders_mail_can_go_to` |
+
+### `ReadingCache.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `ReadingCache` | `ReadingCache` (`core/mail/cache.rs`) | `core/mail/cache.rs`: `the_cache_keeps_the_messages_used_last`, `a_message_larger_than_the_whole_cache_is_not_kept` |
+| `Entry` | `entry()` (`core/mail/cache.rs`) | `core/mail/cache.rs`: `the_cache_keeps_the_messages_used_last`, `the_cache_stays_under_its_size_counting_inline_pictures`, `a_message_larger_than_the_whole_cache_is_not_kept` |
+| `Entry.Count` | `Entry::size()` (gövde ve satır içi resim karakterleri) (`core/mail/cache.rs`) | `core/mail/cache.rs`: `the_cache_stays_under_its_size_counting_inline_pictures` |
+| `Entry.Contains()` | `contains()` (`core/mail/cache.rs`) | `core/settings.rs`: `settings_round_trip_through_json`, `a_broken_settings_file_gives_empty_settings`, `preferences_round_trip_with_enum_names`; `core/login.rs`: `connect_with_remember_saves_the_password_only_in_the_store`; `core/format/avatar.rs`: `initials_colors_follow_the_theme`; `core/theme.rs`: `shared_nine_keys_stay_rrggbb`, `a_bad_color_names_its_key`, `css_variables_name_every_key`; `core/message_html/dark.rs`: `white_backgrounds_become_the_page`, `outlook_style_blocks_and_body_link_colors_are_adapted`, `transparency_is_kept`; `core/message_html.rs`: `a_hostile_body_runs_nothing_and_loads_nothing_remote`, `cid_images_are_served_from_the_app_protocol`, `dark_scheme_is_offered_only_when_asked`; `core/format/file_kind.rs`: `file_tags_take_the_office_colors`; `core/mail/folders.rs`: `a_closed_folder_shows_its_subfolders_unread_mail`; `core/mail/items.rs`: `a_conversation_with_several_messages_opens_in_the_list`, `meeting_rows_say_what_they_are`, `the_body_starts_with_a_header_only_printing_shows`; `core/mail/attachments.rs`: `attachment_file_names_stay_inside_the_folder_and_do_not_collide`; `core/mail/main.rs`: `subfolders_hide_and_show_and_the_choice_is_kept`, `closing_the_folder_around_the_open_one_opens_it_and_opening_a_hidden_one_shows_it`, `a_conversation_listed_with_its_messages_opens_without_asking`; `core/mail/search.rs`: `a_search_in_all_folders_shows_where_each_result_is`; `core/preferences.rs`: `the_system_title_bar_is_off_unless_chosen` |
+| `Entry.Get()` | `get()` (`core/mail/cache.rs`) | `core/mail/cache.rs`: `the_cache_keeps_the_messages_used_last`, `the_cache_stays_under_its_size_counting_inline_pictures`, `a_message_larger_than_the_whole_cache_is_not_kept` |
+| `Entry.Put()` | `put()` (`core/mail/cache.rs`) | `core/mail/cache.rs`: `the_cache_keeps_the_messages_used_last`, `the_cache_stays_under_its_size_counting_inline_pictures`, `a_message_larger_than_the_whole_cache_is_not_kept` |
+| `Entry.Rekey()` | `rekey()` (`core/mail/cache.rs`) | `core/mail/cache.rs`: `a_kept_message_moves_to_its_new_key_and_conversations_take_the_new_read_state` |
+| `Entry.SetRead()` | `set_read()` (`core/mail/cache.rs`) | `core/mail/cache.rs`: `a_kept_message_moves_to_its_new_key_and_conversations_take_the_new_read_state` |
+| `Entry.Clear()` | `clear()` (`core/mail/cache.rs`) | `core/mail/list.rs`: `an_empty_folder_leaves_the_reading_pane_blank`; `core/mail/actions.rs`: `emptying_deleted_items_clears_it_and_ends_undo`; `core/mail/connection.rs`: `the_offline_strip_clears_when_the_server_answers_again`, `closing_the_error_bar_clears_it` |
+
+### `SearchQuery.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `MailFilter` | `MailFilter`, `MailFilters` (`core/mail/list.rs`) | `core/mail/search.rs`: `filters_are_added_to_the_words_searched_for`, `quick_filters_narrow_the_list_and_the_title_says_so` |
+| `SearchQuery` | `MailState::server_query()` ve `search.rs` sorgu kurma (`core/mail/list.rs`, `core/mail/search.rs`) | `core/mail/search.rs`: `filters_are_added_to_the_words_searched_for`, `only_plain_words_are_marked`, `words_are_marked_where_a_word_starts` |
+| `SearchQuery.Build()` | `build()` (`core/mail/search.rs`) | `core/mail/search.rs`: `filters_are_added_to_the_words_searched_for` |
+| `SearchQuery.FilterNames()` | `filter_names()` (`core/mail/search.rs`) | `core/mail/search.rs`: `filters_are_added_to_the_words_searched_for` |
+| `SearchQuery.HighlightTerms()` | `highlight_terms()` (`core/mail/search.rs`) | `core/mail/search.rs`: `only_plain_words_are_marked`, `a_search_in_all_folders_shows_where_each_result_is`, `another_folder_ends_the_search` |
+| `SearchQuery.HighlightRanges()` | `highlight_ranges()` (`core/mail/search.rs`) | `core/mail/search.rs`: `words_are_marked_where_a_word_starts` |
+
+### `StatusKind.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `StatusKind` | Aşama 4 (takvim, toplantı) | — (bu aşamada yok) |
+| `StatusKinds` | Aşama 4 (takvim, toplantı) | — (bu aşamada yok) |
+
+### `UndoOffer.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `UndoOffer` | `struct UndoOffer` (`core/mail/undo.rs`) | `core/mail/actions.rs`: `the_undo_offer_closes_by_itself` |
+| `UndoOffer.Lasts` | `UNDO_LASTS` (`core/mail/undo.rs`) | `core/mail/actions.rs`: `the_undo_offer_closes_by_itself` |
+| `UndoOffer.Text` | `text` (`core/mail/undo.rs`) | `core/mail/actions.rs`: `a_move_can_be_undone`, `a_delete_can_be_undone` |
+| `UndoOffer.IsOpen` | `MailState::undo` (Some/None) (`core/mail/list.rs`) | `core/mail/actions.rs`: `the_undo_offer_closes_by_itself`, `a_move_can_be_undone` |
+| `UndoOffer.Offer()` | `offer_undo()` (`core/mail/actions.rs`) | `core/mail/actions.rs`: `a_move_can_be_undone`, `a_delete_can_be_undone` |
+| `UndoOffer.Dismiss` | `dismiss_undo()` (`core/mail/actions.rs`) | `core/mail/actions.rs`: `the_undo_offer_closes_by_itself`, `emptying_deleted_items_clears_it_and_ends_undo` |
+| `UndoOffer.UndoAsync` | `undo()` (`core/mail/actions.rs`) | `core/mail/actions.rs`: `a_move_can_be_undone`, `a_delete_can_be_undone`, `deleting_in_deleted_items_asks_before_hard_delete` |
+
+### `UserPreferences.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `MarkAsReadMode` | `MarkAsReadMode` (`core/preferences.rs`) | `core/mail/main.rs`: `selecting_marks_read_when_mode_is_when_selected`, `never_mode_does_not_mark_read`, `after_delay_marks_read_only_if_still_selected` |
+| `AppTheme` | `AppTheme` (`core/preferences.rs`); `app/theme.rs` `is_dark` | `core/settings.rs`: `preferences_round_trip_with_enum_names` |
+| `UserPreferences` | `UserPreferences` (`core/preferences.rs`) | `core/preferences.rs`: `missing_preference_fields_take_defaults`, `the_defaults_match_the_windows_version`; `core/settings.rs`: `preferences_round_trip_with_enum_names` |
+| `UserPreferences.MarkAsReadDelaySeconds` | `mark_as_read_delay_seconds` (`core/preferences.rs`) | `core/preferences.rs`: `missing_preference_fields_take_defaults` |
+| `UserPreferences.RefreshIntervalSeconds` | `refresh_interval_seconds` (`core/preferences.rs`) | `core/preferences.rs`: `missing_preference_fields_take_defaults` |
+| `UserPreferences.AlwaysShowRemoteImages` | `always_show_remote_images` (`core/preferences.rs`) | `core/mail/main.rs`: `always_showing_pictures_allows_them_at_once` |
+| `UserPreferences.Signature` | `signature` (`core/preferences.rs`) | `core/message_html/dark.rs`: `dark_text_turns_light_and_keeps_its_hue` |
+| `UserPreferences.SignatureHtml` | `signature_html` (`core/preferences.rs`) — kullanımı Aşama 3 (yazma, yanıt, iletme) | `core/preferences.rs`: `missing_preference_fields_take_defaults` |
+| `UserPreferences.Theme` | `theme` (`core/preferences.rs`) | `core/preferences.rs`: `missing_preference_fields_take_defaults`, `the_defaults_match_the_windows_version` |
+| `UserPreferences.DarkMessageBodies` | `dark_message_bodies` (`core/preferences.rs`) | `core/preferences.rs`: `missing_preference_fields_take_defaults` |
+| `UserPreferences.ShowNotifications` | `show_notifications` (`core/preferences.rs`) | `core/preferences.rs`: `missing_preference_fields_take_defaults` |
+| `UserPreferences.ComposeFontSize` | `compose_font_size` (`core/preferences.rs`) | `core/preferences.rs`: `missing_preference_fields_take_defaults` |
+| `UserPreferences.MailListPaneWidth` | `mail_list_pane_width` (`core/preferences.rs`); sürükleme `app/mail/columns.rs` | `app/mail/columns.rs`: `column_widths_are_clamped_to_their_limits` |
+| `UserPreferences.CalendarSidebarWidth` | `calendar_sidebar_width` (`core/preferences.rs`) — kullanımı Aşama 4 (takvim, toplantı) | `core/preferences.rs`: `missing_preference_fields_take_defaults` |
+| `UserPreferences.CalendarDetailPaneWidth` | `calendar_detail_pane_width` (`core/preferences.rs`) — kullanımı Aşama 4 (takvim, toplantı) | `core/preferences.rs`: `missing_preference_fields_take_defaults` |
+| `UserPreferences.ContactsListPaneWidth` | `contacts_list_pane_width` (`core/preferences.rs`) — kullanımı Aşama 5 (kişi kartı) | `core/preferences.rs`: `missing_preference_fields_take_defaults` |
+| `UserPreferences.QuietStart` | `quiet_start` (`core/preferences.rs`) | `core/preferences.rs`: `missing_preference_fields_take_defaults` |
+| `UserPreferences.QuietEnd` | `quiet_end` (`core/preferences.rs`) | `core/preferences.rs`: `missing_preference_fields_take_defaults` |
+| `UserPreferences.GetSignatureHtml()` | Aşama 3 (yazma, yanıt, iletme) — imza yeni iletide | — (bu aşamada yok) |
+
+## C# testleri
+
+Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; yoksa gerekçe. "Görev 9 kararı" olan konuşma senaryoları Rust'ta parça parça sınanır, C#'taki tek büyük senaryo olarak değil.
+
+### `AccessibleNameTests.cs` — kısmen
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Message_row_reads_state_sender_subject_and_flags` | `core/mail/items.rs`: `message_row_reads_state_sender_subject_and_flags` |
+| `Read_message_without_flags_reads_only_what_the_row_shows` | `core/mail/items.rs`: `read_message_without_flags_reads_only_what_the_row_shows` |
+| `Folder_and_contact_rows_have_names` | `core/mail/folders.rs`: `folder_rows_have_names`; kişi satırları Aşama 5 (kişi kartı) |
+
+### `AppInfoTests.cs` — yok: Linux'ta önceki sürüm yok — Görev 3 kararı
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Settings_of_the_newest_earlier_folder_are_copied_once` | yok: Linux'ta önceki sürüm yok — Görev 3 kararı |
+| `Nothing_happens_without_earlier_settings` | yok: Linux'ta önceki sürüm yok — Görev 3 kararı |
+
+### `AppStartupTests.cs` — Aşama 7 (bildirim, oturumla başlatma)
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `A_start_for_the_tray_never_shows_the_window` | Aşama 7 (bildirim, oturumla başlatma) |
+| `The_demo_shows_no_Windows_notifications` | Aşama 7 (bildirim, oturumla başlatma) |
+
+### `AttachmentReminderTests.cs` — Aşama 3 (yazma, yanıt, iletme)
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Finds_the_words` | Aşama 3 (yazma, yanıt, iletme) |
+| `Ignores_other_words` | Aşama 3 (yazma, yanıt, iletme) |
+| `The_subject_counts` | Aşama 3 (yazma, yanıt, iletme) |
+| `The_quoted_original_does_not_count` | Aşama 3 (yazma, yanıt, iletme) |
+| `The_signature_does_not_count` | Aşama 3 (yazma, yanıt, iletme) |
+| `Cancel_keeps_the_message` | Aşama 3 (yazma, yanıt, iletme) |
+| `Add_attachment_asks_the_window_and_does_not_send` | Aşama 3 (yazma, yanıt, iletme) |
+| `Send_anyway_sends` | Aşama 3 (yazma, yanıt, iletme) |
+| `Not_asked_with_an_attachment_or_when_turned_off` | Aşama 3 (yazma, yanıt, iletme) |
+
+### `CalendarContactsTests.cs` — Aşama 4 (takvim, toplantı) / Aşama 5 (kişi kartı) (EWS tarafı Aşama 1, `docs/ews-eslesme.md`)
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `SetReadState_overwrites_without_change_key_and_suppresses_read_receipts` | `postaci-ews/src/ops/items.rs`: `set_read_state_overwrites_without_change_key_and_suppresses_read_receipts` |
+| `FindAppointments_uses_calendar_view_with_time_zone_and_parses_events` | `postaci-ews/src/ops/calendar.rs`: `find_appointments_uses_calendar_view_with_time_zone_and_parses_events` |
+| `Mail_requests_do_not_send_time_zone_header` | `postaci-ews/src/ops/items.rs`: `mail_requests_do_not_send_time_zone_header` |
+| `CreateAppointment_with_attendees_sends_invitations_in_schema_order` | `postaci-ews/src/ops/calendar.rs`: `create_appointment_with_attendees_sends_invitations_in_schema_order` |
+| `CreateAppointment_rejects_end_before_start` | `postaci-ews/src/ops/calendar.rs`: `create_appointment_rejects_end_before_start` |
+| `RespondToMeeting_accepts_with_fresh_change_key` | `postaci-ews/src/ops/calendar.rs`: `respond_to_meeting_accepts_with_fresh_change_key` |
+| `The_directory_tab_does_not_keep_the_contact_count` | Aşama 4 (takvim, toplantı) / Aşama 5 (kişi kartı) (EWS tarafı Aşama 1, `docs/ews-eslesme.md`) |
+| `FindContacts_requests_indexed_fields_and_parses_entries` | `postaci-ews/src/ops/contacts.rs`: `find_contacts_requests_indexed_fields_and_parses_entries` |
+| `FindContacts_reads_the_smtp_address_kept_beside_an_exchange_internal_one` | `postaci-ews/src/ops/contacts.rs`: `find_contacts_reads_the_smtp_address_kept_beside_an_exchange_internal_one` |
+| `FindContacts_looks_up_exchange_internal_addresses_saved_without_smtp` | `postaci-ews/src/ops/contacts.rs`: `find_contacts_looks_up_exchange_internal_addresses_saved_without_smtp` |
+| `SearchDirectory_parses_full_contact_data` | `postaci-ews/src/ops/contacts.rs`: `search_directory_parses_full_contact_data` |
+| `CreateContact_writes_fields_in_schema_order` | `postaci-ews/src/ops/contacts.rs`: `create_contact_writes_fields_in_schema_order` |
+
+### `CalendarEditingTests.cs` — Aşama 4 (takvim, toplantı)
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Editing_the_series_of_an_occurrence_changes_every_occurrence` | Aşama 4 (takvim, toplantı) |
+| `Choosing_the_occurrence_edits_only_that_occurrence` | Aşama 4 (takvim, toplantı) |
+| `Cancelling_the_choice_opens_no_editor_and_deletes_nothing` | Aşama 4 (takvim, toplantı) |
+| `Cancelling_a_recurring_meeting_series_removes_every_occurrence` | Aşama 4 (takvim, toplantı) |
+| `Resizing_an_event_keeps_its_start_and_sets_the_new_end` | Aşama 4 (takvim, toplantı) |
+| `A_new_series_sends_its_recurrence_from_the_start_date` | `postaci-ews/src/ops/calendar.rs`: `a_new_series_sends_its_recurrence_from_the_start_date` |
+| `A_new_weekday_series_shows_its_occurrences_as_one_series` | Aşama 4 (takvim, toplantı) |
+| `Series_master_is_requested_by_occurrence_id` | `postaci-ews/src/ops/calendar.rs`: `series_master_is_requested_by_occurrence_id` |
+| `Unchanged_times_are_not_written` | `postaci-ews/src/ops/calendar.rs`: `unchanged_times_are_not_written` |
+
+### `CalendarSyncTests.cs` — Aşama 4 (takvim, toplantı)
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `An_event_added_elsewhere_shows_up_at_the_next_check` | Aşama 4 (takvim, toplantı) |
+| `Nothing_is_redrawn_when_nothing_changed` | Aşama 4 (takvim, toplantı) |
+| `The_selected_event_stays_selected_with_its_details_when_another_changes` | Aşama 4 (takvim, toplantı) |
+| `The_details_come_back_when_the_list_dropped_the_selection_while_reloading` | Aşama 4 (takvim, toplantı) |
+| `Changes_wait_while_an_event_is_being_dragged` | Aşama 4 (takvim, toplantı) |
+| `Nothing_is_read_before_the_calendar_was_opened` | Aşama 4 (takvim, toplantı) |
+| `Only_changes_in_the_calendar_folder_concern_it` | Aşama 4 (takvim, toplantı) |
+
+### `ColorMathTests.cs` — Aşama 6 (ayarlar sayfası) — renk takımı düzenleyicisi
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Contrast_known_pairs` | Aşama 6 (ayarlar sayfası) — renk takımı düzenleyicisi |
+| `Shades_keep_the_chosen_colors` | Aşama 6 (ayarlar sayfası) — renk takımı düzenleyicisi |
+| `Shades_are_ordered` | Aşama 6 (ayarlar sayfası) — renk takımı düzenleyicisi |
+| `Readability_thresholds` | Aşama 6 (ayarlar sayfası) — renk takımı düzenleyicisi |
+| `Status_colors_get_no_note` | Aşama 6 (ayarlar sayfası) — renk takımı düzenleyicisi |
+| `A_status_color_is_moved_only_as_far_as_it_takes_to_read` | Aşama 6 (ayarlar sayfası) — renk takımı düzenleyicisi |
+| `A_solid_badge_gets_the_text_color_that_reads_best` | Aşama 6 (ayarlar sayfası) — renk takımı düzenleyicisi |
+
+### `ColorSetEditorTests.cs` — Aşama 6 (ayarlar sayfası)
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Starts_with_the_current_set_and_the_rows_in_key_order` | Aşama 6 (ayarlar sayfası) |
+| `Choosing_a_set_selects_it_and_stores_the_preference` | Aşama 6 (ayarlar sayfası) |
+| `Changing_a_built_in_selects_its_copy` | Aşama 6 (ayarlar sayfası) |
+| `Editing_the_copy_again_keeps_one_copy` | Aşama 6 (ayarlar sayfası) |
+| `The_same_color_changes_nothing` | Aşama 6 (ayarlar sayfası) |
+| `Import_error_names_the_key` | Aşama 6 (ayarlar sayfası) |
+| `Import_selects_the_new_set_and_clears_the_error` | Aşama 6 (ayarlar sayfası) |
+| `Delete_hidden_for_built_ins_and_returns_to_windows` | Aşama 6 (ayarlar sayfası) |
+| `Export_writes_the_selected_set` | Aşama 6 (ayarlar sayfası) |
+| `A_failed_save_is_an_error_not_a_crash` | Aşama 6 (ayarlar sayfası) |
+| `Notes_for_checked_keys_only` | Aşama 6 (ayarlar sayfası) |
+
+### `ColorSetLibraryTests.cs` — Aşama 6 (ayarlar sayfası)
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Built_ins_come_first_then_user_sets_by_name` | Aşama 6 (ayarlar sayfası) |
+| `Loads_user_sets_and_skips_broken_ones` | Aşama 6 (ayarlar sayfası) |
+| `A_missing_folder_is_only_the_built_ins` | Aşama 6 (ayarlar sayfası) |
+| `Select_unknown_falls_back_to_default` | Aşama 6 (ayarlar sayfası) |
+| `Select_raises_changed_only_on_a_change` | Aşama 6 (ayarlar sayfası) |
+| `Import_names_clash_with_numbers` | Aşama 6 (ayarlar sayfası) |
+| `Import_rejects_large_files_and_bad_sets` | Aşama 6 (ayarlar sayfası) |
+| `CleanName_trims_and_limits` | Aşama 6 (ayarlar sayfası) |
+| `Editing_a_built_in_makes_a_copy` | Aşama 6 (ayarlar sayfası) |
+| `Second_copy_is_numbered` | Aşama 6 (ayarlar sayfası) |
+| `Editing_a_user_set_saves_it_and_raises_changed` | Aşama 6 (ayarlar sayfası) |
+| `Delete_current_returns_to_default` | Aşama 6 (ayarlar sayfası) |
+| `Export_then_import_round_trips` | Aşama 6 (ayarlar sayfası) |
+| `File_names_are_safe` | Aşama 6 (ayarlar sayfası) |
+
+### `ColorSetTests.cs` — kısmen
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `A_status_kind_follows_free_busy_and_cancellation` | Aşama 4 (takvim, toplantı) |
+| `The_default_set_keeps_todays_colors` | değişti: varsayılan Buzul — `core/theme.rs`: `the_built_in_sets_are_buzul_lagun_kehribar_grafit` |
+| `New_keys_fall_back_for_older_sets` | `core/theme.rs`: `a_palette_from_windows_with_only_nine_keys_opens` |
+| `Accent_is_optional` | `core/theme.rs`: `a_palette_from_windows_with_only_nine_keys_opens` (Görev 10 kararı: `accent: null` Buzul vurgusunu alır) |
+| `Accent_on_one_theme_only` | Aşama 6 (ayarlar sayfası) — Görev 10 kararı |
+| `Bad_accent_names_its_key` | `core/theme.rs`: `a_bad_color_names_its_key` |
+| `Json_round_trips` | Aşama 6 (ayarlar sayfası) — Görev 10 kararı |
+| `Built_ins_are_windows_then_postaci_blue` | değişti: Buzul, Lagün, Kehribar, Grafit — `core/theme.rs`: `the_built_in_sets_are_buzul_lagun_kehribar_grafit` |
+| `Postaci_blue_values` | değişti (Görev 10 kararı) — `core/theme.rs`: `shared_nine_keys_stay_rrggbb` |
+| `Keys_and_get_with` | Aşama 6 (ayarlar sayfası) — Görev 10 kararı |
+| `A_partial_set_takes_the_rest_from_the_default` | `core/theme.rs`: `a_palette_from_windows_with_only_nine_keys_opens` |
+| `Unknown_keys_are_ignored` | `core/theme.rs`: `unknown_palette_keys_are_ignored` |
+| `A_bad_color_names_its_key` | `core/theme.rs`: `a_bad_color_names_its_key` |
+| `A_broken_file_is_a_format_error` | `core/theme.rs`: `a_broken_file_is_an_error` |
+
+### `ComposeWindowStateTests.cs` — Aşama 3 (yazma, yanıt, iletme)
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Typed_recipients_subject_or_importance_count_as_changes_to_ask_about` | Aşama 3 (yazma, yanıt, iletme) |
+| `Saving_the_draft_makes_the_fields_unchanged_again` | Aşama 3 (yazma, yanıt, iletme) |
+| `The_attachment_area_shows_only_with_something_in_it` | Aşama 3 (yazma, yanıt, iletme) |
+| `A_reply_shows_the_area_to_offer_the_originals_files` | Aşama 3 (yazma, yanıt, iletme) |
+
+### `ContactActionsTests.cs` — Aşama 5 (kişi kartı)
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `The_actions_ask_for_the_selected_person` | Aşama 5 (kişi kartı) |
+| `A_contact_without_an_address_has_no_actions` | Aşama 5 (kişi kartı) |
+| `A_new_message_to_a_person_with_files` | Aşama 5 (kişi kartı) |
+
+### `ContactsListTests.cs` — Aşama 5 (kişi kartı)
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Your_contacts_go_under_their_first_letters` | Aşama 5 (kişi kartı) |
+| `The_directory_is_searched_as_you_type_from_three_letters` | Aşama 5 (kişi kartı) |
+| `Your_own_contacts_are_not_searched_as_you_type` | Aşama 5 (kişi kartı) |
+
+### `ContactsPersonTests.cs` — Aşama 5 (kişi kartı)
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Someone_in_the_list_is_selected_there` | Aşama 5 (kişi kartı) |
+| `Someone_else_is_looked_up_in_the_directory` | Aşama 5 (kişi kartı) |
+
+### `CurrentColorSetTests.cs` — Aşama 6 (ayarlar sayfası)
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Page_follows_the_current_set` | Aşama 6 (ayarlar sayfası) |
+
+### `DarkMessageTests.cs`
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Dark_scheme_is_offered_only_when_asked` | `core/message_html.rs`: `dark_scheme_is_offered_only_when_asked` |
+| `Conversation_headers_have_no_fixed_text_colors` | `core/message_html.rs`: `conversation_headers_have_no_fixed_text_colors` |
+| `White_backgrounds_become_the_page` | `core/message_html/dark.rs`: `white_backgrounds_become_the_page` |
+| `Dark_text_turns_light_and_keeps_its_hue` | `core/message_html/dark.rs`: `dark_text_turns_light_and_keeps_its_hue` |
+| `Colors_that_suit_a_dark_page_are_kept` | `core/message_html/dark.rs`: `colors_that_suit_a_dark_page_are_kept` |
+| `Outlook_style_blocks_and_body_link_colors_are_adapted` | `core/message_html/dark.rs`: `outlook_style_blocks_and_body_link_colors_are_adapted` |
+| `Images_urls_and_text_are_never_changed` | `core/message_html/dark.rs`: `images_urls_and_text_are_never_changed` |
+| `Messages_with_their_own_dark_variant_are_left_alone` | `core/message_html/dark.rs`: `messages_with_their_own_dark_variant_are_left_alone` |
+| `Transparency_is_kept` | `core/message_html/dark.rs`: `transparency_is_kept` |
+| `Only_the_dark_scheme_adapts_colors` | `core/message_html.rs`: `only_the_dark_scheme_adapts_colors` |
+| `Dark_messages_are_on_by_default` | `core/preferences.rs`: `the_defaults_match_the_windows_version` |
+
+### `DeleteUndoTests.cs` — kısmen
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Deleting_a_contact_asks_nothing_and_undo_brings_it_back_selected` | Aşama 5 (kişi kartı) |
+| `Deleting_an_own_event_asks_nothing_and_undo_puts_it_back` | Aşama 4 (takvim, toplantı) |
+| `Cancelling_a_meeting_still_asks_with_the_action_on_the_button_and_offers_no_undo` | Aşama 4 (takvim, toplantı) |
+| `Moving_a_meeting_asks_with_send_update_on_the_button` | Aşama 4 (takvim, toplantı) |
+| `Moving_to_a_distinguished_folder_names_it_and_returns_the_new_id` | `postaci-ews/src/ops/items.rs`: `moving_to_a_distinguished_folder_names_it_and_returns_the_new_id` |
+
+### `DemoArrivalTests.cs`
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Arriving_mail_is_reported_on_the_streaming_connection` | `postaci-demo/src/transport.rs`: `arriving_mail_is_reported_on_the_streaming_connection` |
+| `Only_the_last_arrivals_stay` | `postaci-demo/src/transport.rs`: `only_the_last_arrivals_stay` |
+
+### `DemoMailboxTests.cs` — kısmen
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `The_working_week_lies_in_the_week_the_calendar_shows` | Aşama 4 (takvim, toplantı) — Görev 11 kararı |
+| `Folder_tree_has_the_well_known_folders_first` | `postaci-demo/src/transport.rs`: `folder_tree_has_the_well_known_folders_first` |
+| `Conversations_bring_replies_from_other_folders` | `postaci-demo/src/transport.rs`: `conversations_bring_replies_from_other_folders` |
+| `Messages_can_be_read_and_marked` | `postaci-demo/src/transport.rs`: `messages_can_be_read_and_marked` |
+| `Calendar_week_contact_list_and_directory_are_filled` | Aşama 4 (takvim, toplantı) / Aşama 5 (kişi kartı) — Görev 11 kararı |
+| `A_forward_draft_keeps_the_original_and_its_files` | Aşama 3 (yazma, yanıt, iletme) |
+
+### `DesignGuidelineTests.cs` — XAML'e özgü (XAML kaynak dosyalarını denetler; Rust'ta renkler palet anahtarlarından, `theme.rs` `css_variables_name_every_key`)
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `No_text_is_smaller_than_the_caption_size` | XAML'e özgü (XAML kaynak dosyalarını denetler; Rust'ta renkler palet anahtarlarından, `theme.rs` `css_variables_name_every_key`) |
+| `Corners_are_four_or_eight` | XAML'e özgü (XAML kaynak dosyalarını denetler; Rust'ta renkler palet anahtarlarından, `theme.rs` `css_variables_name_every_key`) |
+| `The_title_bar_fades_while_another_window_is_active` | XAML'e özgü (XAML kaynak dosyalarını denetler; Rust'ta renkler palet anahtarlarından, `theme.rs` `css_variables_name_every_key`) |
+| `F6_and_shift_F6_move_between_the_panes_of_every_page` | XAML'e özgü (XAML kaynak dosyalarını denetler; Rust'ta renkler palet anahtarlarından, `theme.rs` `css_variables_name_every_key`) |
+| `The_apps_own_animations_follow_windows_animation_effects` | XAML'e özgü (XAML kaynak dosyalarını denetler; Rust'ta renkler palet anahtarlarından, `theme.rs` `css_variables_name_every_key`) |
+| `High_contrast_themes_get_system_colors_for_search_marks_and_caption_buttons` | XAML'e özgü (XAML kaynak dosyalarını denetler; Rust'ta renkler palet anahtarlarından, `theme.rs` `css_variables_name_every_key`) |
+| `Confirmations_name_their_action_and_cancel_never_yes_or_no` | XAML'e özgü (XAML kaynak dosyalarını denetler; Rust'ta renkler palet anahtarlarından, `theme.rs` `css_variables_name_every_key`) |
+| `Mail_contacts_and_calendar_show_the_same_undo_bar` | XAML'e özgü (XAML kaynak dosyalarını denetler; Rust'ta renkler palet anahtarlarından, `theme.rs` `css_variables_name_every_key`) |
+| `The_count_strip_is_gone_while_there_is_no_count` | XAML'e özgü (XAML kaynak dosyalarını denetler; Rust'ta renkler palet anahtarlarından, `theme.rs` `css_variables_name_every_key`) |
+| `The_weeks_all_day_row_is_labelled` | XAML'e özgü (XAML kaynak dosyalarını denetler; Rust'ta renkler palet anahtarlarından, `theme.rs` `css_variables_name_every_key`) |
+| `Every_dialog_with_choices_has_a_cancel_button` | XAML'e özgü (XAML kaynak dosyalarını denetler; Rust'ta renkler palet anahtarlarından, `theme.rs` `css_variables_name_every_key`) |
+| `A_closed_undo_bar_leaves_no_gap_under_the_count_strips` | XAML'e özgü (XAML kaynak dosyalarını denetler; Rust'ta renkler palet anahtarlarından, `theme.rs` `css_variables_name_every_key`) |
+| `Ended_and_cancelled_events_fade_in_the_month_agenda_as_in_the_week_view` | XAML'e özgü (XAML kaynak dosyalarını denetler; Rust'ta renkler palet anahtarlarından, `theme.rs` `css_variables_name_every_key`) |
+| `The_month_view_names_weekdays_as_the_week_view_does_on_the_cards_own_background` | XAML'e özgü (XAML kaynak dosyalarını denetler; Rust'ta renkler palet anahtarlarından, `theme.rs` `css_variables_name_every_key`) |
+| `The_all_day_label_fits_on_one_line_in_the_time_column` | XAML'e özgü (XAML kaynak dosyalarını denetler; Rust'ta renkler palet anahtarlarından, `theme.rs` `css_variables_name_every_key`) |
+| `The_reading_pane_placeholder_has_the_empty_lists_round_icon_tile` | XAML'e özgü (XAML kaynak dosyalarını denetler; Rust'ta renkler palet anahtarlarından, `theme.rs` `css_variables_name_every_key`) |
+| `The_agenda_marks_the_selected_event_without_a_bar_beside_its_color_bar` | XAML'e özgü (XAML kaynak dosyalarını denetler; Rust'ta renkler palet anahtarlarından, `theme.rs` `css_variables_name_every_key`) |
+| `Every_app_icon_size_windows_asks_for_is_there` | XAML'e özgü (XAML kaynak dosyalarını denetler; Rust'ta renkler palet anahtarlarından, `theme.rs` `css_variables_name_every_key`) |
+
+### `DesignTests.cs` — XAML'e özgü (XAML yerleşimi ve stilleri; görünüş `--demo` önizlemesiyle denetlendi)
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `A_person_keeps_one_initials_color_whatever_the_case` | `core/format/avatar.rs`: `a_person_keeps_one_initials_color_whatever_the_case` |
+| `Files_get_a_colored_tag_only_for_office_and_pdf` | `core/format/file_kind.rs`: `files_get_a_colored_tag_only_for_office_and_pdf` |
+| `An_attached_message_is_an_item_whatever_its_name` | `core/format/file_kind.rs`: `an_attached_message_is_an_item_whatever_its_name` |
+| `Department_and_company_share_one_line` | XAML'e özgü (XAML yerleşimi ve stilleri; görünüş `--demo` önizlemesiyle denetlendi) |
+| `The_reading_pane_date_is_short_and_names_the_year_only_when_another` | `core/format/mail_format.rs`: `the_reading_pane_date_is_short_and_names_the_year_only_when_another` |
+| `Attendees_are_marked_by_their_answer` | XAML'e özgü (XAML yerleşimi ve stilleri; görünüş `--demo` önizlemesiyle denetlendi) |
+| `Your_answer_is_a_pill_except_as_organizer` | XAML'e özgü (XAML yerleşimi ve stilleri; görünüş `--demo` önizlemesiyle denetlendi) |
+| `The_account_card_names_the_user_name_only_when_it_is_not_the_address` | XAML'e özgü (XAML yerleşimi ve stilleri; görünüş `--demo` önizlemesiyle denetlendi) |
+| `The_contact_list_says_who_someone_is_and_falls_back_to_the_address` | XAML'e özgü (XAML yerleşimi ve stilleri; görünüş `--demo` önizlemesiyle denetlendi) |
+| `A_phone_number_links_to_its_digits` | XAML'e özgü (XAML yerleşimi ve stilleri; görünüş `--demo` önizlemesiyle denetlendi) |
+| `Ended_events_are_faded_less_than_cancelled_ones` | XAML'e özgü (XAML yerleşimi ve stilleri; görünüş `--demo` önizlemesiyle denetlendi) |
+| `The_small_month_marks_every_day_an_event_covers` | XAML'e özgü (XAML yerleşimi ve stilleri; görünüş `--demo` önizlemesiyle denetlendi) |
+| `A_week_block_shows_only_the_start` | XAML'e özgü (XAML yerleşimi ve stilleri; görünüş `--demo` önizlemesiyle denetlendi) |
+| `A_conversation_row_takes_its_newest_senders_initials` | `core/mail/items.rs`: `a_conversation_row_takes_its_newest_senders_initials` |
+| `A_conversation_title_leaves_out_reply_prefixes` | `core/format/mail_format.rs`: `a_conversation_title_leaves_out_reply_prefixes` |
+| `Initials_are_the_first_and_last_words_first_letters` | `core/format/avatar.rs`: `initials_are_the_first_and_last_words_first_letters` |
+| `Conversation_initials_use_the_apps_light_colors` | XAML'e özgü (XAML yerleşimi ve stilleri; görünüş `--demo` önizlemesiyle denetlendi) |
+| `Segmented_choices_tell_screen_readers_which_is_chosen` | XAML'e özgü (XAML yerleşimi ve stilleri; görünüş `--demo` önizlemesiyle denetlendi) |
+| `An_opened_conversations_messages_show_without_the_lists_add_animation` | XAML'e özgü (XAML yerleşimi ve stilleri; görünüş `--demo` önizlemesiyle denetlendi) |
+| `An_unread_conversations_count_reads_on_its_fill_as_a_color_set_would_make_it` | XAML'e özgü (XAML yerleşimi ve stilleri; görünüş `--demo` önizlemesiyle denetlendi) |
+| `An_events_length_reads_in_days_hours_and_minutes` | XAML'e özgü (XAML yerleşimi ve stilleri; görünüş `--demo` önizlemesiyle denetlendi) |
+| `A_long_recipient_list_shows_three_names_and_the_count_of_the_rest` | XAML'e özgü (XAML yerleşimi ve stilleri; görünüş `--demo` önizlemesiyle denetlendi) |
+| `The_contact_editor_previews_the_initials_the_list_will_show` | XAML'e özgü (XAML yerleşimi ve stilleri; görünüş `--demo` önizlemesiyle denetlendi) |
+| `An_availability_row_is_you_a_name_or_the_address` | XAML'e özgü (XAML yerleşimi ve stilleri; görünüş `--demo` önizlemesiyle denetlendi) |
+| `A_pill_typed_as_an_address_takes_the_directorys_name` | XAML'e özgü (XAML yerleşimi ve stilleri; görünüş `--demo` önizlemesiyle denetlendi) |
+| `The_automatic_reply_card_says_what_the_server_has` | XAML'e özgü (XAML yerleşimi ve stilleri; görünüş `--demo` önizlemesiyle denetlendi) |
+
+### `EmojiChoicesTests.cs` — Aşama 3 (yazma, yanıt, iletme)
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Without_recent_emoji_the_box_shows_the_common_ones_in_order` | Aşama 3 (yazma, yanıt, iletme) |
+| `The_last_picked_come_first_without_repeats` | Aşama 3 (yazma, yanıt, iletme) |
+| `A_recent_emoji_no_longer_in_the_box_is_left_out` | Aşama 3 (yazma, yanıt, iletme) |
+| `Picking_moves_the_emoji_to_the_front_and_keeps_at_most_eight` | Aşama 3 (yazma, yanıt, iletme) |
+| `Recent_emoji_are_kept_with_the_preferences` | Aşama 3 (yazma, yanıt, iletme) |
+
+### `EmptyListTests.cs`
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `An_empty_folder_shows_its_own_icon_and_words` | `core/mail/list.rs`: `an_empty_folder_shows_its_own_words` (simge XAML'e özgü) |
+| `An_empty_folder_leaves_the_reading_pane_blank` | `core/mail/list.rs`: `an_empty_folder_leaves_the_reading_pane_blank` |
+| `A_filter_that_leaves_nothing_says_so_and_can_be_taken_off` | `core/mail/list.rs`: `a_filter_that_leaves_nothing_says_so_and_can_be_taken_off` |
+
+### `EventDetailCardTests.cs` — Aşama 4 (takvim, toplantı)
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `A_plain_appointment_has_no_card` | Aşama 4 (takvim, toplantı) |
+| `A_meeting_shows_its_people_without_lines` | Aşama 4 (takvim, toplantı) |
+| `The_organizer_line_is_left_out_when_you_organize` | Aşama 4 (takvim, toplantı) |
+| `The_organizer_comes_first_once_and_you_are_marked` | Aşama 4 (takvim, toplantı) |
+| `Your_own_meeting_says_you_organize_it_and_offers_no_answers` | Aşama 4 (takvim, toplantı) |
+| `Whether_the_time_is_free_shows_only_while_your_answer_is_awaited` | Aşama 4 (takvim, toplantı) |
+| `Files_alone_make_a_card_without_a_line_above_them` | Aşama 4 (takvim, toplantı) |
+| `A_line_divides_the_people_from_the_files` | Aşama 4 (takvim, toplantı) |
+
+### `EwsClientTests.cs` — Aşama 1 — `docs/ews-eslesme.md`
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `GetFolderTree_builds_hierarchy_and_orders_well_known_folders_first` | `postaci-ews/src/ops/folders.rs`: `get_folder_tree_builds_hierarchy_and_orders_well_known_folders_first` |
+| `FindItems_parses_summaries_and_paging_and_puts_query_after_parent_folder` | `postaci-ews/src/ops/items.rs`: `find_items_parses_summaries_and_paging_and_puts_query_after_parent_folder` |
+| `GetItem_parses_recipients_body_and_attachments` | `postaci-ews/src/ops/items.rs`: `get_item_parses_recipients_body_and_attachments` |
+| `Send_new_message_without_attachments_is_a_single_CreateItem_with_schema_order` | `postaci-ews/src/ops/send.rs`: `send_new_message_without_attachments_is_a_single_create_item_with_schema_order` |
+| `Send_reply_with_attachment_creates_draft_sets_recipients_attaches_and_sends_with_latest_change_key` | `postaci-ews/src/ops/send.rs`: `send_reply_with_attachment_creates_draft_sets_recipients_attaches_and_sends_with_latest_change_key` |
+| `Error_response_class_becomes_EwsException_with_code` | Aşama 1 — `docs/ews-eslesme.md` |
+| `Unauthorized_becomes_EwsAuthenticationException` | Aşama 1 — `docs/ews-eslesme.md` |
+| `Server_busy_fault_is_retried` | `postaci-ews/src/client.rs`: `server_busy_fault_is_retried` |
+| `ResolveNames_without_results_returns_empty` | `postaci-ews/src/ops/items.rs`: `resolve_names_without_results_returns_empty` |
+| `ResolveNames_returns_multiple_matches_from_warning` | `postaci-ews/src/ops/items.rs`: `resolve_names_returns_multiple_matches_from_warning` |
+| `GetAttachment_returns_item_attachment_as_eml` | `postaci-ews/src/ops/items.rs`: `get_attachment_returns_item_attachment_as_eml` |
+
+### `FeatureTests.cs` — kısmen
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Saving_an_existing_draft_overwrites_it_and_removes_attachments` | `postaci-ews/src/ops/send.rs`: `saving_an_existing_draft_overwrites_it_and_removes_attachments` |
+| `Sending_an_existing_draft_does_not_create_a_new_item` | `postaci-ews/src/ops/send.rs`: `sending_an_existing_draft_does_not_create_a_new_item` |
+| `Compose_saves_once_then_updates_the_same_draft` | Aşama 3 (yazma, yanıt, iletme) |
+| `Saving_a_reply_loads_the_quoted_original_into_the_editor` | Aşama 3 (yazma, yanıt, iletme) |
+| `Editing_a_draft_prefills_fields_and_existing_attachments` | Aşama 3 (yazma, yanıt, iletme) |
+| `Cc_and_Bcc_rows_show_when_chosen_or_filled` | Aşama 3 (yazma, yanıt, iletme) |
+| `Pasted_pictures_become_inline_attachments` | Aşama 3 (yazma, yanıt, iletme) |
+| `A_picture_is_attached_once_and_removed_from_the_draft_with_its_image` | Aşama 3 (yazma, yanıt, iletme) |
+| `Auto_reply_settings_are_read_and_written` | Aşama 6 (ayarlar sayfası) (EWS tarafı Aşama 1; bu aşamada şerit: `core/auto_reply.rs`: `turning_off_from_the_banner_disables_auto_reply_and_hides_the_banner`) |
+| `Scheduled_auto_reply_is_active_only_inside_its_window` | `core/auto_reply.rs`: `no_banner_when_replies_are_off_or_their_time_is_over` |
+| `Updating_a_meeting_notifies_attendees_and_keeps_body_unless_changed` | `postaci-ews/src/ops/calendar.rs`: `updating_a_meeting_notifies_attendees_and_keeps_body_unless_changed` |
+| `Moving_an_appointment_only_changes_start_and_end` | `postaci-ews/src/ops/calendar.rs`: `moving_an_appointment_only_changes_start_and_end` |
+| `Availability_is_requested_in_utc_and_parsed_per_attendee` | `postaci-ews/src/ops/calendar.rs`: `availability_is_requested_in_utc_and_parsed_per_attendee` |
+| `Updating_a_contact_sets_and_clears_indexed_fields` | `postaci-ews/src/ops/contacts.rs`: `updating_a_contact_sets_and_clears_indexed_fields` |
+| `Html_to_plain_text_keeps_line_structure` | `core/message_html.rs`: `html_to_plain_text_keeps_line_structure` |
+| `Extract_body_html_drops_document_wrapper_and_scripts` | `core/message_html.rs`: `extract_body_html_drops_document_wrapper_and_scripts` |
+
+### `FolderPaneTests.cs`
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Marking_a_folder_read_asks_once_without_read_receipts` | `postaci-ews/src/ops/items.rs`: `marking_a_folder_read_asks_once_without_read_receipts` |
+| `Mark_all_read_clears_the_count_and_the_rows` | `core/mail/actions.rs`: `marking_a_folder_read_marks_its_rows_and_count` |
+| `Only_deleted_items_and_junk_can_be_emptied` | `core/mail/folders.rs`: `only_deleted_items_and_junk_can_be_emptied` |
+| `Subfolders_hide_and_show_and_the_choice_is_kept` | `core/mail/main.rs`: `subfolders_hide_and_show_and_the_choice_is_kept` |
+| `A_closed_folder_shows_its_subfolders_unread_mail` | `core/mail/folders.rs`: `a_closed_folder_shows_its_subfolders_unread_mail` |
+| `Closing_the_folder_around_the_open_one_opens_it_and_opening_a_hidden_one_shows_it` | `core/mail/main.rs`: `closing_the_folder_around_the_open_one_opens_it_and_opening_a_hidden_one_shows_it` |
+| `The_empty_reading_pane_says_what_waits_in_the_folder` | `core/mail/list.rs`: `the_empty_reading_pane_says_what_waits_in_the_folder` |
+| `The_outbox_has_an_envelope_with_an_arrow` | XAML'e özgü (Segoe simgesi) |
+
+### `FontSettingsTests.cs` — Aşama 6 (ayarlar sayfası)
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Reading_preferences_set_default_font_and_zoom_in_head` | Aşama 6 (ayarlar sayfası) |
+| `Reading_override_forces_font_on_all_elements_and_defaults_change_nothing` | Aşama 6 (ayarlar sayfası) |
+| `Font_names_cannot_break_out_of_css` | Aşama 6 (ayarlar sayfası) |
+| `Plain_text_messages_inherit_the_reading_font` | Aşama 6 (ayarlar sayfası) |
+| `New_messages_are_wrapped_in_the_compose_font` | Aşama 6 (ayarlar sayfası) |
+| `Font_choices_map_default_label_and_flag_restart_for_interface_changes` | Aşama 6 (ayarlar sayfası) |
+
+### `HelperTests.cs` — kısmen
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Autodiscover_prefers_internal_ews_url` | `postaci-ews/src/autodiscover.rs`: `autodiscover_prefers_internal_ews_url` |
+| `Autodiscover_reports_address_redirect` | `postaci-ews/src/autodiscover.rs`: `autodiscover_reports_address_redirect` |
+| `RecipientParser_handles_names_quotes_and_invalid_tokens` | `core/format/recipients.rs`: `names_quotes_and_invalid_tokens` |
+| `RecipientParser_replaces_token_being_typed` | `core/format/recipients.rs`: `replaces_the_token_being_typed` |
+| `PrepareForDisplay_injects_csp_into_existing_head` | `core/message_html.rs`: `a_hostile_body_runs_nothing_and_loads_nothing_remote` |
+| `PrepareForDisplay_wraps_plain_text_and_allows_remote_when_asked` | `core/message_html.rs`: `a_plain_text_body_is_shown_as_written`; `core/message_html.rs`: `remote_pictures_load_once_allowed` |
+| `PlainTextToHtml_encodes_and_keeps_line_breaks` | `core/message_html.rs`: `a_plain_text_body_is_shown_as_written` |
+| `ReplaceContentId_substitutes_data_uri` | değişti: cid → `postaci://cid/…` (Görev 10 kararı) — `core/message_html.rs`: `cid_images_are_served_from_the_app_protocol` |
+| `ReplyAll_prefill_excludes_own_address_and_prefixes_subject` | Aşama 3 (yazma, yanıt, iletme) |
+
+### `LocalizationTests.cs` — kısmen
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Every_language_has_the_same_keys_and_placeholders` | `core/strings/mod.rs`: `every_key_has_turkish_and_english_text`; `core/strings/mod.rs`: `placeholders_match_between_languages` |
+| `Keys_used_in_xaml_exist` | XAML'e özgü (Rust'ta metinler `S` sıralamasından; olmayan anahtar derlenmez) |
+| `Xaml_has_no_hard_coded_text` | XAML'e özgü (XAML dosyalarını tarar) |
+| `Code_has_no_hard_coded_turkish_text` | yok: arayüz metinleri `strings::text(S::…)` ile; tarayan test taşınmadı (Rust'ta `S` dışı metin incelemede aranır) |
+| `English_resources_are_embedded` | `core/strings/mod.rs`: `every_key_has_turkish_and_english_text` (kaynaklar `generated.rs` ile ikiliye gömülü) |
+| `Language_preference_resolves` | `core/strings/mod.rs`: `language_follows_preference_then_environment`; `core/strings/mod.rs`: `english_follows_a_us_time_locale_and_is_british_otherwise` |
+| `Counts_pick_singular_or_plural` | `core/strings/mod.rs`: `a_count_picks_the_one_text_for_one` |
+| `Day_and_month_follow_the_culture_order` | `core/format/mail_format.rs`: `day_and_month_follow_the_culture_order` |
+| `A_span_of_days_names_a_shared_month_and_year_once` | `core/format/mail_format.rs`: `a_span_of_days_names_a_shared_month_and_year_once` |
+| `Changing_the_language_asks_for_a_restart` | Aşama 6 (ayarlar sayfası) |
+| `Standard_folders_use_the_interface_language_and_others_keep_the_server_name` | `core/mail/folders.rs`: `standard_folders_use_the_interface_language` |
+
+### `LoginAuthChoiceTests.cs`
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `The_index_follows_the_method` | yok: tek yöntem parola, Windows oturumu yok — Görev 4 kararı |
+| `Picking_a_segment_sets_the_method_and_shows_the_password_fields` | yok: Görev 4 kararı |
+| `No_selection_leaves_the_method_alone` | yok: Görev 4 kararı |
+| `An_empty_user_name_shows_the_address_it_stands_for` | `core/login.rs`: `an_empty_user_name_shows_the_address_it_stands_for` |
+| `The_server_address_is_open_only_when_one_was_saved` | `core/login.rs`: `the_server_address_is_open_only_when_one_was_saved` |
+| `Connecting_finds_the_server_then_signs_in` | `core/login.rs`: `connect_finds_the_server_with_autodiscover_then_signs_in` |
+| `Connecting_can_be_cancelled` | `core/login.rs`: `cancel_stops_connecting_and_unlocks_the_fields` |
+| `A_refused_password_is_told_under_the_password` | `core/login.rs`: `a_refused_password_is_shown_under_the_password_field_and_not_retried` |
+| `A_missing_password_is_told_under_the_password` | `core/login.rs`: `a_missing_password_is_shown_under_the_password_field` |
+| `A_server_not_found_opens_its_address_with_the_error` | `core/login.rs`: `a_server_not_found_opens_its_address_with_the_error` |
+
+### `MailTipsTests.cs` — Aşama 3 (yazma, yanıt, iletme)
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Reads_every_tip_for_every_recipient` | `postaci-ews/src/ops/contacts.rs`: `reads_every_tip_for_every_recipient` |
+| `Says_what_matters_with_names` | Aşama 3 (yazma, yanıt, iletme) |
+| `Small_lists_and_quiet_recipients_say_nothing` | Aşama 3 (yazma, yanıt, iletme) |
+| `Size_limit_only_when_exceeded` | Aşama 3 (yazma, yanıt, iletme) |
+| `Problems_come_first_and_the_list_is_capped` | Aşama 3 (yazma, yanıt, iletme) |
+| `Long_automatic_replies_are_shortened` | Aşama 3 (yazma, yanıt, iletme) |
+| `Shows_the_warnings_for_the_recipients` | Aşama 3 (yazma, yanıt, iletme) |
+| `The_same_recipients_are_not_asked_again` | Aşama 3 (yazma, yanıt, iletme) |
+| `No_recipients_no_warnings_and_errors_stay_quiet` | Aşama 3 (yazma, yanıt, iletme) |
+
+### `MainViewModelTests.cs`
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Background_refresh_prepends_new_mail_and_syncs_read_state` | `core/mail/connection.rs`: `new_mail_arriving_keeps_the_selected_message`; `core/mail/connection.rs`: `mail_read_or_gone_elsewhere_follows_in_the_list` |
+| `Started_from_a_notification_the_message_opens_once_the_inbox_is_loaded` | Aşama 7 (bildirim, oturumla başlatma) |
+| `A_poll_that_finds_the_list_loading_runs_again_once_it_has_loaded` | `core/mail/connection.rs`: `a_poll_that_finds_the_list_loading_runs_again_once_it_has_loaded` |
+| `Selecting_unread_mail_marks_it_read_when_mode_is_WhenSelected` | `core/mail/main.rs`: `selecting_marks_read_when_mode_is_when_selected` |
+| `The_read_button_says_what_it_will_do` | `core/mail/list.rs`: `the_read_button_says_what_it_will_do` |
+| `Selecting_unread_mail_leaves_it_unread_when_mode_is_Never` | `core/mail/main.rs`: `never_mode_does_not_mark_read` |
+| `Delayed_mode_marks_read_only_after_the_delay` | `core/mail/main.rs`: `after_delay_marks_read_only_if_still_selected` |
+| `Toggle_read_button_marks_unread_and_reports_no_error` | `core/mail/actions.rs`: `toggle_read_marks_the_selection_read_or_all_read_unread` |
+| `Send_receive_checks_for_new_mail_and_reports_failures` | `core/mail/connection.rs`: `send_receive_says_what_went_wrong_and_the_next_check_takes_it_away` |
+| `Mark_as_read_on_a_notification_updates_the_row` | Aşama 7 (bildirim, oturumla başlatma) |
+| `Delete_on_a_notification_leaves_the_selection_alone` | Aşama 7 (bildirim, oturumla başlatma) |
+| `Several_selected_messages_are_deleted_with_one_request` | `core/mail/actions.rs`: `a_delete_can_be_undone` (iki satır tek `MoveItem`; silme Silinmiş Öğeler'e taşımadır, Görev 8) |
+| `Dropped_messages_move_to_the_folder` | `core/mail/actions.rs`: `rows_dropped_on_a_folder_move_there` |
+| `Mark_unread_and_mark_read_change_only_the_rows_that_differ` | `core/mail/actions.rs`: `mark_read_and_unread_send_only_the_rows_that_change` |
+| `Toggling_a_mixed_selection_marks_everything_read` | `core/mail/actions.rs`: `toggle_read_marks_the_selection_read_or_all_read_unread` |
+| `A_poll_takes_out_messages_that_left_the_folder_elsewhere` | `core/mail/connection.rs`: `mail_read_or_gone_elsewhere_follows_in_the_list` |
+| `A_poll_keeps_older_rows_that_its_first_page_does_not_reach` | `core/mail/connection.rs`: `a_poll_keeps_older_rows_that_its_first_page_does_not_reach` |
+| `The_open_message_stays_on_screen_when_it_left_the_folder_elsewhere` | `core/mail/connection.rs`: `the_open_message_stays_on_screen_when_it_left_the_folder_elsewhere` |
+| `Deleting_a_message_already_gone_elsewhere_just_takes_its_row_out` | `core/mail/actions.rs`: `deleting_a_message_already_gone_elsewhere_just_takes_its_row_out` |
+| `Marking_a_message_already_gone_elsewhere_read_is_not_an_error` | `core/mail/actions.rs`: `marking_a_message_already_gone_elsewhere_is_not_an_error` |
+
+### `MeetingCancellationTests.cs` — Aşama 4 (takvim, toplantı)
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `While_the_meeting_is_in_the_calendar_the_band_offers_to_remove_it` | Aşama 4 (takvim, toplantı) |
+| `A_meeting_already_off_the_calendar_shows_as_removed` | Aşama 4 (takvim, toplantı) |
+| `An_invitation_still_asks_for_an_answer` | Aşama 4 (takvim, toplantı) |
+| `Removing_from_the_calendar_answers_the_cancellation_with_RemoveItem` | `postaci-ews/src/ops/calendar.rs`: `removing_from_the_calendar_answers_the_cancellation_with_remove_item` |
+| `A_cancellation_without_the_meetings_times_takes_them_from_its_calendar_item` | `postaci-ews/src/ops/calendar.rs`: `a_cancellation_without_the_meetings_times_takes_them_from_its_calendar_item` |
+| `The_demo_cancellation_is_for_a_cancelled_meeting_that_removing_takes_off_the_calendar` | Aşama 4 (takvim, toplantı) |
+| `Opening_a_cancellation_shows_its_band_and_removing_the_meeting_says_so` | Aşama 4 (takvim, toplantı) |
+
+### `MeetingInvitationTests.cs` — Aşama 4 (takvim, toplantı)
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `The_band_says_when_and_where_the_meeting_is` | Aşama 4 (takvim, toplantı) |
+| `An_all_day_meeting_says_so_without_a_duration` | Aşama 4 (takvim, toplantı) |
+| `The_time_is_free_when_only_the_meeting_itself_and_free_time_are_there` | Aşama 4 (takvim, toplantı) |
+| `A_conflict_names_the_first_event_and_counts_the_rest` | Aşama 4 (takvim, toplantı) |
+| `An_answer_given_elsewhere_shows_instead_of_the_buttons_until_changed` | Aşama 4 (takvim, toplantı) |
+| `Not_answered_yet_shows_the_buttons` | Aşama 4 (takvim, toplantı) |
+| `The_demo_invitation_is_for_a_meeting_in_the_calendar_and_answering_it_files_it_away` | Aşama 4 (takvim, toplantı) |
+| `Opening_an_invitation_shows_its_meeting_with_the_message` | Aşama 4 (takvim, toplantı) |
+
+### `MeetingPrepTests.cs` — Aşama 4 (takvim, toplantı)
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Attendance_counts_without_the_organizer_and_zeros` | Aşama 4 (takvim, toplantı) |
+| `Attendance_as_pills` | Aşama 4 (takvim, toplantı) |
+| `Who_declined_and_who_has_not_answered` | Aşama 4 (takvim, toplantı) |
+| `Every_kind_has_its_styles_in_App_xaml` | Aşama 4 (takvim, toplantı) |
+
+### `MeetingReplyTests.cs` — Aşama 4 (takvim, toplantı)
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `A_reply_is_known_by_its_class` | Aşama 4 (takvim, toplantı) |
+| `Other_messages_are_no_replies` | Aşama 4 (takvim, toplantı) |
+| `The_band_says_who_answered_what_and_offers_nothing_to_do` | Aşama 4 (takvim, toplantı) |
+| `Tentative_and_declined_answers_read_as_such` | Aşama 4 (takvim, toplantı) |
+| `Opening_a_reply_shows_its_band` | Aşama 4 (takvim, toplantı) |
+
+### `MessageGroupsTests.cs`
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `A_message_goes_under_its_day` | `core/format/groups.rs`: `a_message_goes_under_its_day` |
+| `Earlier_in_the_month_than_last_week_has_its_own_heading` | `core/format/groups.rs`: `earlier_in_the_month_than_last_week_has_its_own_heading` |
+| `A_row_names_its_day_only_where_the_heading_does_not` | `core/format/mail_format.rs`: `a_row_names_its_day_only_where_the_heading_does_not` |
+| `A_message_opened_under_a_newer_conversation_keeps_its_day` | `core/format/mail_format.rs`: `a_message_opened_under_a_newer_conversation_keeps_its_day` |
+| `Rows_fall_under_their_day_in_list_order` | `core/format/groups.rs`: `rows_fall_under_their_day_in_list_order` |
+| `A_row_moved_to_the_top_changes_heading_and_an_emptied_heading_goes` | `core/format/groups.rs`: `rows_fall_under_their_day_in_list_order` (yerinde taşıma XAML'e özgü — Görev 2 kararı) |
+| `Messages_opened_under_a_conversation_stay_under_its_heading` | `core/mail/items.rs`: `a_message_opened_under_a_newer_conversation_keeps_its_day` |
+| `After_midnight_the_headings_are_renamed_in_place` | `core/format/groups.rs`: `after_midnight_the_same_rows_get_new_headings` |
+| `Clearing_the_list_clears_the_headings` | `core/format/groups.rs`: `an_empty_list_has_no_headings` |
+| `The_inbox_is_listed_under_headings_in_the_same_order` | `core/format/groups.rs`: `rows_fall_under_their_day_in_list_order` |
+
+### `MessageListPolishTests.cs`
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `A_row_shows_the_senders_photo_but_not_in_folders_that_list_recipients` | `core/mail/items.rs`: `a_row_shows_the_senders_photo_but_not_in_folders_that_list_recipients` |
+| `Density_and_photos_are_settings_that_start_comfortable_and_on` | `core/preferences.rs`: `the_defaults_match_the_windows_version` |
+| `An_empty_list_says_whether_a_search_found_nothing` | `core/mail/list.rs`: `an_empty_list_says_whether_a_search_found_nothing` |
+| `Placeholder_rows_show_only_while_an_empty_list_loads` | `core/mail/list.rs`: `placeholder_rows_show_only_while_an_empty_list_loads` |
+
+### `NotificationTextTests.cs` — Aşama 7 (bildirim, oturumla başlatma)
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Characters_XML_does_not_allow_are_left_out` | Aşama 7 (bildirim, oturumla başlatma) |
+| `What_is_allowed_stays_as_it_is` | Aşama 7 (bildirim, oturumla başlatma) |
+| `Shortening_never_splits_an_emoji` | Aşama 7 (bildirim, oturumla başlatma) |
+| `Shortening_keeps_a_joined_emoji_whole_or_leaves_it_out` | Aşama 7 (bildirim, oturumla başlatma) |
+| `Short_text_is_not_shortened_and_is_cleaned` | Aşama 7 (bildirim, oturumla başlatma) |
+
+### `PersonAndForwardTests.cs` — kısmen
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Directory_lookup_asks_for_all_properties_by_exact_address` | Aşama 5 (kişi kartı) |
+| `External_addresses_have_no_directory_entry` | Aşama 5 (kişi kartı) |
+| `Card_walks_the_manager_chain_to_the_top` | Aşama 5 (kişi kartı) |
+| `Card_stops_when_the_directory_loops` | Aşama 5 (kişi kartı) |
+| `Forward_loads_the_original_with_images_and_attachments_into_the_editor` | Aşama 3 (yazma, yanıt, iletme) |
+| `Sender_photos_are_fetched_once_per_address` | `core/session.rs`: `a_photo_is_looked_up_once_per_address` |
+| `Folder_list_density_is_a_preference` | `core/preferences.rs`: `the_defaults_match_the_windows_version` |
+| `A_second_send_while_the_first_is_preparing_is_ignored` | Aşama 3 (yazma, yanıt, iletme) |
+| `A_reply_can_take_the_original_attachments_along` | Aşama 3 (yazma, yanıt, iletme) |
+| `Sending_restores_cid_images_and_the_original_styles` | Aşama 3 (yazma, yanıt, iletme) |
+| `Discarding_removes_the_automatic_draft_but_a_saved_one_stays` | Aşama 3 (yazma, yanıt, iletme) |
+
+### `PersonCardTests.cs` — Aşama 5 (kişi kartı)
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `The_automatic_reply_comes_from_mail_tips` | `postaci-ews/src/ops/contacts.rs`: `the_automatic_reply_comes_from_mail_tips` |
+| `A_distribution_list_expands_to_its_members` | `postaci-ews/src/ops/contacts.rs`: `a_distribution_list_expands_to_its_members` |
+| `A_group_card_shows_its_members_instead_of_a_day_or_an_organization` | Aşama 5 (kişi kartı) |
+| `A_person_card_shows_the_automatic_reply` | Aşama 5 (kişi kartı) |
+| `Today_reads_as_busy_away_or_free_with_the_time_that_matters` | Aşama 5 (kişi kartı) |
+| `Today_is_colored_by_what_the_person_is_doing_now` | Aşama 5 (kişi kartı) |
+
+### `QuietHoursTests.cs` — Aşama 7 (bildirim, oturumla başlatma)
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `A_range_over_midnight` | Aşama 7 (bildirim, oturumla başlatma) |
+| `A_range_within_a_day` | Aşama 7 (bildirim, oturumla başlatma) |
+| `Off_means_never_quiet_by_the_clock` | Aşama 7 (bildirim, oturumla başlatma) |
+| `The_same_start_and_end_is_no_range` | Aşama 7 (bildirim, oturumla başlatma) |
+| `Weekends` | Aşama 7 (bildirim, oturumla başlatma) |
+| `Meetings` | Aşama 7 (bildirim, oturumla başlatma) |
+| `Broken_times_mean_no_range` | Aşama 7 (bildirim, oturumla başlatma) |
+| `The_calendar_is_asked_only_when_it_matters` | Aşama 7 (bildirim, oturumla başlatma) |
+| `While_quiet_only_high_importance_mail_is_shown_when_allowed` | Aşama 7 (bildirim, oturumla başlatma) |
+| `Defaults` | Aşama 7 (bildirim, oturumla başlatma) |
+| `Busy_or_away_now_counts` | Aşama 7 (bildirim, oturumla başlatma) |
+
+### `ReadingCacheTests.cs`
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `A_message_read_before_shows_again_without_asking_the_server` | `core/mail/main.rs`: `a_message_read_before_shows_again_without_asking_the_server` |
+| `The_message_below_is_read_ahead_and_opens_without_a_wait` | `core/mail/main.rs`: `the_message_below_is_read_ahead_and_opens_without_a_wait` |
+| `The_message_above_is_read_ahead_too` | `core/mail/main.rs`: `the_message_above_is_read_ahead_too` |
+| `Reading_ahead_does_not_mark_the_message_read` | `core/mail/main.rs`: `reading_ahead_does_not_mark_the_message_read` |
+| `A_message_opened_again_takes_the_read_state_it_has_now` | `core/mail/main.rs`: `a_message_opened_again_takes_the_read_state_it_has_now` |
+| `The_cache_keeps_the_messages_used_last` | `core/mail/cache.rs`: `the_cache_keeps_the_messages_used_last` |
+| `The_cache_stays_under_its_size_counting_inline_pictures` | `core/mail/cache.rs`: `the_cache_stays_under_its_size_counting_inline_pictures` |
+| `A_message_larger_than_the_whole_cache_is_not_kept` | `core/mail/cache.rs`: `a_message_larger_than_the_whole_cache_is_not_kept` |
+| `A_kept_message_moves_to_its_new_key_and_conversations_take_the_new_read_state` | `core/mail/cache.rs`: `a_kept_message_moves_to_its_new_key_and_conversations_take_the_new_read_state` |
+
+### `ReadingPaneTests.cs`
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `The_newest_and_unread_messages_are_open_the_older_folded` | `core/message_html.rs`: `the_newest_and_unread_messages_are_open_the_older_folded` |
+| `A_header_has_the_short_date_with_the_full_one_on_hover_and_the_recipients_joined` | `core/message_html.rs`: `a_header_has_the_short_date_with_the_full_one_on_hover_and_the_recipients_joined` |
+| `Expanding_a_conversation_keeps_its_loaded_pictures` | yok: resimler protokolden gelir, ayrıca yüklenmez — Görev 10 kararı |
+| `Several_attachments_are_counted_and_summed` | `core/mail/items.rs`: `several_attachments_are_counted_and_summed` |
+| `A_printout_starts_with_the_header_that_the_screen_hides` | `core/message_html.rs`: `a_printout_starts_with_the_header`; `core/mail/items.rs`: `the_body_starts_with_a_header_only_printing_shows` (yazdırma Aşama 3 (yazma, yanıt, iletme)) |
+
+### `RecipientTokenTests.cs` — Aşama 3 (yazma, yanıt, iletme)
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Text_becomes_pills_and_back` | Aşama 3 (yazma, yanıt, iletme) |
+| `A_typed_word_that_is_no_address_stays_text` | Aşama 3 (yazma, yanıt, iletme) |
+| `Typed_text_becomes_a_pill_only_as_an_address` | Aşama 3 (yazma, yanıt, iletme) |
+| `Warnings_mark_their_pills` | Aşama 3 (yazma, yanıt, iletme) |
+| `Same_addresses_ignore_order_names_and_case` | Aşama 3 (yazma, yanıt, iletme) |
+
+### `ReminderTimingTests.cs` — Aşama 4 (takvim, toplantı) — hatırlatıcılar
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `The_reminder_says_how_long_until_the_start` | Aşama 4 (takvim, toplantı) — hatırlatıcılar |
+| `A_meeting_ahead_snoozes_until_minutes_before_it_starts` | Aşama 4 (takvim, toplantı) — hatırlatıcılar |
+| `A_meeting_under_way_or_a_task_snoozes_for_a_while` | Aşama 4 (takvim, toplantı) — hatırlatıcılar |
+| `An_invitation_is_answered_from_its_notification` | Aşama 4 (takvim, toplantı) — hatırlatıcılar |
+
+### `RemindersTests.cs` — Aşama 4 (takvim, toplantı) — hatırlatıcılar
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Known_meeting_services_and_jitsi_are_recognized` | Aşama 4 (takvim, toplantı) — hatırlatıcılar |
+| `Only_meeting_services_count_and_the_organizations_own_hosts_can_be_added` | Aşama 4 (takvim, toplantı) — hatırlatıcılar |
+| `Meeting_addresses_without_a_scheme_are_recognized` | Aşama 4 (takvim, toplantı) — hatırlatıcılar |
+| `Exchanges_join_address_comes_first_then_the_location` | Aşama 4 (takvim, toplantı) — hatırlatıcılar |
+| `Reminders_are_read_and_snoozed_in_exchange` | `postaci-ews/src/ops/reminders.rs`: `reminders_are_read_and_snoozed_in_exchange` |
+| `Due_reminders_are_reported_once_with_their_meeting_and_come_back_after_snoozing` | Aşama 4 (takvim, toplantı) — hatırlatıcılar |
+| `A_reminder_is_shown_once_even_when_exchange_moves_its_time_and_not_again_after_dismissing` | Aşama 4 (takvim, toplantı) — hatırlatıcılar |
+| `The_calendar_offers_to_join_the_meeting_of_the_selected_event` | Aşama 4 (takvim, toplantı) — hatırlatıcılar |
+
+### `SearchAndMoveTests.cs`
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Filters_are_added_to_the_words_searched_for` | `core/mail/search.rs`: `filters_are_added_to_the_words_searched_for` |
+| `Only_plain_words_are_marked` | `core/mail/search.rs`: `only_plain_words_are_marked` |
+| `Words_are_marked_where_a_word_starts` | `core/mail/search.rs`: `words_are_marked_where_a_word_starts` |
+| `A_search_in_several_folders_is_merged_newest_first` | `core/mail/search.rs`: `a_search_in_several_folders_is_merged_newest_first` |
+| `Move_offers_the_folders_mail_can_go_to` | `core/mail/move_targets.rs`: `move_offers_the_folders_mail_can_go_to` |
+| `Quick_filters_narrow_the_list_and_the_title_says_so` | `core/mail/search.rs`: `quick_filters_narrow_the_list_and_the_title_says_so` |
+| `A_search_in_all_folders_shows_where_each_result_is` | `core/mail/search.rs`: `a_search_in_all_folders_shows_where_each_result_is` |
+| `A_move_can_be_undone` | `core/mail/actions.rs`: `a_move_can_be_undone` |
+| `A_delete_can_be_undone` | `core/mail/actions.rs`: `a_delete_can_be_undone` |
+
+### `SettingsPolishTests.cs` — Aşama 6 (ayarlar sayfası)
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `The_searched_words_are_marked_in_a_result_even_without_turkish_letters` | Aşama 6 (ayarlar sayfası) |
+| `Closed_cards_show_what_is_chosen` | Aşama 6 (ayarlar sayfası) |
+| `Quiet_hours_show_off_or_their_range` | Aşama 6 (ayarlar sayfası) |
+| `The_signature_is_saved_only_when_it_changed` | Aşama 6 (ayarlar sayfası) |
+| `The_password_row_says_where_it_is_or_that_there_is_none` | Aşama 6 (ayarlar sayfası) |
+| `The_accounts_initials_come_from_the_words_of_its_address` | Aşama 6 (ayarlar sayfası) |
+| `The_auto_reply_switch_does_not_repeat_on_or_off` | Aşama 6 (ayarlar sayfası) |
+
+### `SettingsSearchTests.cs` — Aşama 6 (ayarlar sayfası)
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Matches_regardless_of_case_and_turkish_letters` | Aşama 6 (ayarlar sayfası) |
+| `A_match_in_the_description_counts` | Aşama 6 (ayarlar sayfası) |
+| `Every_word_must_appear` | Aşama 6 (ayarlar sayfası) |
+| `An_empty_query_matches_nothing` | Aşama 6 (ayarlar sayfası) |
+| `Missing_texts_are_skipped` | Aşama 6 (ayarlar sayfası) |
+| `Fold_maps_turkish_letters` | Aşama 6 (ayarlar sayfası) |
+
+### `SpeedAndConnectionTests.cs`
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `A_read_is_sent_again_after_a_dropped_connection` | `postaci-ews/src/client.rs`: `a_read_is_sent_again_after_a_dropped_connection` |
+| `A_change_is_never_sent_twice_and_a_lost_connection_is_reported` | `postaci-ews/src/client.rs`: `a_change_is_never_sent_twice_and_a_lost_connection_is_reported` |
+| `A_server_error_is_not_a_lost_connection` | `postaci-ews/src/client.rs`: `a_server_error_is_not_a_lost_connection` |
+| `A_read_gives_up_after_its_short_time_limit_but_a_change_waits_longer` | `postaci-ews/src/client.rs`: `a_read_gives_up_after_its_short_time_limit_but_a_change_waits_longer` |
+| `Cancelling_is_not_a_time_out` | `postaci-ews/src/client.rs`: `cancelling_is_not_a_time_out` |
+| `At_start_up_the_folders_and_the_inbox_are_asked_for_at_once` | yok: Görev 9 kararı — son açılan klasörlerin tutulan listeleri ve açılışta klasörlerle birlikte istenen gelen kutusu (StartInbox) taşınmadı; yalnız hız |
+| `The_inbox_asked_for_at_start_up_is_used_once` | yok: Görev 9 kararı — son açılan klasörlerin tutulan listeleri ve açılışta klasörlerle birlikte istenen gelen kutusu (StartInbox) taşınmadı; yalnız hız |
+| `Opening_a_message_marks_it_read_while_reading_it` | `core/mail/main.rs`: `selecting_marks_read_when_mode_is_when_selected` |
+| `A_folder_opened_again_shows_its_list_at_once_then_brings_it_up_to_date` | yok: Görev 9 kararı — son açılan klasörlerin tutulan listeleri ve açılışta klasörlerle birlikte istenen gelen kutusu (StartInbox) taşınmadı; yalnız hız |
+| `A_conversation_list_is_kept_too_and_a_search_is_not` | yok: Görev 9 kararı — son açılan klasörlerin tutulan listeleri ve açılışta klasörlerle birlikte istenen gelen kutusu (StartInbox) taşınmadı; yalnız hız |
+| `Without_a_connection_a_list_says_so_quietly_and_loads_when_it_is_back` | `core/mail/main.rs`: `the_list_without_a_connection_says_so_quietly`; `core/mail/connection.rs`: `reconnect_loads_the_folders_that_never_loaded` |
+| `Without_a_connection_a_kept_list_stays_on_screen` | yok: Görev 9 kararı — son açılan klasörlerin tutulan listeleri ve açılışta klasörlerle birlikte istenen gelen kutusu (StartInbox) taşınmadı; yalnız hız |
+| `An_action_that_fails_without_a_connection_still_says_so` | `core/mail/actions.rs`: `an_action_that_fails_without_a_connection_still_says_so` |
+| `Starting_without_a_connection_loads_everything_once_it_is_back` | `core/mail/connection.rs`: `reconnect_loads_the_folders_that_never_loaded` |
+| `A_connection_cut_off_during_the_secure_handshake_is_a_lost_connection_and_tried_again` | `postaci-ews/src/client.rs`: `a_connection_cut_off_during_the_secure_handshake_is_a_lost_connection_and_tried_again` |
+| `An_untrusted_certificate_is_not_a_lost_connection` | `postaci-ews/src/client.rs`: `an_untrusted_certificate_is_not_a_lost_connection` |
+| `A_check_cut_off_during_the_secure_handshake_goes_quietly_offline` | `core/mail/connection.rs`: `a_check_cut_off_during_the_secure_handshake_goes_quietly_offline` |
+| `A_failed_check_stops_being_reported_once_a_check_gets_through` | `core/mail/connection.rs`: `send_receive_says_what_went_wrong_and_the_next_check_takes_it_away` |
+| `An_action_that_failed_is_still_reported_after_a_check_gets_through` | `core/mail/connection.rs`: `send_receive_says_what_went_wrong_and_the_next_check_takes_it_away` (yalnız denetimin kendi hatası kalkar: `check_error`) |
+| `The_log_keeps_the_inner_error_that_tells_a_certificate_from_a_cut_off_connection` | değişti: günlük yalnız işlem adı ve hata türünü yazar (gizlilik kuralı); tür ayrımı `postaci-ews/src/client.rs`: `an_untrusted_certificate_is_not_a_lost_connection` |
+| `Once_the_password_is_refused_nothing_more_is_sent_so_the_account_is_not_locked` | `postaci-ews/src/client.rs`: `once_the_password_is_refused_nothing_more_is_sent_so_the_account_is_not_locked` |
+| `A_password_refused_on_the_streaming_connection_stops_the_other_requests_too` | `postaci-ews/src/ops/streaming.rs`: `a_password_refused_on_the_streaming_connection_stops_the_other_requests_too` |
+| `The_streaming_connection_stops_trying_once_the_password_is_refused` | `core/mail/watcher.rs`: `a_refused_password_stops_the_watcher` |
+| `Reminders_stop_checking_once_the_password_is_refused` | Aşama 4 (takvim, toplantı) — hatırlatıcılar |
+| `A_refused_password_says_so_and_nothing_asks_the_server_again` | `core/mail/connection.rs`: `a_refused_password_while_connected_stops_everything_and_asks_again` |
+| `Waking_up_starts_the_streaming_connection_over_at_once` | `core/mail/watcher.rs`: `waking_connects_again_at_once` |
+
+### `StreamingConversationTests.cs`
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Find_conversations_sorts_by_activity_and_reads_counts` | `postaci-ews/src/ops/conversations.rs`: `find_conversations_sorts_by_activity_and_reads_counts` |
+| `Conversation_items_follow_schema_order_and_come_newest_first` | `postaci-ews/src/ops/conversations.rs`: `conversation_items_follow_schema_order_and_come_newest_first` |
+| `Conversation_view_lists_threads_and_opens_the_whole_conversation` | `core/mail/main.rs`: `conversation_view_lists_threads_and_opens_the_whole_conversation` |
+| `Opening_a_conversation_lists_its_messages_under_it` | `core/mail/main.rs`: `opening_a_conversation_lists_its_messages_under_it` |
+| `A_conversation_listed_with_its_messages_opens_without_asking` | `core/mail/main.rs`: `a_conversation_listed_with_its_messages_opens_without_asking` |
+| `Opening_a_conversation_lists_its_messages_without_their_text` | `core/mail/main.rs`: `opening_a_conversation_lists_its_messages_without_their_text` |
+| `A_conversation_opens_at_once_with_stand_ins_until_its_messages_arrive` | `core/mail/main.rs`: `a_conversation_opens_at_once_with_stand_ins_until_its_messages_arrive` |
+| `A_conversation_opened_while_its_messages_are_coming_waits_for_them_without_asking_again` | `core/mail/main.rs`: `a_conversation_opened_while_its_messages_are_coming_waits_for_them_without_asking_again` |
+| `A_conversation_closed_while_loading_stays_closed` | `core/mail/main.rs`: `a_conversation_closed_while_loading_stays_closed` |
+| `A_conversation_closed_and_opened_again_is_not_asked_for_again` | `core/mail/main.rs`: `a_conversation_closed_and_opened_again_is_not_asked_for_again` |
+| `A_conversation_just_read_opens_without_asking_again` | `core/mail/main.rs`: `a_conversation_just_read_opens_without_asking_again` |
+| `New_mail_is_reported_in_conversation_view_from_the_first_check` | `core/mail/connection.rs`: `new_mail_is_reported_in_conversation_view_from_the_first_check` |
+| `A_poll_takes_out_conversations_deleted_elsewhere` | `core/mail/connection.rs`: `a_poll_takes_out_conversations_deleted_elsewhere` |
+| `New_conversations_appear_on_top_while_another_is_open` | `core/mail/connection.rs`: `a_new_conversation_comes_in_on_top_and_the_selection_stays` |
+| `A_reply_to_the_conversation_being_read_updates_its_row_and_keeps_it_selected` | `core/mail/items.rs`: `updating_a_conversation_keeps_it_open`; `core/mail/connection.rs`: `a_new_conversation_comes_in_on_top_and_the_selection_stays` (Görev 9 kararı: senaryonun bütünü taşınmadı — WinUI satır sırası ve okuma bölmesinin yeniden okunması) |
+| `Reading_a_conversation_marked_read_elsewhere_does_not_reload_the_pane` | `core/mail/main.rs`: `a_conversation_just_read_opens_without_asking_again` (Görev 9 kararı: senaryonun bütünü taşınmadı) |
+| `A_reply_to_an_opened_conversation_appears_under_it` | `core/mail/items.rs`: `updating_a_conversation_keeps_it_open` (Görev 9 kararı: açık konuşmanın yeniden listelenmesi `merge_conversations` içinde; bütün senaryo taşınmadı) |
+| `Copies_of_one_message_are_listed_once_preferring_the_current_folder` | `postaci-ews/src/ops/conversations.rs`: `copies_of_one_message_are_listed_once_preferring_the_current_folder` |
+| `Conversation_messages_are_counted_per_message_not_per_copy` | `postaci-ews/src/ops/conversations.rs`: `conversation_messages_are_counted_per_message_not_per_copy` |
+| `Subscribes_to_all_folders` | `postaci-ews/src/ops/streaming.rs`: `subscribes_to_all_folders` |
+| `Streamed_envelopes_are_reported_until_the_server_closes` | `postaci-ews/src/ops/streaming.rs`: `streamed_envelopes_are_reported_until_the_server_closes` |
+| `A_lost_subscription_is_reported` | `postaci-ews/src/ops/streaming.rs`: `a_lost_subscription_is_reported` |
+| `Envelopes_are_taken_only_when_complete` | `postaci-ews/src/ops/streaming.rs`: `envelopes_are_taken_only_when_complete` |
+| `Watcher_reports_events_and_refreshes_after_an_outage` | `core/mail/watcher.rs`: `changes_arrive_and_a_reconnect_reports_an_empty_batch` |
+| `Only_changes_in_mail_folders_trigger_a_refresh` | `core/mail/connection.rs`: `only_mail_changes_call_for_a_check` |
+
+### `ViewModelBehaviourTests.cs` — kısmen
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Preferences_round_trip_through_settings_store` | `core/settings.rs`: `preferences_round_trip_with_enum_names` |
+| `Settings_changes_are_saved_immediately` | Aşama 6 (ayarlar sayfası) (bu aşamada değişen tercihler — klasör açıklığı, sütun genişliği, yakınlaştırma — değiştiği an kaydedilir; doğrudan test yok) |
+| `New_message_starts_with_html_signature_or_converted_legacy_signature` | Aşama 3 (yazma, yanıt, iletme) |
+| `Week_range_starts_on_culture_first_day` | `core/format/groups.rs`: `a_us_week_starts_on_sunday` |
+| `Tray_and_startup_settings_are_applied_and_saved` | Aşama 7 (bildirim, oturumla başlatma) |
+| `Startup_turned_off_in_Windows_cannot_be_turned_on_here` | Aşama 7 (bildirim, oturumla başlatma) |
+## Bu tabloyu çıkarırken bulunanlar
+
+Tablo çıkarılırken karşılığı olmayan C# senaryoları Rust'a taşındı; üçü kırmızı geldi ve düzeltildi:
+
+- `a_poll_that_finds_the_list_loading_runs_again_once_it_has_loaded` (`core/mail/connection.rs`): liste yüklenirken gelen denetim, liste gelince yeniden çalışmıyordu; yeni posta bir sonraki denetime kalıyordu.
+- `new_mail_is_reported_in_conversation_view_from_the_first_check` (`core/mail/connection.rs`): konuşma görünümünde gelen kutusunda ne olduğu bilinmiyordu; açılıştan sonraki ilk yeni posta bildirilmiyordu.
+- `mail_brought_back_to_the_inbox_is_not_new_mail` (`core/mail/actions.rs`): taşıma ya da Geri al ile gelen kutusuna dönen posta yeni posta sayılıyordu.
+
+Var olan davranışı sabitleyen, ilk çalıştırmada geçen testler: `a_poll_keeps_older_rows_that_its_first_page_does_not_reach`, `the_open_message_stays_on_screen_when_it_left_the_folder_elsewhere`, `a_check_cut_off_during_the_secure_handshake_goes_quietly_offline`, `a_poll_takes_out_conversations_deleted_elsewhere` (`core/mail/connection.rs`); `deleting_a_message_already_gone_elsewhere_just_takes_its_row_out`, `marking_a_message_already_gone_elsewhere_is_not_an_error`, `an_action_that_fails_without_a_connection_still_says_so` (`core/mail/actions.rs`).

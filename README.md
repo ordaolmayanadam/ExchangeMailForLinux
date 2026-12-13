@@ -17,13 +17,18 @@ Uygulama henüz kullanıma hazır değil.
 |---|---|---|
 | 0 | Deneme: WebKitGTK arayüzü, NTLM ve kanal bağlama | Bitti |
 | 1 | EWS istemci katmanı (`crates/postaci-ews`) | Bitti, gerçek sunucuda denendi |
-| 2 | Arayüz: giriş, posta, takvim, kişiler | Sırada |
+| 2 | Kabuk, oturum açma, posta okuma (`postaci-core`, `postaci-app`, `--demo`) | Bitti; gerçek sunucu denetimi bekliyor |
+| 3 | Yazma penceresi | Sırada |
+| 4–8 | Takvim, kişiler, ayarlar, masaüstü uyumu, paketleme | |
 
 ## Depo yapısı
 
 ```
 crates/postaci-ews/   EWS istemcisi: işlemler, HTTP/NTLM taşıyıcısı, Autodiscover, testler
   examples/ews-check  Gerçek sunucu denetimi
+crates/postaci-core/  Görünüm modelleri, biçimlendirme, metinler (Dioxus'a bağlı değil)
+crates/postaci-demo/  Exchange'siz örnek posta kutusu (--demo)
+crates/postaci-app/   Dioxus masaüstü arayüzü; `postaci` programı
 spike/                Aşama 0 denemesi (atılabilir, ayrı çalışma alanı)
 docs/                 Geliştirme ortamı, C#–Rust eşleşme tablosu, tasarım ve planlar
 mockups/              Buzul görünüm taslakları
@@ -33,6 +38,12 @@ tools/                WSL kurulumu ve yardımcı betikler
 ## Geliştirme
 
 Geliştirme Windows 11 üstünde WSL 2'de (Ubuntu 24.04) yapılıyor; pencereler WSLg ile görünür. Kurulum ve sorunlar için: [docs/gelistirme.md](docs/gelistirme.md).
+
+Uygulamayı Exchange olmadan, örnek posta kutusuyla açmak:
+
+```bash
+cargo run -p postaci-app --release -- --demo
+```
 
 Testler (ağa çıkmaz, sahte sunucu ve 127.0.0.1 kullanır):
 
@@ -47,7 +58,7 @@ cargo run -p postaci-ews --example ews-check --release            # yalnız okum
 cargo run -p postaci-ews --example ews-check --release -- --yaz   # her adımda onay sorarak yazma
 ```
 
-C# yöntemleriyle Rust işlevlerinin eşleşmesi: [docs/ews-eslesme.md](docs/ews-eslesme.md).
+C# yöntemleriyle Rust işlevlerinin eşleşmesi: [docs/ews-eslesme.md](docs/ews-eslesme.md) (EWS) ve [docs/core-eslesme.md](docs/core-eslesme.md) (görünüm modelleri).
 
 ## Lisans
 
