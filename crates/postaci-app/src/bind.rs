@@ -31,6 +31,18 @@ impl<S> SnapshotCache<S> {
     }
 }
 
+/// The next event a view model sends; None once it is gone. A listener that fell behind skips what it missed and goes
+/// on (a plain `recv` loop would stop for good, and a refused password would no longer reach the shell).
+pub async fn next_event<T: Clone>(events: &mut tokio::sync::broadcast::Receiver<T>) -> Option<T> {
+    loop {
+        match events.recv().await {
+            Ok(event) => return Some(event),
+            Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+            Err(tokio::sync::broadcast::error::RecvError::Closed) => return None,
+        }
+    }
+}
+
 /// The model's state as it is now; the component is drawn again on every change.
 pub fn use_model<S: Clone + Send + Sync + 'static>(model: &Model<S>) -> Rc<S> {
     let mut version = use_signal(|| 0u64);
@@ -54,6 +66,18 @@ pub fn use_model<S: Clone + Send + Sync + 'static>(model: &Model<S>) -> Rc<S> {
 mod tests {
     use super::SnapshotCache;
     use std::rc::Rc;
+
+    #[tokio::test]
+    async fn a_listener_that_fell_behind_still_hears_what_comes_next() {
+        let (tx, mut rx) = tokio::sync::broadcast::channel(2);
+        for n in 0..5 {
+            tx.send(n).unwrap();
+        }
+        assert_eq!(super::next_event(&mut rx).await, Some(3)); // the oldest kept one
+        drop(tx);
+        assert_eq!(super::next_event(&mut rx).await, Some(4));
+        assert_eq!(super::next_event(&mut rx).await, None);
+    }
 
     #[test]
     fn a_snapshot_is_taken_again_only_when_the_model_changed() {

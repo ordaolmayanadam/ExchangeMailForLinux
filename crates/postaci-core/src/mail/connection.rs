@@ -81,6 +81,15 @@ impl MainViewModel {
         }
     }
 
+    /// An action failed: a refused password is handled as everywhere else (back to signing in), anything else shows
+    /// `message` (a lost connection too: that action still did not happen).
+    pub(super) fn report_action_error(&self, e: &EwsError, message: String) {
+        match e {
+            EwsError::PasswordRefused => self.password_refused(),
+            _ => self.show_error(message),
+        }
+    }
+
     /// The error a failed check left on screen; a check that gets through takes it away again. An action's error
     /// stays: that action still did not happen.
     fn show_check_error(&self, e: &EwsError) {

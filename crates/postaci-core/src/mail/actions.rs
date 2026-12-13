@@ -63,7 +63,7 @@ impl MainViewModel {
             return;
         }
         if let Err(e) = self.set_read(&keys, is_read).await {
-            self.inner.state.update(|s| s.error_message = Some(describe(&e)));
+            self.report_action_error(&e, describe(&e));
         }
     }
 
@@ -209,7 +209,7 @@ impl MainViewModel {
         let done = match action.await {
             Ok(done) => done,
             Err(e) => {
-                self.inner.state.update(|s| s.error_message = Some(describe(&e)));
+                self.report_action_error(&e, describe(&e));
                 return None;
             }
         };
@@ -308,7 +308,7 @@ impl MainViewModel {
                     });
                 }
                 Err(e) => {
-                    self.inner.state.update(|s| s.error_message = Some(describe(&e)));
+                    self.report_action_error(&e, describe(&e));
                     break;
                 }
             }
@@ -325,7 +325,7 @@ impl MainViewModel {
     /// Marks everything in a folder read on the server; its rows and count follow.
     pub async fn mark_folder_read(&self, folder_id: &str) {
         if let Err(e) = self.client().mark_all_read(folder_id).await {
-            self.inner.state.update(|s| s.error_message = Some(fmt(S::Mail_MarkAllReadFailed, &[&describe(&e)])));
+            self.report_action_error(&e, fmt(S::Mail_MarkAllReadFailed, &[&describe(&e)]));
             return;
         }
         let ids: HashSet<String> = self.inner.state.update(|s| {
@@ -367,7 +367,7 @@ impl MainViewModel {
             return;
         };
         if let Err(e) = self.client().empty_folder(folder_id).await {
-            self.inner.state.update(|s| s.error_message = Some(fmt(S::Mail_EmptyFolderFailed, &[&describe(&e)])));
+            self.report_action_error(&e, fmt(S::Mail_EmptyFolderFailed, &[&describe(&e)]));
             return;
         }
         self.dismiss_undo();
@@ -715,6 +715,23 @@ mod tests {
 
         assert!(vm.state().read(|s| s.error_message.is_some())); // it did not happen
         assert_eq!(unread(&vm, "INBOX"), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_refused_password_met_by_an_action_asks_for_it_again() {
+        let server = FakeEwsServer::new();
+        let vm = open(&server).await;
+        let mut events = vm.events();
+        server.on_reply("MarkAllItemsAsRead", postaci_ews::fake::FakeReply::Status(401, String::new()));
+        server.on_reply("UpdateItem", postaci_ews::fake::FakeReply::Status(401, String::new()));
+
+        vm.mark_folder_read("INBOX").await;
+        select(&vm, &[0]);
+        vm.mark_unread().await;
+
+        let refused = std::iter::from_fn(|| events.try_recv().ok()).filter(|e| *e == crate::mail::main::MailEvent::PasswordRefused).count();
+        assert_eq!(refused, 1);
+        assert_eq!(vm.state().read(|s| s.error_message.clone()).as_deref(), Some(crate::strings::text(crate::strings::S::Mail_PasswordRefused)));
     }
 
     #[tokio::test(start_paused = true)]

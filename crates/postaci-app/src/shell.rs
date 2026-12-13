@@ -122,7 +122,7 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
         spawn(async move { reply.load().await });
         let mut events = mail.events();
         spawn(async move {
-            while let Ok(event) = events.recv().await {
+            while let Some(event) = crate::bind::next_event(&mut events).await {
                 if let MailEvent::PasswordRefused = event {
                     on_password_refused.call(());
                     break;

@@ -900,7 +900,7 @@ impl MainViewModel {
     async fn try_mark_read(&self, key: &str) {
         if let Err(e) = self.set_read(&[key.to_owned()], true).await {
             // The message is still shown.
-            self.inner.state.update(|s| s.error_message = Some(fmt(S::Mail_MarkReadFailed, &[&describe(&e)])));
+            self.report_action_error(&e, fmt(S::Mail_MarkReadFailed, &[&describe(&e)]));
         }
     }
 
@@ -1117,8 +1117,13 @@ impl MainViewModel {
     }
 
     /// An attachment's content, as the server sends it.
+    /// The attachment's content; a refused password also takes the app back to signing in.
     pub async fn download_attachment(&self, attachment: &AttachmentViewModel) -> Result<AttachmentContent, EwsError> {
-        self.client().get_attachment(&attachment.info).await
+        let content = self.client().get_attachment(&attachment.info).await;
+        if let Err(EwsError::PasswordRefused) = content {
+            self.password_refused();
+        }
+        content
     }
 }
 
@@ -1451,6 +1456,26 @@ mod tests {
         };
         let content = vm.download_attachment(&crate::mail::items::AttachmentViewModel { info }).await.unwrap();
         assert_eq!(content.content, b"merhaba");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_refused_password_met_while_downloading_an_attachment_asks_for_it_again() {
+        let (vm, server) = open_inbox(MarkAsReadMode::Never).await;
+        let mut events = vm.events();
+        server.on_reply("GetAttachment", FakeReply::Status(401, String::new()));
+        let info = postaci_ews::model::AttachmentInfo {
+            id: "att1".into(),
+            name: "a.txt".into(),
+            content_type: None,
+            content_id: None,
+            size: 7,
+            is_inline: false,
+            is_item_attachment: false,
+        };
+
+        assert!(vm.download_attachment(&crate::mail::items::AttachmentViewModel { info }).await.is_err());
+
+        assert!(std::iter::from_fn(|| events.try_recv().ok()).any(|e| e == MailEvent::PasswordRefused));
     }
 
     // ---- Reading ahead and the reading cache ----

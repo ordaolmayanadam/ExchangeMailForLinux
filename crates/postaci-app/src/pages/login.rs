@@ -21,7 +21,7 @@ pub fn LoginPage(vm: Shared<LoginViewModel>, on_connected: EventHandler<Shared<M
     use_hook(move || {
         let mut events = listening.events();
         spawn(async move {
-            while let Ok(event) = events.recv().await {
+            while let Some(event) = crate::bind::next_event(&mut events).await {
                 let LoginEvent::Connected(session) = event;
                 on_connected.call(Shared(session));
             }
