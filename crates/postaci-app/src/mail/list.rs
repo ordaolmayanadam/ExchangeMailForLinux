@@ -169,6 +169,15 @@ pub fn ListPane(mail: Shared<MainViewModel>, photos: Option<Shared<DirectoryPhot
         }
     };
     let pick_row = pick.clone();
+    // Double-click: the open draft in the compose window; any other message, nothing.
+    let open_draft = {
+        let mail = mail.clone();
+        move |_: ()| {
+            if mail.state().read(|s| s.can_edit_draft()) {
+                super::open_compose(&mail, super::ComposeKind::EditDraft);
+            }
+        }
+    };
     let toggle = {
         let mail = mail.clone();
         move |key: String| {
@@ -380,7 +389,8 @@ pub fn ListPane(mail: Shared<MainViewModel>, photos: Option<Shared<DirectoryPhot
                                             MessageRow { key: "{key}", item, top: t[index], height: heights[index], look,
                                                 selected: state.selection.contains(&key), focused: current_key.as_deref() == Some(key.as_str()),
                                                 check_boxes, terms: terms.clone(), now, photos: photos.clone(),
-                                                on_pick: pick_row.clone(), on_toggle: toggle.clone(), on_drag: drag.clone() }
+                                                on_pick: pick_row.clone(), on_toggle: toggle.clone(), on_drag: drag.clone(),
+                                                on_open: open_draft.clone() }
                                         }
                                     }
                                 }

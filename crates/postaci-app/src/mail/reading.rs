@@ -106,15 +106,22 @@ pub fn ReadingPane(mail: Shared<MainViewModel>, photos: Option<Shared<DirectoryP
         section { class: "pane reading", "data-pane": "reading", tabindex: "-1", "aria-label": text(S::Mail_ReadingPane), onwheel: on_wheel,
             div { class: "reading-bar", role: "toolbar", "aria-label": text(S::Mail_ReadingPane),
                 if state.is_drafts_folder() {
-                    button { class: "btn ghost", disabled: true, Icon { name: "pen", size: 16 } span { {text(S::Mail_EditDraft)} } }
+                    button { class: "btn ghost", disabled: !state.can_edit_draft(),
+                        onclick: { let mail = mail.clone(); move |_| super::open_compose(&mail, super::ComposeKind::EditDraft) },
+                        Icon { name: "pen", size: 16 } span { {text(S::Mail_EditDraft)} } }
                 }
                 if state.has_current() {
-                    // Replying and forwarding open the compose window: the next stage.
-                    button { class: "btn ghost", disabled: true, title: "{text(S::Mail_Reply)} (Ctrl+R)",
+                    button { class: "btn ghost", disabled: !state.can_respond(), title: "{text(S::Mail_Reply)} (Ctrl+R)",
+                        "aria-keyshortcuts": "Control+R",
+                        onclick: { let mail = mail.clone(); move |_| super::open_compose(&mail, super::ComposeKind::Reply) },
                         Icon { name: "reply", size: 16 } span { {text(S::Mail_Reply)} } }
-                    button { class: "btn ghost", disabled: true, title: "{text(S::Mail_ReplyAll)} (Ctrl+Shift+R)",
+                    button { class: "btn ghost", disabled: !state.can_respond(), title: "{text(S::Mail_ReplyAll)} (Ctrl+Shift+R)",
+                        "aria-keyshortcuts": "Control+Shift+R",
+                        onclick: { let mail = mail.clone(); move |_| super::open_compose(&mail, super::ComposeKind::ReplyAll) },
                         Icon { name: "reply-all", size: 16 } span { {text(S::Mail_ReplyAll)} } }
-                    button { class: "btn ghost", disabled: true, title: "{text(S::Mail_Forward)} (Ctrl+F)",
+                    button { class: "btn ghost", disabled: !state.can_respond(), title: "{text(S::Mail_Forward)} (Ctrl+F)",
+                        "aria-keyshortcuts": "Control+F",
+                        onclick: { let mail = mail.clone(); move |_| super::open_compose(&mail, super::ComposeKind::Forward) },
                         Icon { name: "forward", size: 16 } span { {text(S::Mail_Forward)} } }
                     span { class: "bar-sep", role: "separator" }
                 }
@@ -188,7 +195,7 @@ pub fn ReadingPane(mail: Shared<MainViewModel>, photos: Option<Shared<DirectoryP
     }
 }
 
-/// "…": Print, which opens a page of its own in the next stage.
+/// "…": Print, which comes in stage 7 (WebKitGTK's printing is not reachable through wry yet).
 #[component]
 fn MoreMenu() -> Element {
     let mut open = use_signal(|| false);

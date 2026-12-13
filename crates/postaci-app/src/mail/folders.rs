@@ -104,7 +104,8 @@ pub fn FolderPane(mail: Shared<MainViewModel>, photos: Option<Shared<DirectoryPh
     rsx! {
         nav { class: "folders", "data-pane": "folders", "aria-label": text(S::Mail_FolderPane),
             div { class: "ftop",
-                button { class: "btn accent", disabled: true, title: text(S::Mail_NewTooltip),
+                button { class: "btn accent", title: "{text(S::Mail_NewTooltip)} (Ctrl+N)", "aria-keyshortcuts": "Control+N",
+                    onclick: { let mail = mail.clone(); move |_| super::open_compose(&mail, super::ComposeKind::New) },
                     Icon { name: "plus", size: 16 } span { {text(S::Mail_New)} } }
                 button { class: "btn icon", disabled: syncing(), title: text(S::Mail_SendReceiveTooltip),
                     "aria-label": text(S::Mail_SendReceive), onclick: send_receive,

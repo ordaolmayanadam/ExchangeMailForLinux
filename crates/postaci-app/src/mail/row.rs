@@ -150,6 +150,8 @@ pub struct RowProps {
     pub on_pick: EventHandler<(String, Pick)>,
     pub on_toggle: EventHandler<String>,
     pub on_drag: EventHandler<String>,
+    /// Double-click: "Taslağı düzenle" when the open message is a draft (C# `OnMessageDoubleTapped`).
+    pub on_open: EventHandler<()>,
 }
 
 #[component]
@@ -192,6 +194,7 @@ pub fn MessageRow(props: RowProps) -> Element {
     let on_pick = props.on_pick;
     let on_toggle = props.on_toggle;
     let on_drag = props.on_drag;
+    let on_open = props.on_open;
     let check_boxes = props.check_boxes;
     let mut ui = use_context::<super::MailUi>();
     let drag_subject = item.subject();
@@ -221,6 +224,7 @@ pub fn MessageRow(props: RowProps) -> Element {
                 let pick = if m.shift() { Pick::Range } else if m.ctrl() || check_boxes { Pick::Toggle } else { Pick::One };
                 on_pick.call((pick_key.clone(), pick));
             },
+            ondoubleclick: move |_| on_open.call(()),
             if check_boxes {
                 input { r#type: "checkbox", class: "row-check", checked: props.selected, tabindex: "-1", "aria-hidden": "true" }
             } else {
