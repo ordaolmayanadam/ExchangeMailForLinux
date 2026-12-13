@@ -3,6 +3,7 @@
 
 pub mod args;
 pub mod bind;
+pub mod compose;
 pub mod desktop;
 pub mod font;
 pub mod icons;

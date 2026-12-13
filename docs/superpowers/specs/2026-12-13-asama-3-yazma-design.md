@@ -35,7 +35,8 @@ Postacı Linux'ta yalnızca okunan değil, kullanılan bir posta uygulaması ols
 ## Yaklaşımlar
 
 1. **Düzenleyici uygulamanın kendi sayfasında, `contenteditable` bir `div`'de, HTML önce temizlenerek.** Basit, araç çubuğu doğrudan çalışır. Ama yanıtta alıntılanan özgün ileti yabancı HTML'dir; temizleyicideki her açık (bir `on*` özniteliği, bir `<svg>` yolu) uygulamanın kendi sayfasında kod çalıştırır. Reddedildi.
-2. **Düzenleyici ayrı bir çerçevede: `sandbox="allow-same-origin"` (betik izni yok), çerçevenin kendi CSP'si betik ve uzak içerik yasaklar; araç çubuğu ve kısayollar üst sayfadan çerçevenin belgesine komut verir.** Çerçevedeki hiçbir kod çalışmaz, okuma bölmesindeki güvenlik kuralları korunur, üst sayfa düzenleyiciyi tam yönetir. **Seçilen.**
+2. **Düzenleyici ayrı bir çerçevede: `sandbox="allow-same-origin"` (betik izni yok), çerçevenin kendi CSP'si betik ve uzak içerik yasaklar; araç çubuğu ve kısayollar üst sayfadan çerçevenin belgesine komut verir.** Çerçevedeki hiçbir kod çalışmaz, okuma bölmesindeki güvenlik kuralları korunur, üst sayfa düzenleyiciyi tam yönetir. Seçilmişti; uygulamada WebKitGTK betiksiz bir belgede üst sayfanın eklediği dinleyicileri de çalıştırmadığı için (yazma, yapıştırma, kısayollar duyulmuyor) 2b'ye geçildi.
+   - **2b (uygulanan):** aynı ayrı çerçeve, ama `sandbox="allow-scripts"` (köken opak, üst sayfaya erişemez) ve CSP'de `script-src 'nonce-…'`: çerçevede yalnız düzenleyicinin kendi betiği çalışır, metindeki `<script>`, `on*`, `javascript:` yine ölüdür. Komut ve olaylar `postMessage` ile. Düzenleyiciye giren her HTML'den `meta`, `base`, `link`, çerçeve ve eklentiler atılır (innerHTML ile eklenen `<meta refresh>` bile çerçeveyi gezdiriyor).
 3. **Ayrı pencere yerine ana pencerede kaplama.** Daha az altyapı, ama tasarım belgesi ayrı pencere istiyor ve Windows'taki gibi birden çok yazma penceresi açılabilmeli. Reddedildi.
 
 ## Kısıtlar
