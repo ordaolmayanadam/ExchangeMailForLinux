@@ -157,15 +157,20 @@ impl LoginViewModel {
 
     /// The sign-in page after the server refused the password while signed in (C# `ShowLogin(autoConnect: false)`):
     /// the saved account's fields, an empty password and the reason. It never connects by itself, so the refused
-    /// password in the keyring is not sent again (enough wrong passwords lock the account).
+    /// password in the keyring is not sent again (enough wrong passwords lock the account); it leaves the keyring, so
+    /// the next start does not send it either.
     pub fn after_password_refused(
         store: SettingsStore,
         credentials: Arc<dyn CredentialStore>,
         transports: Arc<dyn TransportFactory>,
         clock: Clock,
     ) -> LoginViewModel {
+        let user = store.load().effective_user_name();
         let mut login = LoginViewModel::new(store, credentials, transports, clock);
         login.can_auto_connect = false;
+        if !user.is_empty() {
+            login.credentials.remove_password(&user);
+        }
         login.state.update(|s| {
             s.password = SecretString::from("");
             s.error_message = Some(text(S::Mail_PasswordRefused).to_owned());
@@ -250,8 +255,9 @@ impl LoginViewModel {
         }
 
         self.state.update(|s| s.is_busy = true);
+        let user = account.effective_user_name();
         let result = tokio::select! {
-            r = self.sign_in(account, password) => Some(r),
+            r = self.sign_in(account, password.clone()) => Some(r),
             _ = self.cancel.notified() => None,
         };
         match result {
@@ -259,7 +265,12 @@ impl LoginViewModel {
                 self.state.update(|s| s.is_connected = true);
                 let _ = self.events.send(LoginEvent::Connected(Arc::new(session)));
             }
-            Some(Err(failure)) => self.show(failure),
+            Some(Err(failure)) => {
+                if matches!(failure, Failure::Autodiscover(EwsError::PasswordRefused) | Failure::Mailbox(EwsError::PasswordRefused)) {
+                    self.forget_if_remembered(&user, &password);
+                }
+                self.show(failure);
+            }
             None => {}
         }
         self.state.update(|s| {
@@ -309,6 +320,14 @@ impl LoginViewModel {
             self.credentials.remove_password(&user);
         }
         Ok(MailSession::new(client, account, self.store.load_preferences(), self.clock.clone()))
+    }
+
+    /// The server refused the password the keyring keeps: it leaves the keyring, so it is not sent again at the next
+    /// start. A mistyped one leaves the remembered one alone.
+    fn forget_if_remembered(&self, user: &str, refused: &SecretString) {
+        if self.credentials.get_password(user).is_some_and(|p| p.expose_secret() == refused.expose_secret()) {
+            self.credentials.remove_password(user);
+        }
     }
 
     fn show(&self, failure: Failure) {
@@ -556,6 +575,26 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_remembered_password_the_server_refuses_leaves_the_keyring_and_a_mistyped_one_does_not() {
+        let s = setup();
+        s.server.on_reply("GetFolder", FakeReply::Status(401, String::new()));
+        s.store.save(&AccountSettings { email: ADDRESS.into(), ews_url: EWS_URL.into(), remember_password: true, ..Default::default() }).unwrap();
+        s.credentials.save_password(ADDRESS, &SecretString::from("eski")).unwrap();
+
+        let typed = s.login();
+        typed.set_password(SecretString::from("yanlis"));
+        typed.connect().await;
+        assert_eq!(s.credentials.get_password(ADDRESS).map(|p| p.expose_secret().to_owned()).as_deref(), Some("eski"));
+
+        s.server.on_reply("GetFolder", FakeReply::Status(401, String::new()));
+        let automatic = s.login();
+        assert!(automatic.can_auto_connect());
+        automatic.connect().await; // as at start: the remembered password
+        assert!(s.credentials.get_password(ADDRESS).is_none());
+        assert!(!s.login().can_auto_connect()); // the next start does not send it again
+    }
+
+    #[tokio::test]
     async fn a_missing_password_is_shown_under_the_password_field() {
         let s = setup();
         let login = s.login();
@@ -678,6 +717,8 @@ mod tests {
         );
         // The keyring's password was the refused one: it is not tried again, the user types the new one.
         assert!(!login.can_auto_connect());
+        // Nor on the next start: it leaves the keyring.
+        assert!(s.credentials.get_password(ADDRESS).is_none());
         login.state().read(|l| {
             assert_eq!(l.email, ADDRESS);
             assert_eq!(l.password.expose_secret(), "");

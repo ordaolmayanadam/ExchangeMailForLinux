@@ -19,11 +19,25 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// A new folder under `root` for one opened attachment, so two of the same name never meet (C# a GUID folder).
+/// A new folder under `root` for one opened attachment, so two of the same name never meet (C# a GUID folder). The
+/// `Attachments` folder above them is made readable only by the user.
 pub fn open_folder(root: &Path) -> PathBuf {
     static COUNT: AtomicU64 = AtomicU64::new(0);
+    let opened = root.join("Attachments");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+        let _ = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&opened);
+        let _ = std::fs::set_permissions(&opened, std::fs::Permissions::from_mode(0o700));
+    }
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-    root.join("Attachments").join(format!("{nanos:x}-{:x}-{:x}", std::process::id(), COUNT.fetch_add(1, Ordering::Relaxed)))
+    opened.join(format!("{nanos:x}-{:x}-{:x}", std::process::id(), COUNT.fetch_add(1, Ordering::Relaxed)))
+}
+
+/// Takes away the attachments opened before (`main` calls it at start; C# deleted its temporary folder too), so they
+/// do not stay on disk for good.
+pub fn clear_opened(root: &Path) {
+    let _ = std::fs::remove_dir_all(root.join("Attachments"));
 }
 
 /// The names (lowercased) of the files in `folder`.
@@ -217,5 +231,21 @@ mod tests {
         assert_eq!(std::fs::read(dir.join("Rapor.pdf")).unwrap(), b"old");
         assert_eq!(taken_names(&dir), HashSet::from(["rapor.pdf".into(), "rapor (2).pdf".into(), "rapor (3).pdf".into()]));
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn opened_attachments_stay_private_and_go_at_the_next_start() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = scratch("cache");
+        let folder = open_folder(&root);
+        write_into(&folder, &info("maas.pdf"), b"pdf").unwrap();
+        let mode = std::fs::metadata(root.join("Attachments")).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o700);
+
+        clear_opened(&root);
+
+        assert!(!root.join("Attachments").exists());
+        clear_opened(&root); // nothing there: no harm
+        std::fs::remove_dir_all(root).unwrap();
     }
 }
