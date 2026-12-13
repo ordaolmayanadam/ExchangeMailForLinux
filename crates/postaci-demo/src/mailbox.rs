@@ -74,6 +74,8 @@ pub struct DemoMailbox {
     pub groups: Vec<(DemoPerson, Vec<DemoPerson>)>,
     pub folders: Vec<DemoFolder>,
     pub messages: Vec<DemoMessage>,
+    /// People with an automatic reply on (MailTips): the reply and when it ends.
+    pub auto_replies: Vec<(DemoPerson, String, DateTime<FixedOffset>)>,
 }
 
 /// Options of one demo message; the defaults are a read, normal note in a conversation of its own.
@@ -139,6 +141,8 @@ impl DemoMailbox {
             mobile: String::new(),
             office: String::new(),
         };
+        let local = now.fixed_offset();
+        let leave_ends = (local.date_naive() + chrono::Duration::days(4)).and_hms_opt(17, 0, 0).unwrap().and_local_timezone(*local.offset()).unwrap();
         let folder = |id: &str, parent: Option<&str>, name: String| DemoFolder { id: id.into(), parent_id: parent.map(Into::into), name };
         let mut mailbox = DemoMailbox {
             turkish,
@@ -170,6 +174,14 @@ impl DemoMailbox {
                 folder("newsletters", Some("root"), t("Bültenler", "Newsletters")),
             ],
             messages: Vec::new(),
+            auto_replies: vec![(
+                burak.clone(),
+                t(
+                    "<p>Merhaba, yıllık izindeyim. Acil depo işleri için Elif Yıldız'a yazabilirsiniz.</p>",
+                    "<p>Hi, I'm on annual leave. For urgent warehouse matters please contact Emma Clarke.</p>",
+                ),
+                leave_ends,
+            )],
         };
         mailbox.messages = mailbox.build_messages([elif, mert, zeynep, can, ayse, burak, selin, emre]);
         mailbox

@@ -1,7 +1,8 @@
 //! The demo's EWS server, in memory (C# `DemoEwsHandler`, `DemoOutage`): reading, marking read, moving, deleting,
 //! marking or emptying a whole folder change the mailbox; the streaming connection reports arriving mail.
 
-use crate::mailbox::{DemoMailbox, DemoMessage, DemoPerson};
+use crate::mailbox::{DemoAttachment, DemoMailbox, DemoMessage, DemoPerson};
+use postaci_core::message_html::encode;
 use crate::photo::photo_for;
 use async_trait::async_trait;
 use base64::engine::general_purpose::STANDARD;
@@ -232,6 +233,17 @@ impl Server<'_> {
                     .collect(),
             ),
             "GetAttachment" => response(&name, ids("AttachmentIds").iter().map(|a| self.get_attachment(a)).collect()),
+            "CreateItem" => {
+                let answer = self.create_item(op);
+                response(&name, vec![answer])
+            }
+            "SendItem" => response(&name, ids("ItemIds").iter().map(|i| self.send_draft(i)).collect()),
+            "CreateAttachment" => {
+                let answers = self.create_attachments(op);
+                response(&name, answers)
+            }
+            "DeleteAttachment" => response(&name, ids("AttachmentIds").iter().map(|a| self.delete_attachment(a)).collect()),
+            "GetMailTips" => self.mail_tips(op),
             "ResolveNames" => response(&name, vec![self.resolve_names(op)]),
             "GetUserOofSettingsRequest" => m("GetUserOofSettingsResponse").child(response_message("ResponseMessage")).child(
                 t("OofSettings")
@@ -310,6 +322,7 @@ impl Server<'_> {
         if let (Some(message), Some(read)) = (self.mailbox.messages.iter_mut().find(|m| m.id == item), read) {
             message.is_read = read;
         }
+        self.update_draft(&item, change);
         success("UpdateItem").child(m("Items").child(t("Message").child(item_id(&item))))
     }
 
@@ -490,6 +503,195 @@ impl Server<'_> {
         )
     }
 
+/// A message in Drafts as written, or a reply or forward as Exchange makes it (default recipients, subject prefix,
+    /// the original quoted under the new text; a forward keeps the files). A message sent at once goes to Sent Items.
+    fn create_item(&mut self, op: &El) -> El {
+        let Some(item) = op.get(ns::M, "Items").and_then(|i| i.elements().next()) else {
+            return error("CreateItem", "ErrorInvalidRequest", "Nothing to create.");
+        };
+        let original = item.get(ns::T, "ReferenceItemId").map(id).and_then(|r| self.mailbox.messages.iter().find(|m| m.id == r).cloned());
+        let text = |name: &str| item.get(ns::T, name).map(El::value).unwrap_or_default();
+        let new_text = text("NewBodyContent");
+        let me = self.mailbox.me.clone();
+        let (subject, to, cc, body, files, importance) = match (item.local(), &original) {
+            ("ReplyToItem", Some(o)) => (prefixed("RE: ", &o.subject), vec![o.from.clone()], Vec::new(), quoted(&new_text, o), Vec::new(), None),
+            ("ReplyAllToItem", Some(o)) => {
+                let to = std::iter::once(o.from.clone()).chain(o.to.iter().filter(|p| **p != me && **p != o.from).cloned()).collect();
+                let cc = o.cc.iter().filter(|p| **p != me).cloned().collect();
+                (prefixed("RE: ", &o.subject), to, cc, quoted(&new_text, o), Vec::new(), None)
+            }
+            ("ForwardItem", Some(o)) => {
+                // The draft's own copies, so removing one leaves the original's.
+                let files = o.attachments.iter().map(|a| DemoAttachment { id: self.mailbox.new_id("attachment"), ..a.clone() }).collect();
+                (prefixed("FW: ", &o.subject), Vec::new(), Vec::new(), quoted(&new_text, o), files, None)
+            }
+            ("Message", _) => (
+                text("Subject"),
+                self.people(item.get(ns::T, "ToRecipients")),
+                self.people(item.get(ns::T, "CcRecipients")),
+                text("Body"),
+                Vec::new(),
+                item.get(ns::T, "Importance").map(El::value),
+            ),
+            _ => return error("CreateItem", "ErrorItemNotFound", "The item does not exist."),
+        };
+        let sent = op.attr_value("MessageDisposition") == Some("SendAndSaveCopy");
+        let draft = DemoMessage {
+            id: self.mailbox.new_id("draft"),
+            folder_id: if sent { "sentitems" } else { "drafts" }.into(),
+            // Replies and forwards stay in the original's conversation, as in Exchange.
+            conversation_id: original.map_or_else(|| self.mailbox.new_id("conversation"), |o| o.conversation_id),
+            subject,
+            from: me,
+            to,
+            cc,
+            received: Local::now().fixed_offset(),
+            is_read: true,
+            importance: importance.unwrap_or_else(|| "Normal".into()),
+            item_class: "IPM.Note".into(),
+            body_html: body,
+            attachments: files,
+        };
+        let id = draft.id.clone();
+        self.mailbox.messages.push(draft);
+        success("CreateItem").child(m("Items").child(t("Message").child(item_id(&id))))
+    }
+
+    /// The people in a recipients element: known ones as themselves, others by their address.
+    fn people(&self, recipients: Option<&El>) -> Vec<DemoPerson> {
+        let Some(recipients) = recipients else { return Vec::new() };
+        recipients
+            .elements()
+            .filter(|e| e.local() == "Mailbox")
+            .map(|e| {
+                let address = e.get(ns::T, "EmailAddress").map(El::value).unwrap_or_default();
+                let known = self.mailbox.people.iter().chain(self.mailbox.groups.iter().map(|(g, _)| g));
+                known.into_iter().find(|p| p.address.eq_ignore_ascii_case(&address)).cloned().unwrap_or_else(|| DemoPerson {
+                    name: e.get(ns::T, "Name").map(El::value).filter(|n| !n.is_empty()).unwrap_or_else(|| address.clone()),
+                    address,
+                    job_title: String::new(),
+                    department: String::new(),
+                    phone: String::new(),
+                    mobile: String::new(),
+                    office: String::new(),
+                })
+            })
+            .collect()
+    }
+
+    /// A draft's subject, importance, body and recipients from an UpdateItem change (set or deleted fields).
+    fn update_draft(&mut self, item: &str, change: &El) {
+        let mut subject = None;
+        let mut importance = None;
+        let mut body = None;
+        let mut to = None;
+        let mut cc = None;
+        for set in change.descendants().into_iter().filter(|e| e.is(ns::T, "SetItemField")) {
+            let Some(value) = set.get(ns::T, "Message").and_then(|m| m.elements().next()) else { continue };
+            match value.local() {
+                "Subject" => subject = Some(value.value()),
+                "Importance" => importance = Some(value.value()),
+                "Body" => body = Some(value.value()),
+                "ToRecipients" => to = Some(self.people(Some(value))),
+                "CcRecipients" => cc = Some(self.people(Some(value))),
+                _ => {}
+            }
+        }
+        for deleted in change.descendants().into_iter().filter(|e| e.is(ns::T, "DeleteItemField")) {
+            match deleted.get(ns::T, "FieldURI").and_then(|f| f.attr_value("FieldURI")) {
+                Some("message:ToRecipients") => to = Some(Vec::new()),
+                Some("message:CcRecipients") => cc = Some(Vec::new()),
+                _ => {}
+            }
+        }
+        let Some(draft) = self.mailbox.messages.iter_mut().find(|m| m.id == item && m.folder_id == "drafts") else { return };
+        draft.subject = subject.unwrap_or(std::mem::take(&mut draft.subject));
+        draft.importance = importance.unwrap_or(std::mem::take(&mut draft.importance));
+        draft.body_html = body.unwrap_or(std::mem::take(&mut draft.body_html));
+        draft.to = to.unwrap_or(std::mem::take(&mut draft.to));
+        draft.cc = cc.unwrap_or(std::mem::take(&mut draft.cc));
+    }
+
+    /// Files added to a draft; the answer carries the draft's new change key as Exchange's does.
+    fn create_attachments(&mut self, op: &El) -> Vec<El> {
+        let parent = op.get(ns::M, "ParentItemId").map(id).unwrap_or_default();
+        let files: Vec<&El> = op.get(ns::M, "Attachments").map(|a| a.elements().filter(|f| f.local() == "FileAttachment").collect()).unwrap_or_default();
+        let mut answers = Vec::new();
+        for file in files {
+            if !self.mailbox.messages.iter().any(|m| m.id == parent) {
+                answers.push(error("CreateAttachment", "ErrorItemNotFound", "The item does not exist."));
+                continue;
+            }
+            let text = |name: &str| file.get(ns::T, name).map(El::value);
+            let content = STANDARD.decode(text("Content").unwrap_or_default().trim()).unwrap_or_default();
+            let attachment = DemoAttachment {
+                id: self.mailbox.new_id("attachment"),
+                name: text("Name").unwrap_or_default(),
+                content_type: text("ContentType").unwrap_or_else(|| "application/octet-stream".into()),
+                size: content.len() as i64,
+                content_id: text("ContentId").filter(|c| !c.is_empty()),
+                content: Some(content),
+            };
+            let attachment_id = attachment.id.clone();
+            if let Some(draft) = self.mailbox.messages.iter_mut().find(|m| m.id == parent) {
+                draft.attachments.push(attachment);
+            }
+            answers.push(success("CreateAttachment").child(m("Attachments").child(t("FileAttachment").child(
+                t("AttachmentId").attr("Id", attachment_id).attr("RootItemId", parent.clone()).attr("RootItemChangeKey", "demo"),
+            ))));
+        }
+        answers
+    }
+
+    /// A sent draft goes to Sent Items, as Exchange's SendAndSaveCopy does.
+    fn send_draft(&mut self, item: &str) -> El {
+        if let Some(draft) = self.mailbox.messages.iter_mut().find(|m| m.id == item && m.folder_id == "drafts") {
+            draft.folder_id = "sentitems".into();
+            draft.received = Local::now().fixed_offset();
+        }
+        success("SendItem")
+    }
+
+    fn delete_attachment(&mut self, attachment: &str) -> El {
+        self.mailbox.messages.iter_mut().for_each(|m| m.attachments.retain(|a| a.id != attachment));
+        success("DeleteAttachment")
+    }
+
+    /// MailTips: each recipient's automatic reply (empty when none is on), the member counts of the demo's lists, and
+    /// addresses outside the demo company as outside members.
+    fn mail_tips(&self, op: &El) -> El {
+        let me = &self.mailbox.me.address;
+        let domain = format!("@{}", me[me.find('@').map_or(0, |i| i + 1)..].to_lowercase());
+        let addresses: Vec<String> = op
+            .get(ns::M, "Recipients")
+            .map(|r| r.descendants().into_iter().filter(|e| e.local() == "EmailAddress").map(El::value).collect())
+            .unwrap_or_default();
+        let tips = addresses.into_iter().map(|address| {
+            let group = self.mailbox.groups.iter().find(|(g, _)| g.address.eq_ignore_ascii_case(&address));
+            let outside = !address.to_lowercase().ends_with(&domain);
+            let reply = self.mailbox.auto_replies.iter().find(|(p, _, _)| p.address.eq_ignore_ascii_case(&address));
+            let out_of_office = match reply {
+                None => t("OutOfOffice").child(t("ReplyBody").child(t("Message"))),
+                Some((_, html, end)) => t("OutOfOffice").child(t("ReplyBody").child(t("Message").text(html.clone()))).child(
+                    t("Duration")
+                        .child(t("StartTime").text(utc(&(self.mailbox.now - chrono::Duration::days(1)))))
+                        .child(t("EndTime").text(utc(end))),
+                ),
+            };
+            m("MailTipsResponseMessageType").attr("ResponseClass", "Success").child(m("ResponseCode").text("NoError")).child(
+                m("MailTips")
+                    .child(t("RecipientAddress").child(t("EmailAddress").text(address.clone())).child(t("RoutingType").text("SMTP")))
+                    .child(out_of_office)
+                    .child(t("TotalMemberCount").text(group.map_or(1, |(_, members)| members.len()).to_string()))
+                    .child(t("ExternalMemberCount").text(if outside { "1" } else { "0" })),
+            )
+        });
+        m("GetMailTipsResponse")
+            .attr("ResponseClass", "Success")
+            .child(m("ResponseCode").text("NoError"))
+            .child(m("ResponseMessages").children(tips.collect::<Vec<_>>()))
+    }
+
     fn mailbox_element(&self, p: &DemoPerson) -> El {
         let is_group = self.mailbox.groups.iter().any(|(g, _)| g == p);
         t("Mailbox")
@@ -498,6 +700,33 @@ impl Server<'_> {
             .child(t("RoutingType").text("SMTP"))
             .child(t("MailboxType").text(if is_group { "PublicDL" } else { "Mailbox" }))
     }
+}
+
+fn prefixed(prefix: &str, subject: &str) -> String {
+    if subject.to_lowercase().starts_with(&prefix.to_lowercase()) { subject.to_owned() } else { format!("{prefix}{subject}") }
+}
+
+/// What is inside `<body>`, for HTML given as a whole document.
+fn inner(html: &str) -> &str {
+    let lower = html.to_ascii_lowercase();
+    let Some(open) = lower.find("<body") else { return html };
+    let Some(start) = lower[open..].find('>').map(|i| open + i + 1) else { return html };
+    let end = lower.rfind("</body>").filter(|e| *e >= start).unwrap_or(html.len());
+    &html[start..end]
+}
+
+/// A reply's or forward's body: the new text, then the original introduced as Outlook does, in one document.
+fn quoted(new_text: &str, original: &DemoMessage) -> String {
+    let to: Vec<&str> = original.to.iter().map(|p| p.name.as_str()).collect();
+    format!(
+        "<html><body>{}<hr><p><b>From:</b> {}<br><b>Sent:</b> {}<br><b>To:</b> {}<br><b>Subject:</b> {}</p>{}</body></html>",
+        inner(new_text),
+        encode(&original.from.name),
+        encode(&original.received.format("%d.%m.%Y %H:%M").to_string()),
+        encode(&to.join("; ")),
+        encode(&original.subject),
+        inner(&original.body_html)
+    )
 }
 
 fn topic(subject: &str) -> String {
@@ -736,5 +965,74 @@ mod tests {
         let content = client.get_attachment(picture).await.unwrap();
         assert!(content.content.starts_with(b"<svg"));
         assert_eq!(content.content_type.as_deref(), Some("image/svg+xml"));
+    }
+
+    #[tokio::test]
+    async fn a_forward_draft_keeps_the_original_and_its_files() {
+        use postaci_ews::model::{ComposeMode, ItemId, OutgoingAttachment, OutgoingMessage};
+        let demo = demo(Lang::En);
+        let client = demo.client();
+        let (id, subject) = {
+            let mailbox = demo.mailbox();
+            let m = mailbox.messages.iter().find(|m| m.folder_id == "inbox" && m.has_files()).unwrap();
+            (m.id.clone(), m.subject.clone())
+        };
+
+        let message = OutgoingMessage {
+            mode: ComposeMode::Forward,
+            reference_item_id: Some(ItemId::new(id, None)),
+            subject: format!("FW: {subject}"),
+            html_body: "<html><body><p>Can you check this?</p></body></html>".into(),
+            ..OutgoingMessage::default()
+        };
+        let draft_id = client.save_draft(&message).await.unwrap();
+        let draft = client.get_item(&draft_id).await.unwrap();
+
+        assert!(draft.subject.starts_with("FW: "));
+        assert!(draft.attachments.iter().any(|a| !a.is_inline));
+        // One document: the new text, then the original under its header.
+        let text = draft.body.find("Can you check this?").unwrap();
+        assert!(text < draft.body.find("<b>From:</b>").unwrap());
+        assert_eq!(draft.body.matches("<body").count(), 1);
+        assert_eq!(demo.mailbox().messages.iter().find(|m| m.id == draft.item_id.id).unwrap().folder_id, "drafts");
+
+        // A file added later is kept, and the recipients changed.
+        let again = OutgoingMessage {
+            existing_draft_id: Some(draft.item_id.clone()),
+            mode: ComposeMode::Forward,
+            to: vec!["emma.clarke@harbor.example".into()],
+            subject: draft.subject.clone(),
+            attachments: vec![OutgoingAttachment { name: "Plan.pdf".into(), content_type: "application/pdf".into(), content: vec![1, 2, 3], content_id: None }],
+            ..OutgoingMessage::default()
+        };
+        client.save_draft(&again).await.unwrap();
+        let saved = client.get_item(&draft.item_id).await.unwrap();
+        assert!(saved.attachments.iter().any(|a| a.name == "Plan.pdf"));
+        assert_eq!(saved.to.iter().map(|t| t.address.as_str()).collect::<Vec<_>>(), ["emma.clarke@harbor.example"]);
+    }
+
+    #[tokio::test]
+    async fn a_sent_draft_moves_to_sent_items_and_a_removed_file_goes() {
+        use postaci_ews::model::{ComposeMode, OutgoingAttachment, OutgoingMessage};
+        let demo = demo(Lang::Tr);
+        let client = demo.client();
+        let to = demo.mailbox().people[1].address.clone();
+        let file = OutgoingAttachment { name: "a.txt".into(), content_type: "text/plain".into(), content: vec![1], content_id: None };
+        let message = OutgoingMessage { mode: ComposeMode::New, to: vec![to], subject: "Ekli".into(), attachments: vec![file], ..OutgoingMessage::default() };
+        let id = client.save_draft(&message).await.unwrap();
+        let draft = client.get_item(&id).await.unwrap();
+        assert_eq!(draft.attachments.len(), 1);
+
+        let removed = OutgoingMessage {
+            existing_draft_id: Some(draft.item_id.clone()),
+            removed_attachment_ids: vec![draft.attachments[0].id.clone()],
+            attachments: Vec::new(),
+            ..message
+        };
+        client.send(&removed).await.unwrap();
+        let mailbox = demo.mailbox();
+        let sent = mailbox.messages.iter().find(|m| m.id == draft.item_id.id).unwrap();
+        assert_eq!(sent.folder_id, "sentitems");
+        assert!(sent.attachments.is_empty());
     }
 }
