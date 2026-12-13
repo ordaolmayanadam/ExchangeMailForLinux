@@ -1,6 +1,6 @@
 # Çekirdek eşleşme tablosu (Aşama 2–3)
 
-C#'taki (`D:\dev\code\ExchangeMail`, `deneme/duzen`, `96d1e71`) `src/ExchangeMail.Core/ViewModels` ve yardımcı sınıflarının bu aşamada taşınan her genel üyesi, Rust karşılığı ve onu sınayan testler; ardından C# test dosyalarının her testi ve Rust karşılığı ya da taşınmama gerekçesi. Yollar `crates/` altındadır: `core/` = `postaci-core/src/`, `app/` = `postaci-app/src/`. EWS istemcisinin eşleşmesi ayrıca `docs/ews-eslesme.md`'de.
+C#'taki (`D:\dev\code\ExchangeMail`, `deneme/duzen`, `96d1e71`) `src/ExchangeMail.Core/ViewModels` ve yardımcı sınıflarının bu aşamada taşınan her genel üyesi, Rust karşılığı ve onu sınayan testler; ardından C# test dosyalarının her testi ve Rust karşılığı ya da taşınmama gerekçesi. Yollar `crates/` altındadır: `core/` = `postaci-core/src/`, `app/` = `postaci-app/src/`, `demo/` = `postaci-demo/src/`. EWS istemcisinin eşleşmesi ayrıca `docs/ews-eslesme.md`'de.
 
 Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon aynalaması gibi Dioxus'ta karşılığı olmayan şeyler; görünüş `--demo` önizlemesiyle denetlenir), **Aşama N** (o aşamanın işi; tasarım belgesi bölüm 9), **Görev N kararı** (Aşama 2 planını uygularken verilen, kayıtlı karar).
 
@@ -100,12 +100,35 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | `AvatarColor.Initials()` | `initials()` (`core/format/avatar.rs`) | `core/format/avatar.rs`: `a_person_keeps_one_initials_color_whatever_the_case`, `initials_are_the_first_and_last_words_first_letters`, `turkish_initials_keep_the_dotted_capital` |
 | `AvatarColor.Index()` | `color_index()` (`core/format/avatar.rs`) | `core/format/avatar.rs`: `a_person_keeps_one_initials_color_whatever_the_case`, `the_color_matches_the_windows_version` |
 
+### `CalendarViewModel.cs` (Aşama 4a)
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `CalendarRange`, `RecurrenceScope` | `CalendarRange` (`core/calendar/month.rs`), `RecurrenceScope` (`core/calendar/view_model.rs`) | `core/calendar/month.rs`: `a_day_and_a_month_range`, `the_week_starts_on_the_cultures_first_day` |
+| `Events`, `Days`, `IsGridMode`, `IsListMode`, `DayCount`, `IsEmpty`, `HasDetail` | `CalendarState::{events, days(), is_grid_mode(), day_count(), is_empty(), detail}` (`core/calendar/view_model.rs`) | `core/calendar/entry.rs`: `an_entry_before_the_range_is_listed_under_the_first_day`; `core/calendar/view_model.rs`: `the_range_text_names_the_day_the_week_or_the_month` |
+| `RangeText`, `TodayCommand`, `PreviousCommand`, `NextCommand`, `RangeIndex`, `RefreshCommand` | `range_text()`, `go_to_today()`, `previous()`, `next()`, `set_range()`, `refresh()` | `core/calendar/view_model.rs`: `previous_next_and_today_move_by_the_range`, `the_range_text_names_the_day_the_week_or_the_month` |
+| `InitializeAsync`, `LoadAsync` | `initialize()`, `load()` (nesil sayacı: son istenen hafta kazanır) | `core/calendar/view_model.rs`: `the_first_open_loads_this_week_once`, `the_last_week_asked_for_wins`, `a_failed_load_says_so_and_can_be_dismissed` |
+| `SelectedEvent`, `Detail` | `select()`, `close_detail()`, `CalendarState::{selected, detail}` | `core/calendar/view_model.rs`: `selecting_reads_the_details_and_the_newest_selection_wins` |
+| `BackgroundRefreshAsync`, `ConcernsCalendarAsync` | `background_refresh()`, `concerns_calendar()` | `core/calendar/view_model.rs`: `an_event_added_elsewhere_shows_up_at_the_next_check`, `nothing_is_redrawn_when_nothing_changed`, `nothing_is_read_before_the_calendar_was_opened`, `only_changes_in_the_calendar_folder_concern_it` |
+| `FindBusyDaysAsync` | `show_month()`, `previous_month()`, `next_month()`, `CalendarState::busy_days` | `core/calendar/view_model.rs`: `the_small_month_reads_each_month_once_and_a_failure_is_tried_again`, `the_loaded_range_refreshes_its_busy_days` |
+| `ShowEventAsync` | `show_event()` | `core/calendar/view_model.rs`: `showing_an_event_goes_to_its_day_and_selects_it` |
+| `DeleteCommand`, `ConfirmAsync`, `AskScopeAsync`, `Undo` | `delete()`, `set_confirm()`, `set_ask_scope()`, `undo()`, `dismiss_undo()` | `core/calendar/view_model.rs`: `cancelling_the_scope_question_deletes_nothing`, `choosing_the_occurrence_deletes_only_that_occurrence`, `cancelling_a_recurring_meeting_series_removes_every_occurrence`, `the_undo_offer_closes_by_itself`, `undo_moves_the_event_back_by_its_new_id` |
+| `RespondCommand` | `respond()` | `core/calendar/view_model.rs`: `answering_reloads_and_says_what_was_sent`, `an_answer_already_given_is_not_sent_again`, `a_failed_answer_shows_and_the_buttons_keep_the_answer_that_holds` |
+| `DownloadAttachmentAsync` | `download_attachment()`; kaydetme `app/mail/attachments.rs` `save_as_with` | — (dosya seçici; elle) |
+| Şifre reddi | `notices()` → `CalendarNotice::PasswordRefused` | `core/calendar/view_model.rs`: `a_refused_password_is_told_once_and_nothing_more_is_sent` |
+| `CreateAsync`, `UpdateAsync`, `MoveAsync`, `ResizeAsync`, `EditRequested`, `IsBusy`, `GetAvailabilityAsync`, `SuggestAttendeesAsync`, `FindNameAsync`, `FindNamesAsync` | Aşama 4b (etkinlik oluşturma ve değiştirme) | — |
+| `CalendarDay.Header` | `CalendarEntry::day_header()` (`core/calendar/entry.rs`) | `core/calendar/entry.rs`: `an_entry_reads_its_times_and_answer` |
+| `CalendarEntryViewModel` (`TimeText`, `StartText`, `Subject`, `RestingOpacity`, `ChipOpacity`, `Location`, `ResponseText`, `HasResponsePill`, `HasResponseLine`, `AccessibleName`, `CanEdit`, `Status`) | `CalendarEntry` (`core/calendar/entry.rs`) | `core/calendar/entry.rs`: `an_entry_reads_its_times_and_answer`, `a_cancelled_entry_says_so_and_fades`, `a_cancelled_subject_that_already_says_so_is_not_prefixed_again` |
+| `ResponsePillStyle`, `ResponseDotStyle` | `list::attendance_class()` (`app/calendar/list.rs`), `.att-dot.*` | `app/lib.rs`: `every_attendance_kind_has_its_colors` |
+| `CalendarDetailViewModel` (`JoinUrl`, `JoinTooltip`, `IsSeries`, `CanEdit`, `CanRespond`, `CanDelete`, `MonthText`, `DayText`, `WhenText`, `DurationText`, `RelativeDayText`, `PlaceText`, `Status`, kart üyeleri, `Body`) | `CalendarDetail` (`core/calendar/entry.rs`); bölme `app/calendar/detail.rs` | `core/calendar/entry.rs`: `a_plain_appointment_has_no_card` … `a_line_divides_the_people_from_the_files`, `only_your_own_events_your_meetings_and_cancelled_ones_can_be_deleted`, `the_join_tooltip_names_the_server`, `a_description_counts_when_it_has_text_or_a_picture`; `app/calendar/detail.rs`: `the_invitation_body_goes_through_the_message_frame` |
+| Izgara yerleşimi (`WeekGridView`) | `layout_day()`, `all_day_indices()`, `block_text()`, `now_line_top()` (`core/calendar/layout.rs`); `app/calendar/grid.rs` | `core/calendar/layout.rs`: hepsi; `app/calendar/grid.rs`: `a_block_is_placed_by_its_layout`; `calendar_probe`: `a_block_sits_at_its_time` |
+
 ### `ColorSet.cs`
 
 | C# üyesi | Rust | Testler |
 |---|---|---|
 | `ColorSetValues` | `Palette` açık/koyu değer tabloları, `Palette::values(dark)` (`core/theme.rs`) | `core/theme.rs`: `css_variables_name_every_key`, `a_palette_from_windows_with_only_nine_keys_opens` |
-| `ColorSetValues.Status()` | Aşama 4 (takvim, toplantı) — takvim durum renkleri, Görev 10 kararı | — (bu aşamada yok) |
+| `ColorSetValues.Status()` | `--status-busy` … `--status-cancelled` palet anahtarları (`core/theme.rs`); takvimde `.blk.*`, `.al-strip.*` (`app/assets/app.css`) | `app/lib.rs`: `blocks_take_a_light_tint_of_their_status` |
 | `ColorSetValues.Get()` | Aşama 6 (ayarlar sayfası) — renk takımı düzenleyicisi, Görev 10 kararı | — (bu aşamada yok) |
 | `ColorSetValues.With()` | Aşama 6 (ayarlar sayfası) — renk takımı düzenleyicisi, Görev 10 kararı | — (bu aşamada yok) |
 | `ColorSet` | `Palette`, `parse()` (`core/theme.rs`) | `core/theme.rs`: `a_palette_from_windows_with_only_nine_keys_opens`, `unknown_palette_keys_are_ignored`, `a_bad_color_names_its_key`, `a_broken_file_is_an_error` |
@@ -472,12 +495,12 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | `MainViewModel.ToggleReadShortcut` | `toggle_read_shortcut()` (`core/mail/list.rs`) | `core/mail/list.rs`: `the_read_button_says_what_it_will_do` |
 | `MainViewModel.ToggleReadToolTip` | `MailState::toggle_read_tooltip()` (`core/mail/list.rs`) | `core/mail/list.rs`: `the_read_button_says_what_it_will_do` |
 | `MainViewModel.IsConversationView` | `MailState::is_conversation_view` (`core/mail/list.rs`) | `core/mail/main.rs`: `filters_and_the_conversation_view_reload_the_list`, `conversation_view_lists_threads_and_opens_the_whole_conversation` |
-| `MainViewModel.IsMeetingRequest` | Aşama 4 (takvim, toplantı) — toplantı bandı | — (bu aşamada yok) |
-| `MainViewModel.IsMeetingCancellation` | Aşama 4 (takvim, toplantı) — toplantı bandı | — (bu aşamada yok) |
-| `MainViewModel.IsMeetingReply` | Aşama 4 (takvim, toplantı) — toplantı bandı | — (bu aşamada yok) |
-| `MainViewModel.ShowsMeetingBand` | Aşama 4 (takvim, toplantı) — toplantı bandı | — (bu aşamada yok) |
-| `MainViewModel.MeetingBandName` | Aşama 4 (takvim, toplantı) — toplantı bandı | — (bu aşamada yok) |
-| `MainViewModel.HasInvitation` | Aşama 4 (takvim, toplantı) — toplantı bandı | — (bu aşamada yok) |
+| `MainViewModel.IsMeetingRequest` | `MailState::is_meeting_request` (`core/mail/list.rs`) | `demo/calendar_tests.rs`: `opening_an_invitation_shows_its_meeting_with_the_message` |
+| `MainViewModel.IsMeetingCancellation` | `MailState::is_meeting_cancellation` (`core/mail/list.rs`) | `demo/calendar_tests.rs`: `opening_a_cancellation_shows_its_band_and_removing_the_meeting_says_so` |
+| `MainViewModel.IsMeetingReply` | `MailState::is_meeting_reply` (`core/mail/list.rs`) | `demo/calendar_tests.rs`: `opening_a_reply_shows_its_band` |
+| `MainViewModel.ShowsMeetingBand` | `MailState::shows_meeting_band` (`core/mail/list.rs`); şerit `app/mail/meeting.rs` | `demo/calendar_tests.rs`: `opening_an_invitation_shows_its_meeting_with_the_message`, `opening_a_reply_shows_its_band` |
+| `MainViewModel.MeetingBandName` | `MailState::meeting_band_name` (`core/mail/list.rs`) | `demo/calendar_tests.rs`: `opening_a_reply_shows_its_band` |
+| `MainViewModel.HasInvitation` | `MailState::invitation` (`Option<MeetingBand>`, `core/mail/list.rs`, `core/calendar/band.rs`) | `demo/calendar_tests.rs`: `opening_an_invitation_shows_its_meeting_with_the_message` |
 | `MainViewModel.HasCurrent` | `MailState::has_current()` (`core/mail/list.rs`) | `core/mail/list.rs`: `an_empty_folder_leaves_the_reading_pane_blank` |
 | `MainViewModel.ShowPlaceholder` | `show_placeholder()` (`core/mail/list.rs`) | `core/mail/main.rs`: `the_inbox_opens_first_with_its_messages`, `an_empty_folder_says_nothing_under_the_list`; `core/mail/list.rs`: `an_empty_folder_leaves_the_reading_pane_blank` |
 | `MainViewModel.HasMore` | `has_more` (`core/mail/list.rs`) | `core/mail/main.rs`: `the_inbox_opens_first_with_its_messages`; `core/mail/search.rs`: `a_search_in_several_folders_is_merged_newest_first` |
@@ -518,8 +541,8 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | `MainViewModel.RespondFromNotificationAsync()` | Aşama 7 (bildirim, oturumla başlatma) | — (bu aşamada yok) |
 | `MainViewModel.InvitationForNotificationAsync()` | Aşama 7 (bildirim, oturumla başlatma) | — (bu aşamada yok) |
 | `MainViewModel.DeleteFromNotificationAsync()` | Aşama 7 (bildirim, oturumla başlatma) | — (bu aşamada yok) |
-| `MainViewModel.RespondToMeetingAsync` | Aşama 4 (takvim, toplantı) — toplantı bandı | — (bu aşamada yok) |
-| `MainViewModel.RemoveFromCalendarAsync` | Aşama 4 (takvim, toplantı) — toplantı bandı | — (bu aşamada yok) |
+| `MainViewModel.RespondToMeetingAsync` | `MainViewModel::respond_to_meeting` (`core/mail/actions.rs`) | `demo/calendar_tests.rs`: `answering_from_a_plain_row_takes_it_off_the_list`, `answering_from_a_conversation_row_reloads_the_list` |
+| `MainViewModel.RemoveFromCalendarAsync` | `MainViewModel::remove_from_calendar` (`core/mail/actions.rs`) | `demo/calendar_tests.rs`: `opening_a_cancellation_shows_its_band_and_removing_the_meeting_says_so` |
 | `MainViewModel.DownloadAttachmentAsync()` | `download_attachment()` (`core/mail/main.rs`) | `core/mail/main.rs`: `an_attachment_is_downloaded_as_the_server_sends_it` |
 | `MainViewModel.BackgroundRefreshAsync()` | `background_refresh()` (`core/mail/connection.rs`) | `core/mail/actions.rs`: `mail_brought_back_to_the_inbox_is_not_new_mail`; `core/mail/connection.rs`: `new_mail_arriving_keeps_the_selected_message`, `mail_read_or_gone_elsewhere_follows_in_the_list`, `a_refused_password_while_connected_stops_everything_and_asks_again` |
 | `MainViewModel.SendReceiveAsync` | `send_receive()` (`core/mail/connection.rs`) | `core/mail/connection.rs`: `a_refused_password_while_connected_stops_everything_and_asks_again`, `send_receive_says_what_went_wrong_and_the_next_check_takes_it_away`, `a_check_cut_off_during_the_secure_handshake_goes_quietly_offline` |
@@ -528,6 +551,39 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | `MainViewModel.ConcernsMail()` | `concerns_mail()` (`core/mail/connection.rs`) | `core/mail/connection.rs`: `only_mail_changes_call_for_a_check` |
 | `MainViewModel.GoToInboxAsync` | `go_to_inbox()` (`core/mail/main.rs`); Ctrl+Shift+I `app/shell.rs` | `app/shortcuts.rs`: `mail_shortcuts_map_like_windows` |
 | `MainViewModel.OpenInboxMessageAsync()` | Aşama 7 (bildirim, oturumla başlatma) | — (bu aşamada yok) |
+
+### `MeetingInvitationViewModel.cs` (Aşama 4a)
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `MeetingInvitationViewModel` | `MeetingBand` (`core/calendar/band.rs`); şerit `app/mail/meeting.rs` | `core/calendar/band.rs`: hepsi |
+| `MeetingReply`, `ResponseOf`, `IsReply`, `ReplyText`, `ReplyDotStyle`, `ReplyGlyph` | `MeetingReply`, `reply_response_of()`, `is_reply()`, `reply_text()`, `reply_kind()`; simge `meeting::reply_icon()` | `core/calendar/band.rs`: `a_reply_is_known_by_its_class`, `other_messages_are_no_replies`, `the_band_says_who_answered_what_and_offers_nothing_to_do`, `tentative_and_declined_answers_read_as_such` |
+| `IsCancellation`, `CanRemoveFromCalendar`, `MarkRemovedFromCalendar` | `is_cancellation()`, `can_remove_from_calendar()`, `mark_removed_from_calendar()`, `is_removed_from_calendar()` | `core/calendar/band.rs`: `while_the_meeting_is_in_the_calendar_the_band_offers_to_remove_it`, `a_meeting_already_off_the_calendar_shows_as_removed` |
+| `IsInvitation`, `Response`, `IsAnswered`, `ShowButtons`, `AnsweredText`, `ChangeResponseCommand` | `is_invitation()`, `response()`, `is_answered()`, `show_buttons()`, `answered_text()`, `change_response()` | `core/calendar/band.rs`: `an_answer_given_elsewhere_shows_instead_of_the_buttons_until_changed`, `not_answered_yet_shows_the_buttons`, `an_invitation_still_asks_for_an_answer` |
+| `DayOpacity`, `MonthText`, `DayText`, `WhenText`, `DurationText`, `PlaceText`, `HasPlace`, `ShowStatus`, `Status`, `AccessibleName` | aynı adlar, snake_case | `core/calendar/band.rs`: `the_band_reads_when_and_how_long` |
+| `CalendarItemId`, `CalendarStart` | `calendar_item_id()`, `calendar_start()`; `MailEvent::ShowInCalendar` | `core/calendar/band.rs`: `a_recurring_meetings_calendar_item_is_found_by_time_and_organizer`; `demo/calendar_tests.rs`: `show_in_calendar_tells_the_app_the_meeting_and_its_start`; `calendar_probe`: `show_in_calendar_selects_the_meeting` |
+
+### `MeetingLink.cs` (Aşama 4a)
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `MeetingLink.Find()` | `find_meeting_link()` (`core/calendar/link.rs`) | `core/calendar/link.rs`: hepsi |
+| `MeetingLink.ParseHosts()` | `link::parse_hosts()`; tercihlerdeki `meeting_hosts` (düzenlemesi Aşama 6) | `core/calendar/link.rs`: `only_meeting_services_count_and_the_organizations_own_hosts_can_be_added` |
+
+### `MeetingPrep.cs` (Aşama 4a)
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `AttendanceKind`, `AttendancePill`, `AttendeeMark` | aynı adlar (`core/calendar/format.rs`, `core/calendar/prep.rs`); renkler `.att-dot.*` | `core/calendar/prep.rs`: `attendance_as_pills`, `marks_name_the_organizer_and_you`; `app/lib.rs`: `every_attendance_kind_has_its_colors` |
+| `AttendanceText`, `AttendancePills`, `PendingText` | `attendance_text()`, `attendance_pills()`, `pending_text()` | `core/calendar/prep.rs`: `attendance_counts_without_the_organizer_and_zeros`, `who_declined_and_who_has_not_answered`, `the_name_budget_is_shared_between_declined_and_silent` |
+
+### `MeetingText.cs` (Aşama 4a)
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `Month()`, `Day()`, `When()`, `Duration()`, `RelativeDay()` | `month_abbrev()`, `day_number()`, `when()`, `meeting_duration()`, `relative_day()` (`core/calendar/format.rs`) | `core/calendar/format.rs`: `the_band_says_when_and_where_the_meeting_is`, `an_all_day_meeting_says_so_without_a_duration`, `a_meeting_into_the_next_day_names_both_days`, `the_month_is_short_and_in_capitals`, `today_and_tomorrow_are_named` |
+| `TimeStatus` (`Of`, `IsFree`, `StatusText`, `ConflictSubject`, `ConflictDetail`) | `TimeStatus` (`core/calendar/format.rs`) | `core/calendar/format.rs`: `the_time_is_free_when_only_the_meeting_itself_and_free_time_are_there`, `a_conflict_names_the_first_event_and_counts_the_rest`, `declined_cancelled_and_free_events_leave_the_time_free` |
+| `StatusDotStyle` | `.st-dot.free` / `.st-dot.conflict` (`app/assets/app.css`) | — (görsel; önizleme) |
 
 ### `MergedSearch.cs`
 
@@ -625,8 +681,8 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 
 | C# üyesi | Rust | Testler |
 |---|---|---|
-| `StatusKind` | Aşama 4 (takvim, toplantı) | — (bu aşamada yok) |
-| `StatusKinds` | Aşama 4 (takvim, toplantı) | — (bu aşamada yok) |
+| `StatusKind` | `StatusKind` (`core/calendar/format.rs`) | `core/calendar/format.rs`: `a_cancelled_event_is_cancelled_whatever_its_free_busy` |
+| `StatusKinds` | `grid::status_class` (`app/calendar/grid.rs`) | `app/calendar/grid.rs`: `every_status_has_a_class` |
 
 ### `UndoOffer.cs`
 
@@ -657,8 +713,8 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | `UserPreferences.ShowNotifications` | `show_notifications` (`core/preferences.rs`) | `core/preferences.rs`: `missing_preference_fields_take_defaults` |
 | `UserPreferences.ComposeFontSize` | `compose_font_size` (`core/preferences.rs`) | `core/preferences.rs`: `missing_preference_fields_take_defaults` |
 | `UserPreferences.MailListPaneWidth` | `mail_list_pane_width` (`core/preferences.rs`); sürükleme `app/mail/columns.rs` | `app/mail/columns.rs`: `column_widths_are_clamped_to_their_limits` |
-| `UserPreferences.CalendarSidebarWidth` | `calendar_sidebar_width` (`core/preferences.rs`) — kullanımı Aşama 4 (takvim, toplantı) | `core/preferences.rs`: `missing_preference_fields_take_defaults` |
-| `UserPreferences.CalendarDetailPaneWidth` | `calendar_detail_pane_width` (`core/preferences.rs`) — kullanımı Aşama 4 (takvim, toplantı) | `core/preferences.rs`: `missing_preference_fields_take_defaults` |
+| `UserPreferences.CalendarSidebarWidth` | `calendar_sidebar_width` (`core/preferences.rs`) — kullanımı `app/calendar/mod.rs` (`SIDEBAR`, `DETAIL`) | `core/preferences.rs`: `missing_preference_fields_take_defaults`; `app/lib.rs`: `the_calendar_columns_have_their_limits` |
+| `UserPreferences.CalendarDetailPaneWidth` | `calendar_detail_pane_width` (`core/preferences.rs`) — kullanımı `app/calendar/mod.rs` (`SIDEBAR`, `DETAIL`) | `core/preferences.rs`: `missing_preference_fields_take_defaults`; `app/lib.rs`: `the_calendar_columns_have_their_limits` |
 | `UserPreferences.ContactsListPaneWidth` | `contacts_list_pane_width` (`core/preferences.rs`) — kullanımı Aşama 5 (kişi kartı) | `core/preferences.rs`: `missing_preference_fields_take_defaults` |
 | `UserPreferences.QuietStart` | `quiet_start` (`core/preferences.rs`) | `core/preferences.rs`: `missing_preference_fields_take_defaults` |
 | `UserPreferences.QuietEnd` | `quiet_end` (`core/preferences.rs`) | `core/preferences.rs`: `missing_preference_fields_take_defaults` |
@@ -704,7 +760,7 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `Send_anyway_sends` | `core/compose/view_model.rs`: `send_anyway_sends` |
 | `Not_asked_with_an_attachment_or_when_turned_off` | `core/compose/view_model.rs`: `not_asked_with_an_attachment_or_when_turned_off` |
 
-### `CalendarContactsTests.cs` — Aşama 4 (takvim, toplantı) / Aşama 5 (kişi kartı) (EWS tarafı Aşama 1, `docs/ews-eslesme.md`)
+### `CalendarContactsTests.cs` — Aşama 4a / Aşama 5 (kişi kartı) (EWS tarafı Aşama 1, `docs/ews-eslesme.md`)
 
 | C# testi | Rust karşılığı |
 |---|---|
@@ -714,38 +770,38 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `CreateAppointment_with_attendees_sends_invitations_in_schema_order` | `postaci-ews/src/ops/calendar.rs`: `create_appointment_with_attendees_sends_invitations_in_schema_order` |
 | `CreateAppointment_rejects_end_before_start` | `postaci-ews/src/ops/calendar.rs`: `create_appointment_rejects_end_before_start` |
 | `RespondToMeeting_accepts_with_fresh_change_key` | `postaci-ews/src/ops/calendar.rs`: `respond_to_meeting_accepts_with_fresh_change_key` |
-| `The_directory_tab_does_not_keep_the_contact_count` | Aşama 4 (takvim, toplantı) / Aşama 5 (kişi kartı) (EWS tarafı Aşama 1, `docs/ews-eslesme.md`) |
+| `The_directory_tab_does_not_keep_the_contact_count` | Aşama 5 (kişiler) |
 | `FindContacts_requests_indexed_fields_and_parses_entries` | `postaci-ews/src/ops/contacts.rs`: `find_contacts_requests_indexed_fields_and_parses_entries` |
 | `FindContacts_reads_the_smtp_address_kept_beside_an_exchange_internal_one` | `postaci-ews/src/ops/contacts.rs`: `find_contacts_reads_the_smtp_address_kept_beside_an_exchange_internal_one` |
 | `FindContacts_looks_up_exchange_internal_addresses_saved_without_smtp` | `postaci-ews/src/ops/contacts.rs`: `find_contacts_looks_up_exchange_internal_addresses_saved_without_smtp` |
 | `SearchDirectory_parses_full_contact_data` | `postaci-ews/src/ops/contacts.rs`: `search_directory_parses_full_contact_data` |
 | `CreateContact_writes_fields_in_schema_order` | `postaci-ews/src/ops/contacts.rs`: `create_contact_writes_fields_in_schema_order` |
 
-### `CalendarEditingTests.cs` — Aşama 4 (takvim, toplantı)
+### `CalendarEditingTests.cs` — Aşama 4a (silme) / Aşama 4b (düzenleme)
 
 | C# testi | Rust karşılığı |
 |---|---|
-| `Editing_the_series_of_an_occurrence_changes_every_occurrence` | Aşama 4 (takvim, toplantı) |
-| `Choosing_the_occurrence_edits_only_that_occurrence` | Aşama 4 (takvim, toplantı) |
-| `Cancelling_the_choice_opens_no_editor_and_deletes_nothing` | Aşama 4 (takvim, toplantı) |
-| `Cancelling_a_recurring_meeting_series_removes_every_occurrence` | Aşama 4 (takvim, toplantı) |
-| `Resizing_an_event_keeps_its_start_and_sets_the_new_end` | Aşama 4 (takvim, toplantı) |
+| `Editing_the_series_of_an_occurrence_changes_every_occurrence` | Aşama 4b (etkinlik oluşturma ve değiştirme) |
+| `Choosing_the_occurrence_edits_only_that_occurrence` | Aşama 4b (etkinlik oluşturma ve değiştirme) |
+| `Cancelling_the_choice_opens_no_editor_and_deletes_nothing` | silme yarısı: `core/calendar/view_model.rs`: `cancelling_the_scope_question_deletes_nothing`; düzenleyici yarısı Aşama 4b |
+| `Cancelling_a_recurring_meeting_series_removes_every_occurrence` | `core/calendar/view_model.rs`: `cancelling_a_recurring_meeting_series_removes_every_occurrence` |
+| `Resizing_an_event_keeps_its_start_and_sets_the_new_end` | Aşama 4b (etkinlik oluşturma ve değiştirme) |
 | `A_new_series_sends_its_recurrence_from_the_start_date` | `postaci-ews/src/ops/calendar.rs`: `a_new_series_sends_its_recurrence_from_the_start_date` |
-| `A_new_weekday_series_shows_its_occurrences_as_one_series` | Aşama 4 (takvim, toplantı) |
+| `A_new_weekday_series_shows_its_occurrences_as_one_series` | Aşama 4b (etkinlik oluşturma ve değiştirme) |
 | `Series_master_is_requested_by_occurrence_id` | `postaci-ews/src/ops/calendar.rs`: `series_master_is_requested_by_occurrence_id` |
 | `Unchanged_times_are_not_written` | `postaci-ews/src/ops/calendar.rs`: `unchanged_times_are_not_written` |
 
-### `CalendarSyncTests.cs` — Aşama 4 (takvim, toplantı)
+### `CalendarSyncTests.cs` — Aşama 4a
 
 | C# testi | Rust karşılığı |
 |---|---|
-| `An_event_added_elsewhere_shows_up_at_the_next_check` | Aşama 4 (takvim, toplantı) |
-| `Nothing_is_redrawn_when_nothing_changed` | Aşama 4 (takvim, toplantı) |
-| `The_selected_event_stays_selected_with_its_details_when_another_changes` | Aşama 4 (takvim, toplantı) |
-| `The_details_come_back_when_the_list_dropped_the_selection_while_reloading` | Aşama 4 (takvim, toplantı) |
-| `Changes_wait_while_an_event_is_being_dragged` | Aşama 4 (takvim, toplantı) |
-| `Nothing_is_read_before_the_calendar_was_opened` | Aşama 4 (takvim, toplantı) |
-| `Only_changes_in_the_calendar_folder_concern_it` | Aşama 4 (takvim, toplantı) |
+| `An_event_added_elsewhere_shows_up_at_the_next_check` | `core/calendar/view_model.rs`: `an_event_added_elsewhere_shows_up_at_the_next_check` |
+| `Nothing_is_redrawn_when_nothing_changed` | `core/calendar/view_model.rs`: `nothing_is_redrawn_when_nothing_changed` |
+| `The_selected_event_stays_selected_with_its_details_when_another_changes` | `core/calendar/view_model.rs`: `the_selected_event_stays_selected_with_its_details_when_another_changes` |
+| `The_details_come_back_when_the_list_dropped_the_selection_while_reloading` | `core/calendar/view_model.rs`: `the_details_come_back_when_the_selected_event_changed` (Linux'ta liste seçimi bırakmaz; seçili etkinlik değişince ayrıntı yeniden okunur) |
+| `Changes_wait_while_an_event_is_being_dragged` | Aşama 4b (etkinlik oluşturma ve değiştirme) |
+| `Nothing_is_read_before_the_calendar_was_opened` | `core/calendar/view_model.rs`: `nothing_is_read_before_the_calendar_was_opened` |
+| `Only_changes_in_the_calendar_folder_concern_it` | `core/calendar/view_model.rs`: `only_changes_in_the_calendar_folder_concern_it` |
 
 ### `ColorMathTests.cs` — Aşama 6 (ayarlar sayfası) — renk takımı düzenleyicisi
 
@@ -798,7 +854,7 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 
 | C# testi | Rust karşılığı |
 |---|---|
-| `A_status_kind_follows_free_busy_and_cancellation` | Aşama 4 (takvim, toplantı) |
+| `A_status_kind_follows_free_busy_and_cancellation` | `core/calendar/format.rs`: `a_cancelled_event_is_cancelled_whatever_its_free_busy` |
 | `The_default_set_keeps_todays_colors` | değişti: varsayılan Buzul — `core/theme.rs`: `the_built_in_sets_are_buzul_lagun_kehribar_grafit` |
 | `New_keys_fall_back_for_older_sets` | `core/theme.rs`: `a_palette_from_windows_with_only_nine_keys_opens` |
 | `Accent_is_optional` | `core/theme.rs`: `a_palette_from_windows_with_only_nine_keys_opens` (Görev 10 kararı: `accent: null` Buzul vurgusunu alır) |
@@ -872,9 +928,9 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | C# testi | Rust karşılığı |
 |---|---|
 | `Deleting_a_contact_asks_nothing_and_undo_brings_it_back_selected` | Aşama 5 (kişi kartı) |
-| `Deleting_an_own_event_asks_nothing_and_undo_puts_it_back` | Aşama 4 (takvim, toplantı) |
-| `Cancelling_a_meeting_still_asks_with_the_action_on_the_button_and_offers_no_undo` | Aşama 4 (takvim, toplantı) |
-| `Moving_a_meeting_asks_with_send_update_on_the_button` | Aşama 4 (takvim, toplantı) |
+| `Deleting_an_own_event_asks_nothing_and_undo_puts_it_back` | `demo/calendar_tests.rs`: `deleting_an_own_event_asks_nothing_and_undo_puts_it_back` |
+| `Cancelling_a_meeting_still_asks_with_the_action_on_the_button_and_offers_no_undo` | `demo/calendar_tests.rs`: `cancelling_a_meeting_still_asks_with_the_action_on_the_button_and_offers_no_undo` |
+| `Moving_a_meeting_asks_with_send_update_on_the_button` | Aşama 4b (etkinlik oluşturma ve değiştirme) |
 | `Moving_to_a_distinguished_folder_names_it_and_returns_the_new_id` | `postaci-ews/src/ops/items.rs`: `moving_to_a_distinguished_folder_names_it_and_returns_the_new_id` |
 
 ### `DemoArrivalTests.cs`
@@ -888,11 +944,11 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 
 | C# testi | Rust karşılığı |
 |---|---|
-| `The_working_week_lies_in_the_week_the_calendar_shows` | Aşama 4 (takvim, toplantı) — Görev 11 kararı |
+| `The_working_week_lies_in_the_week_the_calendar_shows` | `demo/transport.rs`: `the_working_week_lies_in_the_week_the_calendar_shows` |
 | `Folder_tree_has_the_well_known_folders_first` | `postaci-demo/src/transport.rs`: `folder_tree_has_the_well_known_folders_first` |
 | `Conversations_bring_replies_from_other_folders` | `postaci-demo/src/transport.rs`: `conversations_bring_replies_from_other_folders` |
 | `Messages_can_be_read_and_marked` | `postaci-demo/src/transport.rs`: `messages_can_be_read_and_marked` |
-| `Calendar_week_contact_list_and_directory_are_filled` | Aşama 4 (takvim, toplantı) / Aşama 5 (kişi kartı) — Görev 11 kararı |
+| `Calendar_week_contact_list_and_directory_are_filled` | takvim yarısı: `demo/transport.rs`: `the_calendar_week_is_filled`; kişiler yarısı Aşama 5 |
 | `A_forward_draft_keeps_the_original_and_its_files` | `postaci-demo/src/transport.rs`: `a_forward_draft_keeps_the_original_and_its_files` |
 
 ### `DesignGuidelineTests.cs` — XAML'e özgü (XAML kaynak dosyalarını denetler; Rust'ta renkler palet anahtarlarından, `theme.rs` `css_variables_name_every_key`)
@@ -967,18 +1023,18 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `An_empty_folder_leaves_the_reading_pane_blank` | `core/mail/list.rs`: `an_empty_folder_leaves_the_reading_pane_blank` |
 | `A_filter_that_leaves_nothing_says_so_and_can_be_taken_off` | `core/mail/list.rs`: `a_filter_that_leaves_nothing_says_so_and_can_be_taken_off` |
 
-### `EventDetailCardTests.cs` — Aşama 4 (takvim, toplantı)
+### `EventDetailCardTests.cs` — Aşama 4a
 
 | C# testi | Rust karşılığı |
 |---|---|
-| `A_plain_appointment_has_no_card` | Aşama 4 (takvim, toplantı) |
-| `A_meeting_shows_its_people_without_lines` | Aşama 4 (takvim, toplantı) |
-| `The_organizer_line_is_left_out_when_you_organize` | Aşama 4 (takvim, toplantı) |
-| `The_organizer_comes_first_once_and_you_are_marked` | Aşama 4 (takvim, toplantı) |
-| `Your_own_meeting_says_you_organize_it_and_offers_no_answers` | Aşama 4 (takvim, toplantı) |
-| `Whether_the_time_is_free_shows_only_while_your_answer_is_awaited` | Aşama 4 (takvim, toplantı) |
-| `Files_alone_make_a_card_without_a_line_above_them` | Aşama 4 (takvim, toplantı) |
-| `A_line_divides_the_people_from_the_files` | Aşama 4 (takvim, toplantı) |
+| `A_plain_appointment_has_no_card` | `core/calendar/entry.rs`: `a_plain_appointment_has_no_card` |
+| `A_meeting_shows_its_people_without_lines` | `core/calendar/entry.rs`: `a_meeting_shows_its_people_without_lines` |
+| `The_organizer_line_is_left_out_when_you_organize` | `core/calendar/entry.rs`: `the_organizer_line_is_left_out_when_you_organize` |
+| `The_organizer_comes_first_once_and_you_are_marked` | `core/calendar/entry.rs`: `the_organizer_comes_first_once_and_you_are_marked` |
+| `Your_own_meeting_says_you_organize_it_and_offers_no_answers` | `core/calendar/entry.rs`: `your_own_meeting_says_you_organize_it_and_offers_no_answers` |
+| `Whether_the_time_is_free_shows_only_while_your_answer_is_awaited` | `core/calendar/entry.rs`: `whether_the_time_is_free_shows_only_while_your_answer_is_awaited` |
+| `Files_alone_make_a_card_without_a_line_above_them` | `core/calendar/entry.rs`: `files_alone_make_a_card_without_a_line_above_them` |
+| `A_line_divides_the_people_from_the_files` | `core/calendar/entry.rs`: `a_line_divides_the_people_from_the_files` |
 
 ### `EwsClientTests.cs` — Aşama 1 — `docs/ews-eslesme.md`
 
@@ -1125,49 +1181,49 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `Deleting_a_message_already_gone_elsewhere_just_takes_its_row_out` | `core/mail/actions.rs`: `deleting_a_message_already_gone_elsewhere_just_takes_its_row_out` |
 | `Marking_a_message_already_gone_elsewhere_read_is_not_an_error` | `core/mail/actions.rs`: `marking_a_message_already_gone_elsewhere_is_not_an_error` |
 
-### `MeetingCancellationTests.cs` — Aşama 4 (takvim, toplantı)
+### `MeetingCancellationTests.cs` — Aşama 4a
 
 | C# testi | Rust karşılığı |
 |---|---|
-| `While_the_meeting_is_in_the_calendar_the_band_offers_to_remove_it` | Aşama 4 (takvim, toplantı) |
-| `A_meeting_already_off_the_calendar_shows_as_removed` | Aşama 4 (takvim, toplantı) |
-| `An_invitation_still_asks_for_an_answer` | Aşama 4 (takvim, toplantı) |
+| `While_the_meeting_is_in_the_calendar_the_band_offers_to_remove_it` | `core/calendar/band.rs`: `while_the_meeting_is_in_the_calendar_the_band_offers_to_remove_it` |
+| `A_meeting_already_off_the_calendar_shows_as_removed` | `core/calendar/band.rs`: `a_meeting_already_off_the_calendar_shows_as_removed` |
+| `An_invitation_still_asks_for_an_answer` | `core/calendar/band.rs`: `an_invitation_still_asks_for_an_answer` |
 | `Removing_from_the_calendar_answers_the_cancellation_with_RemoveItem` | `postaci-ews/src/ops/calendar.rs`: `removing_from_the_calendar_answers_the_cancellation_with_remove_item` |
 | `A_cancellation_without_the_meetings_times_takes_them_from_its_calendar_item` | `postaci-ews/src/ops/calendar.rs`: `a_cancellation_without_the_meetings_times_takes_them_from_its_calendar_item` |
-| `The_demo_cancellation_is_for_a_cancelled_meeting_that_removing_takes_off_the_calendar` | Aşama 4 (takvim, toplantı) |
-| `Opening_a_cancellation_shows_its_band_and_removing_the_meeting_says_so` | Aşama 4 (takvim, toplantı) |
+| `The_demo_cancellation_is_for_a_cancelled_meeting_that_removing_takes_off_the_calendar` | `demo/calendar_tests.rs`: `the_demo_cancellation_is_for_a_cancelled_meeting_that_removing_takes_off_the_calendar` |
+| `Opening_a_cancellation_shows_its_band_and_removing_the_meeting_says_so` | `demo/calendar_tests.rs`: `opening_a_cancellation_shows_its_band_and_removing_the_meeting_says_so` |
 
-### `MeetingInvitationTests.cs` — Aşama 4 (takvim, toplantı)
-
-| C# testi | Rust karşılığı |
-|---|---|
-| `The_band_says_when_and_where_the_meeting_is` | Aşama 4 (takvim, toplantı) |
-| `An_all_day_meeting_says_so_without_a_duration` | Aşama 4 (takvim, toplantı) |
-| `The_time_is_free_when_only_the_meeting_itself_and_free_time_are_there` | Aşama 4 (takvim, toplantı) |
-| `A_conflict_names_the_first_event_and_counts_the_rest` | Aşama 4 (takvim, toplantı) |
-| `An_answer_given_elsewhere_shows_instead_of_the_buttons_until_changed` | Aşama 4 (takvim, toplantı) |
-| `Not_answered_yet_shows_the_buttons` | Aşama 4 (takvim, toplantı) |
-| `The_demo_invitation_is_for_a_meeting_in_the_calendar_and_answering_it_files_it_away` | Aşama 4 (takvim, toplantı) |
-| `Opening_an_invitation_shows_its_meeting_with_the_message` | Aşama 4 (takvim, toplantı) |
-
-### `MeetingPrepTests.cs` — Aşama 4 (takvim, toplantı)
+### `MeetingInvitationTests.cs` — Aşama 4a
 
 | C# testi | Rust karşılığı |
 |---|---|
-| `Attendance_counts_without_the_organizer_and_zeros` | Aşama 4 (takvim, toplantı) |
-| `Attendance_as_pills` | Aşama 4 (takvim, toplantı) |
-| `Who_declined_and_who_has_not_answered` | Aşama 4 (takvim, toplantı) |
-| `Every_kind_has_its_styles_in_App_xaml` | Aşama 4 (takvim, toplantı) |
+| `The_band_says_when_and_where_the_meeting_is` | `core/calendar/format.rs`: `the_band_says_when_and_where_the_meeting_is` |
+| `An_all_day_meeting_says_so_without_a_duration` | `core/calendar/format.rs`: `an_all_day_meeting_says_so_without_a_duration` |
+| `The_time_is_free_when_only_the_meeting_itself_and_free_time_are_there` | `core/calendar/format.rs`: `the_time_is_free_when_only_the_meeting_itself_and_free_time_are_there` |
+| `A_conflict_names_the_first_event_and_counts_the_rest` | `core/calendar/format.rs`: `a_conflict_names_the_first_event_and_counts_the_rest` |
+| `An_answer_given_elsewhere_shows_instead_of_the_buttons_until_changed` | `core/calendar/band.rs`: `an_answer_given_elsewhere_shows_instead_of_the_buttons_until_changed` |
+| `Not_answered_yet_shows_the_buttons` | `core/calendar/band.rs`: `not_answered_yet_shows_the_buttons` |
+| `The_demo_invitation_is_for_a_meeting_in_the_calendar_and_answering_it_files_it_away` | `demo/calendar_tests.rs`: `the_demo_invitation_is_for_a_meeting_in_the_calendar_and_answering_it_files_it_away` |
+| `Opening_an_invitation_shows_its_meeting_with_the_message` | `demo/calendar_tests.rs`: `opening_an_invitation_shows_its_meeting_with_the_message` |
 
-### `MeetingReplyTests.cs` — Aşama 4 (takvim, toplantı)
+### `MeetingPrepTests.cs` — Aşama 4a
 
 | C# testi | Rust karşılığı |
 |---|---|
-| `A_reply_is_known_by_its_class` | Aşama 4 (takvim, toplantı) |
-| `Other_messages_are_no_replies` | Aşama 4 (takvim, toplantı) |
-| `The_band_says_who_answered_what_and_offers_nothing_to_do` | Aşama 4 (takvim, toplantı) |
-| `Tentative_and_declined_answers_read_as_such` | Aşama 4 (takvim, toplantı) |
-| `Opening_a_reply_shows_its_band` | Aşama 4 (takvim, toplantı) |
+| `Attendance_counts_without_the_organizer_and_zeros` | `core/calendar/prep.rs`: `attendance_counts_without_the_organizer_and_zeros` |
+| `Attendance_as_pills` | `core/calendar/prep.rs`: `attendance_as_pills` |
+| `Who_declined_and_who_has_not_answered` | `core/calendar/prep.rs`: `who_declined_and_who_has_not_answered` |
+| `Every_kind_has_its_styles_in_App_xaml` | `app/lib.rs`: `every_attendance_kind_has_its_colors` |
+
+### `MeetingReplyTests.cs` — Aşama 4a
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `A_reply_is_known_by_its_class` | `core/calendar/band.rs`: `a_reply_is_known_by_its_class` |
+| `Other_messages_are_no_replies` | `core/calendar/band.rs`: `other_messages_are_no_replies` |
+| `The_band_says_who_answered_what_and_offers_nothing_to_do` | `core/calendar/band.rs`: `the_band_says_who_answered_what_and_offers_nothing_to_do` |
+| `Tentative_and_declined_answers_read_as_such` | `core/calendar/band.rs`: `tentative_and_declined_answers_read_as_such` |
+| `Opening_a_reply_shows_its_band` | `demo/calendar_tests.rs`: `opening_a_reply_shows_its_band` |
 
 ### `MessageGroupsTests.cs`
 
@@ -1280,27 +1336,27 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `Warnings_mark_their_pills` | `core/compose/recipients.rs`: `warnings_mark_their_pills` |
 | `Same_addresses_ignore_order_names_and_case` | `core/compose/recipients.rs`: `same_addresses_ignore_order_names_and_case` |
 
-### `ReminderTimingTests.cs` — Aşama 4 (takvim, toplantı) — hatırlatıcılar
+### `ReminderTimingTests.cs` — Aşama 7 (hatırlatıcılar)
 
 | C# testi | Rust karşılığı |
 |---|---|
-| `The_reminder_says_how_long_until_the_start` | Aşama 4 (takvim, toplantı) — hatırlatıcılar |
-| `A_meeting_ahead_snoozes_until_minutes_before_it_starts` | Aşama 4 (takvim, toplantı) — hatırlatıcılar |
-| `A_meeting_under_way_or_a_task_snoozes_for_a_while` | Aşama 4 (takvim, toplantı) — hatırlatıcılar |
-| `An_invitation_is_answered_from_its_notification` | Aşama 4 (takvim, toplantı) — hatırlatıcılar |
+| `The_reminder_says_how_long_until_the_start` | Aşama 7 (hatırlatıcılar ve bildirimler) |
+| `A_meeting_ahead_snoozes_until_minutes_before_it_starts` | Aşama 7 (hatırlatıcılar ve bildirimler) |
+| `A_meeting_under_way_or_a_task_snoozes_for_a_while` | Aşama 7 (hatırlatıcılar ve bildirimler) |
+| `An_invitation_is_answered_from_its_notification` | Aşama 7 (hatırlatıcılar ve bildirimler) |
 
-### `RemindersTests.cs` — Aşama 4 (takvim, toplantı) — hatırlatıcılar
+### `RemindersTests.cs` — Aşama 7 (hatırlatıcılar)
 
 | C# testi | Rust karşılığı |
 |---|---|
-| `Known_meeting_services_and_jitsi_are_recognized` | Aşama 4 (takvim, toplantı) — hatırlatıcılar |
-| `Only_meeting_services_count_and_the_organizations_own_hosts_can_be_added` | Aşama 4 (takvim, toplantı) — hatırlatıcılar |
-| `Meeting_addresses_without_a_scheme_are_recognized` | Aşama 4 (takvim, toplantı) — hatırlatıcılar |
-| `Exchanges_join_address_comes_first_then_the_location` | Aşama 4 (takvim, toplantı) — hatırlatıcılar |
+| `Known_meeting_services_and_jitsi_are_recognized` | `core/calendar/link.rs`: `known_meeting_services_and_jitsi_are_recognized` |
+| `Only_meeting_services_count_and_the_organizations_own_hosts_can_be_added` | `core/calendar/link.rs`: `only_meeting_services_count_and_the_organizations_own_hosts_can_be_added` |
+| `Meeting_addresses_without_a_scheme_are_recognized` | `core/calendar/link.rs`: `meeting_addresses_without_a_scheme_are_recognized` |
+| `Exchanges_join_address_comes_first_then_the_location` | `core/calendar/link.rs`: `exchanges_join_address_comes_first_then_the_location` |
 | `Reminders_are_read_and_snoozed_in_exchange` | `postaci-ews/src/ops/reminders.rs`: `reminders_are_read_and_snoozed_in_exchange` |
-| `Due_reminders_are_reported_once_with_their_meeting_and_come_back_after_snoozing` | Aşama 4 (takvim, toplantı) — hatırlatıcılar |
-| `A_reminder_is_shown_once_even_when_exchange_moves_its_time_and_not_again_after_dismissing` | Aşama 4 (takvim, toplantı) — hatırlatıcılar |
-| `The_calendar_offers_to_join_the_meeting_of_the_selected_event` | Aşama 4 (takvim, toplantı) — hatırlatıcılar |
+| `Due_reminders_are_reported_once_with_their_meeting_and_come_back_after_snoozing` | Aşama 7 (hatırlatıcılar ve bildirimler) |
+| `A_reminder_is_shown_once_even_when_exchange_moves_its_time_and_not_again_after_dismissing` | Aşama 7 (hatırlatıcılar ve bildirimler) |
+| `The_calendar_offers_to_join_the_meeting_of_the_selected_event` | `core/calendar/view_model.rs`: `the_calendar_offers_to_join_the_meeting_of_the_selected_event` |
 
 ### `SearchAndMoveTests.cs`
 
@@ -1366,7 +1422,7 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `Once_the_password_is_refused_nothing_more_is_sent_so_the_account_is_not_locked` | `postaci-ews/src/client.rs`: `once_the_password_is_refused_nothing_more_is_sent_so_the_account_is_not_locked` |
 | `A_password_refused_on_the_streaming_connection_stops_the_other_requests_too` | `postaci-ews/src/ops/streaming.rs`: `a_password_refused_on_the_streaming_connection_stops_the_other_requests_too` |
 | `The_streaming_connection_stops_trying_once_the_password_is_refused` | `core/mail/watcher.rs`: `a_refused_password_stops_the_watcher` |
-| `Reminders_stop_checking_once_the_password_is_refused` | Aşama 4 (takvim, toplantı) — hatırlatıcılar |
+| `Reminders_stop_checking_once_the_password_is_refused` | Aşama 7 (hatırlatıcılar ve bildirimler) |
 | `A_refused_password_says_so_and_nothing_asks_the_server_again` | `core/mail/connection.rs`: `a_refused_password_while_connected_stops_everything_and_asks_again` |
 | `Waking_up_starts_the_streaming_connection_over_at_once` | `core/mail/watcher.rs`: `waking_connects_again_at_once` |
 

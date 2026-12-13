@@ -131,7 +131,8 @@ async fn run() -> bool {
     // A recurring event asks first: this occurrence or the series; Cancel deletes nothing.
     let series = serde_json::to_string("Haftalık özet").unwrap();
     let series_block = format!("[...document.querySelectorAll('.blk')].find(b => (b.getAttribute('aria-label') || '').startsWith({series}))");
-    let found = js(&format!("const b = {series_block}; if (b) b.click(); return !!b;")).await == serde_json::Value::Bool(true);
+    // The click is repeated until its answer arrives: an eval answer can be lost while the page is busy.
+    let found = wait_js(&format!("const b = {series_block}; if (b) b.click(); return !!b;"), Duration::from_secs(5)).await;
     let delete = serde_json::to_string(text(S::Calendar_DeleteOrCancel)).unwrap();
     wait_js(&format!("const d = [...document.querySelectorAll('.cd-tools button')].find(b => b.textContent.includes({delete})); if (d) d.click(); return !!d;"), Duration::from_secs(5)).await;
     let asked = wait_js("return !!document.getElementById('scope-title');", Duration::from_secs(3)).await;
