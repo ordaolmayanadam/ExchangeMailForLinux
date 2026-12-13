@@ -10,13 +10,13 @@ use crate::clock::Zone;
 use crate::diagnostics;
 use crate::error_text::{describe, kind};
 use crate::format::mail_format::{day_range, long_day, month_year};
-use crate::mail::main::ConfirmFn;
-use crate::mail::undo::UndoOffer;
+use crate::mail::main::{Confirmation, ConfirmFn};
+use crate::mail::undo::{UndoOffer, UNDO_LASTS};
 use crate::model::Model;
 use crate::session::MailSession;
 use crate::strings::{count, fmt, text, S};
 use chrono::{DateTime, Datelike, Days, Months, NaiveDate, Weekday};
-use postaci_ews::model::{AttachmentContent, AttachmentInfo, CalendarEvent, CalendarEventDetail, MailboxEvent, Time};
+use postaci_ews::model::{AttachmentContent, AttachmentInfo, CalendarEvent, CalendarEventDetail, MailboxEvent, MeetingResponse, ResponseType, Time};
 use postaci_ews::EwsError;
 use std::collections::{BTreeSet, HashSet};
 use std::future::Future;
@@ -127,7 +127,6 @@ struct Inner {
 
 /// What the page keeps for itself: the work in flight (newest wins) and what it has read.
 #[derive(Default)]
-#[allow(dead_code)] // The undo fields are read by delete and undo (Task 7).
 struct Work {
     initialized: bool,
     load_gen: u64,
@@ -145,7 +144,6 @@ struct Work {
 
 /// What Undo puts back: an event moved to Deleted Items, by its id there.
 #[derive(Debug, Clone)]
-#[allow(dead_code)] // Read by `undo` (Task 7).
 struct Undo {
     deleted_id: postaci_ews::model::ItemId,
 }
@@ -566,9 +564,185 @@ impl CalendarViewModel {
         self.inner.state.update(|s| s.error_message = Some(text));
     }
 
+    /// Deletes the selected event (C# `DeleteAsync`). An own event or a meeting you attend goes without a question,
+    /// with Undo; cancelling a meeting tells the attendees, and a recurring event is asked about (this occurrence or
+    /// the series), so neither can be undone.
+    pub async fn delete(&self) {
+        let Some(detail) = self.inner.state.read(|s| s.detail.clone()) else { return };
+        if !detail.can_delete() {
+            return;
+        }
+        let event = detail.event().clone();
+        let cancel_meeting = detail.is_organizer() && event.is_meeting && !event.is_cancelled;
+        let undoable = !cancel_meeting && !event.is_recurring;
+        let mut scope = RecurrenceScope::Occurrence;
+        let ask_scope = self.inner.ask_scope.lock().unwrap().clone();
+        let confirm = self.inner.confirm.lock().unwrap().clone();
+        if let (true, Some(ask)) = (event.is_recurring, ask_scope) {
+            // The choice between this occurrence and the series is also the confirmation.
+            let (title, question) = if cancel_meeting {
+                (S::Calendar_RecurringCancelTitle, S::Calendar_RecurringCancelQuestion)
+            } else {
+                (S::Calendar_RecurringDeleteTitle, S::Calendar_RecurringDeleteQuestion)
+            };
+            match ask(text(title).to_owned(), text(question).to_owned()).await {
+                Some(chosen) => scope = chosen,
+                None => return,
+            }
+        } else if let (true, Some(confirm)) = (cancel_meeting, confirm) {
+            let asked = Confirmation {
+                title: text(S::Calendar_CancelMeetingTitle).to_owned(),
+                question: text(S::Calendar_CancelMeetingQuestion).to_owned(),
+                confirm: text(S::Calendar_CancelMeetingTitle).to_owned(),
+            };
+            if !confirm(asked).await {
+                return;
+            }
+        }
+
+        let client = &self.inner.session.client;
+        let result = if undoable {
+            // To Deleted Items as a move: the move gives the event the id Undo moves back.
+            match client.move_items_to(std::slice::from_ref(&event.item_id), "deleteditems").await {
+                Ok(moved) => {
+                    self.close_detail();
+                    self.load().await;
+                    if let Some(deleted) = moved.into_iter().next().flatten() {
+                        self.offer_undo(fmt(S::Mail_UndoDeleted, &[&detail.subject()]), Undo { deleted_id: deleted });
+                    }
+                    Ok(())
+                }
+                Err(e) => Err(e),
+            }
+        } else {
+            let id = match scope {
+                RecurrenceScope::Series => client.get_recurring_master(&event.item_id).await.map(|m| m.event.item_id),
+                RecurrenceScope::Occurrence => Ok(event.item_id.clone()),
+            };
+            match id {
+                Ok(id) => match client.delete_appointment(&id, cancel_meeting).await {
+                    Ok(()) => {
+                        self.close_detail();
+                        self.load().await;
+                        Ok(())
+                    }
+                    Err(e) => Err(e),
+                },
+                Err(e) => Err(e),
+            }
+        };
+        if let Err(e) = result {
+            diagnostics::log("calendar.delete", kind(&e));
+            match e {
+                EwsError::PasswordRefused => self.password_refused(),
+                _ => self.show_error(fmt(S::Common_DeleteFailed, &[&describe(&e)])),
+            }
+        }
+    }
+
+    fn offer_undo(&self, text: String, undo: Undo) {
+        let id = {
+            let mut w = self.work();
+            if let Some(close) = w.undo_close.take() {
+                close.abort();
+            }
+            w.undo_id += 1;
+            let id = w.undo_id;
+            w.undo = Some((id, undo));
+            id
+        };
+        self.inner.state.update(|s| s.undo = Some(UndoOffer { text }));
+        let me = self.clone();
+        let close = tokio::spawn(async move {
+            tokio::time::sleep(UNDO_LASTS).await;
+            let ours = {
+                let mut w = me.work();
+                let ours = w.undo.as_ref().is_some_and(|(i, _)| *i == id);
+                if ours {
+                    w.undo = None;
+                }
+                ours
+            };
+            if ours {
+                me.inner.state.update(|s| s.undo = None);
+            }
+        });
+        self.work().undo_close = Some(close.abort_handle());
+    }
+
+    /// The undo offer goes.
+    pub fn dismiss_undo(&self) {
+        {
+            let mut w = self.work();
+            w.undo = None;
+            if let Some(close) = w.undo_close.take() {
+                close.abort();
+            }
+        }
+        self.inner.state.update(|s| s.undo = None);
+    }
+
+    /// Moves the deleted event back to the calendar (C# `RestoreAsync`).
+    pub async fn undo(&self) {
+        let undo = self.work().undo.take().map(|(_, u)| u);
+        self.dismiss_undo();
+        let Some(undo) = undo else { return };
+        if let Err(e) = self.inner.session.client.move_items_to(std::slice::from_ref(&undo.deleted_id), "calendar").await {
+            diagnostics::log("calendar.undo", kind(&e));
+            match e {
+                EwsError::PasswordRefused => self.password_refused(),
+                _ => self.show_error(describe(&e)), // as the mail list's Undo
+            }
+        }
+        self.load().await;
+    }
+
+    /// Answers the selected meeting (C# `RespondAsync`). The answer already given is not sent again.
+    pub async fn respond(&self, response: MeetingResponse) {
+        let Some(detail) = self.inner.state.read(|s| s.detail.clone()) else { return };
+        if !detail.can_respond() {
+            return;
+        }
+        if answered(detail.event().my_response) == Some(response) {
+            // Its button stays pressed: the page draws the buttons again from the answer that holds.
+            self.inner.state.update(|_| ());
+            return;
+        }
+        match self.inner.session.client.respond_to_meeting(&detail.event().item_id, response, true).await {
+            Ok(()) => {
+                self.load().await;
+                let sent = match response {
+                    MeetingResponse::Accept => S::Meeting_Accepted,
+                    MeetingResponse::Tentative => S::Meeting_TentativeSent,
+                    MeetingResponse::Decline => S::Meeting_Declined,
+                };
+                self.show_status(text(sent).to_owned());
+            }
+            Err(e) => {
+                diagnostics::log("calendar.respond", kind(&e));
+                match e {
+                    EwsError::PasswordRefused => self.password_refused(),
+                    // The buttons show the answer that still holds.
+                    _ => self.show_error(fmt(S::Meeting_ResponseFailed, &[&describe(&e)])),
+                }
+            }
+        }
+    }
+
+
     /// Downloads a file of the meeting invitation.
     pub async fn download_attachment(&self, info: &AttachmentInfo) -> Result<AttachmentContent, EwsError> {
         self.inner.session.client.get_attachment(info).await
+    }
+}
+
+/// The answer a meeting already has, as the answer buttons name it.
+fn answered(response: ResponseType) -> Option<MeetingResponse> {
+    match response {
+        ResponseType::Accept => Some(MeetingResponse::Accept),
+        ResponseType::Tentative => Some(MeetingResponse::Tentative),
+        ResponseType::Decline => Some(MeetingResponse::Decline),
+        _ => None,
     }
 }
 
@@ -580,7 +754,7 @@ mod tests {
     use crate::preferences::UserPreferences;
     use crate::settings::AccountSettings;
     use postaci_ews::fake::{envelope, FakeEwsServer, FakeReply};
-    use postaci_ews::model::{CalendarEvent, MailboxEventKind, MailboxAddress, ResponseType};
+    use postaci_ews::model::{CalendarEvent, MailboxEventKind, MailboxAddress, MeetingResponse, ResponseType};
     use std::time::Duration;
 
     const CALENDAR_FOLDER: &str = r#"<m:GetFolderResponse><m:ResponseMessages><m:GetFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Folders><t:CalendarFolder><t:FolderId Id="CAL" /></t:CalendarFolder></m:Folders></m:GetFolderResponseMessage></m:ResponseMessages></m:GetFolderResponse>"#;
@@ -615,6 +789,190 @@ mod tests {
         let r = server.requests().into_iter().filter(|r| r.local() == "FindItem").next_back().unwrap();
         let view = r.descendants().into_iter().find(|e| e.local() == "CalendarView").unwrap();
         (view.attr_value("StartDate").unwrap().to_owned(), view.attr_value("EndDate").unwrap().to_owned())
+    }
+
+    const DELETED: &str = r#"<m:DeleteItemResponse><m:ResponseMessages><m:DeleteItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode></m:DeleteItemResponseMessage></m:ResponseMessages></m:DeleteItemResponse>"#;
+    const ANSWERED: &str = r#"<m:CreateItemResponse><m:ResponseMessages><m:CreateItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items /></m:CreateItemResponseMessage></m:ResponseMessages></m:CreateItemResponse>"#;
+    const NOT_ANSWERED: &str = r#"<m:CreateItemResponse><m:ResponseMessages><m:CreateItemResponseMessage ResponseClass="Error"><m:MessageText>Sunucu meşgul</m:MessageText><m:ResponseCode>ErrorServerBusy</m:ResponseCode></m:CreateItemResponseMessage></m:ResponseMessages></m:CreateItemResponse>"#;
+
+    fn moved(id: &str) -> String {
+        format!(
+            r#"<m:MoveItemResponse><m:ResponseMessages><m:MoveItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:CalendarItem><t:ItemId Id="{id}" ChangeKey="ck" /></t:CalendarItem></m:Items></m:MoveItemResponseMessage></m:ResponseMessages></m:MoveItemResponse>"#
+        )
+    }
+
+    /// A weekly meeting I organize, as an occurrence.
+    fn wrap_up() -> CalendarEvent {
+        CalendarEvent { is_meeting: true, is_recurring: true, ..event("W2", "Haftalık özet", at(2026, 12, 18, 15, 0), at(2026, 12, 18, 16, 0)) }
+    }
+
+    /// A meeting someone else organizes, which I accepted.
+    fn review() -> CalendarEvent {
+        CalendarEvent {
+            is_meeting: true,
+            my_response: ResponseType::Accept,
+            organizer: Some(MailboxAddress { name: Some("Elif".into()), address: "elif@sirket.com".into() }),
+            ..event("R", "Değerlendirme", at(2026, 12, 17, 10, 0), at(2026, 12, 17, 11, 0))
+        }
+    }
+
+    fn scope_answer(answer: Option<RecurrenceScope>, asked: Arc<Mutex<Vec<String>>>) -> ScopeFn {
+        Arc::new(move |title, _| {
+            asked.lock().unwrap().push(title);
+            Box::pin(async move { answer })
+        })
+    }
+
+    async fn selected(server: &FakeEwsServer, events: &[CalendarEvent], id: &str) -> CalendarViewModel {
+        let vm = opened(server, events).await;
+        let e = events.iter().find(|e| e.item_id.id == id).unwrap();
+        server.on("GetItem", &appointment(e, ""));
+        vm.select(Some(id)).await;
+        assert!(vm.state().read(|s| s.detail.is_some()));
+        vm
+    }
+
+    #[tokio::test]
+    async fn cancelling_a_recurring_meeting_series_removes_every_occurrence() {
+        let server = FakeEwsServer::new();
+        let vm = selected(&server, &[planning(), wrap_up()], "W2").await;
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        vm.set_ask_scope(scope_answer(Some(RecurrenceScope::Series), asked.clone()));
+        let master = CalendarEvent { item_id: postaci_ews::model::ItemId::new("MASTER", Some("ck".into())), ..wrap_up() };
+        server.on("GetItem", &appointment(&master, "")).on("DeleteItem", DELETED).on("FindItem", &calendar_view(&[planning()]));
+        vm.delete().await;
+        // I organize it, so the question is about cancelling, and it is the confirmation as well.
+        assert_eq!(*asked.lock().unwrap(), vec![text(S::Calendar_RecurringCancelTitle).to_owned()]);
+        let master_asked = server.requests().into_iter().filter(|r| r.local() == "GetItem").next_back().unwrap();
+        assert!(master_asked.descendants().iter().any(|e| e.local() == "RecurringMasterItemId" && e.attr_value("OccurrenceId") == Some("W2")));
+        let delete = server.request("DeleteItem");
+        assert_eq!(delete.attr_value("SendMeetingCancellations"), Some("SendToAllAndSaveCopy"));
+        assert!(delete.descendants().iter().any(|e| e.local() == "ItemId" && e.attr_value("Id") == Some("MASTER")));
+        assert_eq!(count(&server, "MoveItem"), 0);
+        vm.state().read(|s| {
+            assert!(s.selected.is_none() && s.detail.is_none());
+            assert!(s.undo.is_none());
+        });
+        assert_eq!(subjects(&vm), vec!["Planlama"]);
+    }
+
+    #[tokio::test]
+    async fn cancelling_the_scope_question_deletes_nothing() {
+        let server = FakeEwsServer::new();
+        let vm = selected(&server, &[wrap_up()], "W2").await;
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        vm.set_ask_scope(scope_answer(None, asked.clone()));
+        vm.delete().await;
+        assert_eq!(asked.lock().unwrap().len(), 1);
+        assert_eq!(count(&server, "DeleteItem") + count(&server, "MoveItem"), 0);
+        assert_eq!(vm.state().read(|s| s.selected.clone()).as_deref(), Some("W2"));
+    }
+
+    #[tokio::test]
+    async fn choosing_the_occurrence_deletes_only_that_occurrence() {
+        let server = FakeEwsServer::new();
+        let own = CalendarEvent { is_meeting: false, ..wrap_up() };
+        let vm = selected(&server, &[own], "W2").await;
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        vm.set_ask_scope(scope_answer(Some(RecurrenceScope::Occurrence), asked.clone()));
+        server.on("DeleteItem", DELETED).on("FindItem", &calendar_view(&[]));
+        vm.delete().await;
+        assert_eq!(*asked.lock().unwrap(), vec![text(S::Calendar_RecurringDeleteTitle).to_owned()]);
+        let delete = server.request("DeleteItem");
+        assert_eq!(delete.attr_value("SendMeetingCancellations"), Some("SendToNone"));
+        assert!(delete.descendants().iter().any(|e| e.local() == "ItemId" && e.attr_value("Id") == Some("W2")));
+        assert_eq!(count(&server, "GetItem"), 1); // the details only: no master asked for
+    }
+
+    #[tokio::test]
+    async fn a_failed_delete_is_shown() {
+        let server = FakeEwsServer::new();
+        let vm = selected(&server, &[planning()], "A").await;
+        vm.delete().await; // MoveItem has no answer: the fake fails
+        let error = vm.state().read(|s| s.error_message.clone()).unwrap();
+        assert!(error.starts_with(fmt(S::Common_DeleteFailed, &[&""]).trim_end()), "{error}");
+        assert_eq!(vm.state().read(|s| s.selected.clone()).as_deref(), Some("A"));
+    }
+
+    #[tokio::test]
+    async fn an_answer_already_given_is_not_sent_again() {
+        let server = FakeEwsServer::new();
+        let vm = selected(&server, &[review()], "R").await;
+        let mut changes = vm.state().subscribe();
+        changes.mark_unchanged();
+        vm.respond(MeetingResponse::Accept).await;
+        assert_eq!(count(&server, "CreateItem"), 0);
+        // The state is touched once, so a toggled button shows the answer that holds again.
+        assert!(changes.has_changed().unwrap());
+        vm.state().read(|s| assert!(s.detail.as_ref().unwrap().is_accepted()));
+    }
+
+    #[tokio::test]
+    async fn answering_reloads_and_says_what_was_sent() {
+        let server = FakeEwsServer::new();
+        let vm = selected(&server, &[review()], "R").await;
+        let tentative = CalendarEvent { my_response: ResponseType::Tentative, free_busy: postaci_ews::model::FreeBusyStatus::Tentative, ..review() };
+        server
+            .on("GetItem", &appointment(&review(), ""))
+            .on("CreateItem", ANSWERED)
+            .on("FindItem", &calendar_view(std::slice::from_ref(&tentative)))
+            .on("GetItem", &appointment(&tentative, ""));
+        vm.respond(MeetingResponse::Tentative).await;
+        let answer = server.request("CreateItem");
+        assert!(answer.descendants().iter().any(|e| e.local() == "TentativelyAcceptItem"));
+        vm.state().read(|s| {
+            assert_eq!(s.status_text, text(S::Meeting_TentativeSent));
+            assert!(s.error_message.is_none());
+            assert!(s.detail.as_ref().unwrap().is_tentative());
+        });
+    }
+
+    #[tokio::test]
+    async fn a_failed_answer_shows_and_the_buttons_keep_the_answer_that_holds() {
+        let server = FakeEwsServer::new();
+        let vm = selected(&server, &[review()], "R").await;
+        server.on("GetItem", &appointment(&review(), "")).on("CreateItem", NOT_ANSWERED);
+        let mut changes = vm.state().subscribe();
+        changes.mark_unchanged();
+        vm.respond(MeetingResponse::Decline).await;
+        vm.state().read(|s| {
+            let error = s.error_message.clone().unwrap();
+            assert!(error.contains("Sunucu meşgul"), "{error}");
+            assert!(s.detail.as_ref().unwrap().is_accepted());
+            assert_ne!(s.status_text, text(S::Meeting_Declined));
+        });
+        assert!(changes.has_changed().unwrap());
+        assert_eq!(count(&server, "FindItem"), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_undo_offer_closes_by_itself() {
+        let server = FakeEwsServer::new();
+        let vm = selected(&server, &[planning(), budget()], "A").await;
+        server.on("MoveItem", &moved("A-DEL")).on("FindItem", &calendar_view(&[budget()]));
+        vm.delete().await;
+        assert_eq!(vm.state().read(|s| s.undo.clone()).map(|u| u.text), Some(fmt(S::Mail_UndoDeleted, &[&"Planlama"])));
+        let to = server.request("MoveItem");
+        assert!(to.descendants().iter().any(|e| e.local() == "DistinguishedFolderId" && e.attr_value("Id") == Some("deleteditems")));
+        tokio::time::sleep(crate::mail::undo::UNDO_LASTS + Duration::from_millis(10)).await;
+        assert!(vm.state().read(|s| s.undo.is_none()));
+        vm.undo().await; // nothing left to put back
+        assert_eq!(count(&server, "MoveItem"), 1);
+    }
+
+    #[tokio::test]
+    async fn undo_moves_the_event_back_by_its_new_id() {
+        let server = FakeEwsServer::new();
+        let vm = selected(&server, &[planning(), budget()], "A").await;
+        server.on("MoveItem", &moved("A-DEL")).on("FindItem", &calendar_view(&[budget()]));
+        vm.delete().await;
+        server.on("MoveItem", &moved("A2")).on("FindItem", &calendar_view(&[planning(), budget()]));
+        vm.undo().await;
+        let back = server.requests().into_iter().filter(|r| r.local() == "MoveItem").next_back().unwrap();
+        assert!(back.descendants().iter().any(|e| e.local() == "ItemId" && e.attr_value("Id") == Some("A-DEL")));
+        assert!(back.descendants().iter().any(|e| e.local() == "DistinguishedFolderId" && e.attr_value("Id") == Some("calendar")));
+        assert!(vm.state().read(|s| s.undo.is_none()));
+        assert_eq!(subjects(&vm), vec!["Planlama", "Bütçe"]);
     }
 
     async fn opened(server: &FakeEwsServer, events: &[CalendarEvent]) -> CalendarViewModel {
