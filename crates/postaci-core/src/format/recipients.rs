@@ -73,7 +73,7 @@ pub fn replace_last_token(text: &str, replacement: &str) -> String {
 }
 
 /// Splits on ; and , but not inside quotes ("Veli, Ali" <ali@x>).
-pub(crate) fn split_tokens(text: &str) -> Vec<&str> {
+pub fn split_tokens(text: &str) -> Vec<&str> {
     let (mut tokens, mut start, mut in_quotes) = (Vec::new(), 0, false);
     for (i, c) in text.char_indices() {
         match c {
