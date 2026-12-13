@@ -44,6 +44,8 @@ const TR_DAYS: [&str; 7] = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşe
 const TR_SHORT_DAYS: [&str; 7] = ["Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt"];
 const TR_MONTHS: [&str; 12] =
     ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+const TR_SHORT_MONTHS: [&str; 12] = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
+const EN_SHORT_MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const EN_DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const EN_SHORT_DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const EN_MONTHS: [&str; 12] = [
@@ -76,6 +78,12 @@ impl Culture {
     pub(crate) fn month_name(self, month: u32) -> &'static str {
         let i = (month as usize).clamp(1, 12) - 1;
         if self == Culture::Tr { TR_MONTHS[i] } else { EN_MONTHS[i] }
+    }
+
+    /// The abbreviated month ("MMM"): "Ara", "Dec". `month` is 1 to 12.
+    pub(crate) fn short_month_name(self, month: u32) -> &'static str {
+        let i = (month as usize).clamp(1, 12) - 1;
+        if self == Culture::Tr { TR_SHORT_MONTHS[i] } else { EN_SHORT_MONTHS[i] }
     }
 
     pub(crate) fn first_day_of_week(self) -> Weekday {

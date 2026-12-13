@@ -3,6 +3,7 @@
 
 pub mod app_info;
 pub mod auto_reply;
+pub mod calendar;
 pub mod clock;
 pub mod compose;
 pub mod diagnostics;
