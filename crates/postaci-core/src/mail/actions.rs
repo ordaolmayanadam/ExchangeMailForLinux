@@ -4,7 +4,7 @@
 use super::*;
 use crate::mail::move_targets;
 use crate::mail::undo::{UndoOffer, UNDO_LASTS};
-use postaci_ews::model::{DeleteMode, WellKnownFolder};
+use postaci_ews::model::{DeleteMode, MeetingResponse, WellKnownFolder};
 use std::future::Future;
 
 /// Items moved out of one folder, by the ids they got in the target folder.
@@ -386,6 +386,74 @@ impl MainViewModel {
         } else if reload {
             let _ = self.spawn_list(true).await;
         }
+    }
+}
+
+/// The meeting band's commands (C# `MainViewModel.RespondToMeetingAsync`, `RemoveFromCalendarAsync`).
+impl MainViewModel {
+    /// Answers the open invitation. Exchange moves an answered invitation to Deleted Items: a plain message row
+    /// leaves the list; a conversation row (the invitation was one of its messages) is read again instead.
+    pub async fn respond_to_meeting(&self, response: MeetingResponse) {
+        let open = self.inner.state.read(|s| {
+            let row = s.selected_message.as_deref().and_then(|k| s.row(k)).cloned();
+            s.is_meeting_request().then_some(()).and(row).zip(s.current.as_ref().map(|c| c.detail.item_id.clone()))
+        });
+        let Some((row, current)) = open else { return };
+        if row.conversation.is_none() {
+            let key = row.key();
+            let reselect = self.inner.state.read(|s| s.selection.contains(&key));
+            let answered = self.remove_from_list(&[key], self.client().respond_to_meeting(&row.id, response, true), reselect).await;
+            if answered.is_none() {
+                return;
+            }
+        } else {
+            if let Err(e) = self.client().respond_to_meeting(&current, response, true).await {
+                self.report_action_error(&e, describe(&e));
+                return;
+            }
+            let _ = self.spawn_list(true).await;
+        }
+        let sent = match response {
+            MeetingResponse::Accept => S::Meeting_Accepted,
+            MeetingResponse::Tentative => S::Meeting_TentativeSent,
+            MeetingResponse::Decline => S::Meeting_Declined,
+        };
+        self.inner.state.update(|s| s.status_text = text(sent).to_owned());
+    }
+
+    /// Takes the open cancellation's meeting off the calendar (nothing is sent to the organizer). The band then says
+    /// it is removed; if Exchange also moves the cancellation away, the next refresh takes its row off the list.
+    pub async fn remove_from_calendar(&self) {
+        let open = self.inner.state.read(|s| s.can_remove_from_calendar().then(|| s.current.as_ref().map(|c| c.detail.item_id.clone())).flatten());
+        let Some(current) = open else { return };
+        if let Err(e) = self.client().remove_meeting_from_calendar(&current).await {
+            self.report_action_error(&e, describe(&e));
+            return;
+        }
+        self.inner.state.update(|s| {
+            // Still the same message open: its band says so.
+            if s.current.as_ref().is_some_and(|c| c.detail.item_id.id == current.id)
+                && let Some(band) = s.invitation.as_mut()
+            {
+                band.mark_removed_from_calendar();
+            }
+            s.status_text = text(S::Meeting_RemovedFromCalendar).to_owned();
+        });
+    }
+
+    /// "Yanıtı değiştir": the answer buttons are back.
+    pub fn change_response(&self) {
+        self.inner.state.update(|s| {
+            if let Some(band) = s.invitation.as_mut() {
+                band.change_response();
+            }
+        });
+    }
+
+    /// "Takvimde göster": the app opens the calendar on the meeting.
+    pub fn show_in_calendar(&self) {
+        let Some((item_id, start)) = self.inner.state.read(|s| s.invitation.as_ref().map(|b| (b.calendar_item_id(), b.calendar_start()))) else { return };
+        let _ = self.inner.events.send(MailEvent::ShowInCalendar { item_id, start });
     }
 }
 

@@ -4,6 +4,7 @@ use crate::format::groups::{runs, GroupKey};
 use crate::mail::folders::{visible, FolderViewModel};
 use crate::mail::items::{MessageDetailViewModel, MessageItemViewModel};
 use crate::mail::search::{self, SearchScope};
+use crate::calendar::band::{self, MeetingBand};
 use crate::mail::undo::UndoOffer;
 use crate::strings::{count, fmt, text, S};
 use chrono::{DateTime, TimeZone};
@@ -83,6 +84,9 @@ pub struct MailState {
     pub selected_message: Option<String>,
     /// The message in the reading pane.
     pub current: Option<MessageDetailViewModel>,
+    /// The open meeting message's meeting (when, where, whether the time is free, the answer given), or none: none
+    /// open, or its meeting could not be read (an invitation's band then offers the answers alone).
+    pub invitation: Option<MeetingBand>,
     pub is_loading_list: bool,
     pub is_loading_message: bool,
     pub has_more: bool,
@@ -216,6 +220,48 @@ impl MailState {
 
     pub fn has_current(&self) -> bool {
         self.current.is_some()
+    }
+
+    /// The open message's class: its own, or its row's while it says none.
+    fn open_class(&self) -> Option<&str> {
+        let current = self.current.as_ref()?;
+        current.detail.item_class.as_deref().or_else(|| self.selected_message.as_deref().and_then(|k| self.row(k)).map(|r| r.summary.item_class.as_str()))
+    }
+
+    /// The open message is a meeting invitation that can be accepted or declined.
+    pub fn is_meeting_request(&self) -> bool {
+        self.open_class().is_some_and(band::is_invitation)
+    }
+
+    /// The open message cancels a meeting: its band says so and offers to take it off the calendar.
+    pub fn is_meeting_cancellation(&self) -> bool {
+        self.open_class().is_some_and(band::is_cancellation)
+    }
+
+    /// The open message is an attendee's answer to a meeting you organize: its band says who answered what.
+    pub fn is_meeting_reply(&self) -> bool {
+        self.open_class().and_then(band::reply_response_of).is_some()
+    }
+
+    /// The meeting band shows: for an invitation (with the answers alone if its meeting could not be read), or for a
+    /// cancellation or an answer whose meeting was read (without it, it reads as a message).
+    pub fn shows_meeting_band(&self) -> bool {
+        self.is_meeting_request() || ((self.is_meeting_cancellation() || self.is_meeting_reply()) && self.invitation.is_some())
+    }
+
+    pub fn meeting_band_name(&self) -> &'static str {
+        text(if self.is_meeting_cancellation() {
+            S::Mail_MeetingCancelled
+        } else if self.is_meeting_reply() {
+            S::Mail_MeetingResponse
+        } else {
+            S::Mail_MeetingInvitation
+        })
+    }
+
+    /// "Takvimden kaldır" can be done: the open cancellation's meeting is still in the calendar.
+    pub fn can_remove_from_calendar(&self) -> bool {
+        self.invitation.as_ref().is_some_and(MeetingBand::can_remove_from_calendar)
     }
 
     /// "Okumak için bir ileti seçin": nothing open, and something in the list to open.
