@@ -10,6 +10,7 @@
   <data name="TitleBar_Maximize" xml:space="preserve"><value>Ekranı kapla</value></data>
   <data name="TitleBar_Restore" xml:space="preserve"><value>Önceki boyutuna getir</value></data>
   <data name="TitleBar_Close" xml:space="preserve"><value>Kapat</value></data>
+  <data name="Compose_EditorFailed" xml:space="preserve"><value>Düzenleyici başlatılamadı (WebKitGTK): {0}</value></data>
   <data name="Nav_Toggle" xml:space="preserve"><value>Gezinme menüsü</value></data>
   <data name="Search_Clear" xml:space="preserve"><value>Aramayı temizle</value></data>
   <data name="Search_Go" xml:space="preserve"><value>Ara</value></data>

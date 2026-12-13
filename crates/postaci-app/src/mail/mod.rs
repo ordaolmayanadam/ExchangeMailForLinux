@@ -278,7 +278,7 @@ fn Splitter(column: Column, width: Signal<f64>, label: String, on_start: EventHa
 
 /// The question before what cannot be undone: Enter keeps everything (Cancel is the default), as on Windows.
 #[component]
-fn ConfirmDialog(question: Confirmation, on_answer: EventHandler<bool>) -> Element {
+pub fn ConfirmDialog(question: Confirmation, on_answer: EventHandler<bool>) -> Element {
     rsx! {
         div { class: "scrim",
             div { class: "dialog", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "dialog-title",

@@ -1,13 +1,17 @@
 //! Draws a page to a static HTML file with the app's CSS and palette, to look at the layout in a browser without the
 //! window (the window cannot be captured from WSLg). Uses the demo mailbox only.
 //! `cargo run -p postaci-app --example preview -- login|mail light|dark out.html [error|conv|search|offline|empty|multi|att|remote]`
+//! `cargo run -p postaci-app --example preview -- compose light|dark out.html [reply|attachments|tips|error]`
 //! Turkish unless `POSTACI_LANG=en`.
 
 use dioxus::prelude::*;
 use postaci_app::pages::login::LoginPage;
 use postaci_app::pages::Shared;
 use postaci_app::theme::ThemeRoot;
+use postaci_app::compose::editor::EditorHandle;
+use postaci_app::compose::view::ComposeView;
 use postaci_app::mail::MailPage;
+use postaci_core::compose::view_model::ComposeViewModel;
 use postaci_core::clock::Clock;
 use postaci_core::mail::main::MainViewModel;
 use postaci_core::preferences::AppTheme;
@@ -25,10 +29,22 @@ struct Root {
     dark: bool,
     login: Shared<LoginViewModel>,
     mail: Option<Shared<MainViewModel>>,
+    compose: Option<Shared<ComposeViewModel>>,
 }
 
 #[allow(non_snake_case)]
 fn Preview(root: Root) -> Element {
+    let saved_html = use_signal(String::new);
+    let handle = use_hook(EditorHandle::new);
+    if let Some(compose) = root.compose.clone() {
+        let title = compose.0.state().read(|s| s.window_title());
+        return rsx! {
+            ThemeRoot { palette: default_palette().clone(), dark: root.dark,
+                div { class: "tb", span { class: "logo" } span { class: "name", "{title}" } }
+                ComposeView { compose, handle, saved_html, on_sent: |_| {} }
+            }
+        };
+    }
     rsx! {
         ThemeRoot { palette: default_palette().clone(), dark: root.dark,
             div { class: "tb", span { class: "logo" } span { class: "name", "Postacı" } }
@@ -77,7 +93,8 @@ async fn main() {
         let theme = if dark { AppTheme::Dark } else { AppTheme::Light };
         mail.session().preferences.update(|p| p.theme = theme);
     }
-    let mut dom = VirtualDom::new_with_props(Preview, Root { page, dark, login: Shared(Arc::new(login)), mail });
+    let compose = if page == "compose" { Some(Shared(Arc::new(compose_window(args.get(3).map(String::as_str), dark).await))) } else { None };
+    let mut dom = VirtualDom::new_with_props(Preview, Root { page, dark, login: Shared(Arc::new(login)), mail, compose });
     dom.rebuild_in_place();
     let body = dioxus_ssr::render(&dom);
     let html = format!(
@@ -137,6 +154,47 @@ async fn mail_page(state: Option<&str>) -> MainViewModel {
     }
     settle(&mail).await;
     mail
+}
+
+/// A compose window on the demo mailbox: a new message with a recipient and a subject, or `state`'s look.
+async fn compose_window(state: Option<&str>, dark: bool) -> ComposeViewModel {
+    let mail = mail_page(None).await;
+    let theme = if dark { AppTheme::Dark } else { AppTheme::Light };
+    mail.session().preferences.update(|p| p.theme = theme);
+    let session = mail.session().clone();
+    let mailbox = DemoMailbox::new(postaci_core::strings::language(), chrono::Local::now());
+    let colleague = &mailbox.people[0];
+    let compose = match state {
+        Some("reply") => mail.reply().expect("an open message"),
+        _ => ComposeViewModel::new(session, postaci_core::compose::view_model::ComposeTarget::New),
+    };
+    match state {
+        Some("reply") => {}
+        Some("tips") => {
+            let (away, _, _) = &mailbox.auto_replies[0];
+            compose.set_to(&format!("{} <{}>", away.name, away.address));
+            compose.set_subject("Haftalık sevkiyat planı");
+        }
+        Some("error") => {
+            compose.set_subject("Haftalık sevkiyat planı");
+            compose.send().await;
+        }
+        Some("attachments") => {
+            compose.set_to(&format!("{} <{}>", colleague.name, colleague.address));
+            compose.set_subject("Haftalık sevkiyat planı");
+            compose.add_attachment("Sevkiyat-plani-hafta-50.xlsx", vec![0; 48_000]);
+            compose.add_attachment("Depo-krokisi.pdf", vec![0; 320_000]);
+            compose.add_attachment("Rota.png", vec![0; 12_000]);
+        }
+        _ => {
+            compose.set_to(&format!("{} <{}>", colleague.name, colleague.address));
+            compose.set_subject("Haftalık sevkiyat planı");
+        }
+    }
+    compose.set_check_recipients(true);
+    compose.refresh_mail_tips().await;
+    compose.prepare().await;
+    compose
 }
 
 /// Until the page has stopped loading (the demo answers at once; its loads run as tasks).

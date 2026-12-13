@@ -731,6 +731,11 @@ impl ComposeViewModel {
         self.schedule_mail_tips();
     }
 
+    /// The error bar's close button.
+    pub fn dismiss_error(&self) {
+        self.inner.state.update(|s| s.error_message = None);
+    }
+
     pub fn set_subject(&self, value: &str) {
         self.inner.state.update(|s| s.subject = value.to_owned());
     }
@@ -1848,5 +1853,15 @@ mod send_tests {
         off.send().await;
         assert!(off_asked.lock().unwrap().is_empty());
         assert_eq!(count(&off_server, "CreateItem"), 1);
+    }
+
+    #[tokio::test]
+    async fn a_shown_error_can_be_put_away() {
+        let server = FakeEwsServer::new();
+        let compose = ComposeViewModel::new(session(&server), ComposeTarget::New);
+        compose.send().await;
+        assert!(compose.state().read(|s| s.error_message.is_some()));
+        compose.dismiss_error();
+        assert_eq!(compose.state().read(|s| s.error_message.clone()), None);
     }
 }

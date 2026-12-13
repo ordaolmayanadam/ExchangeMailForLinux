@@ -328,3 +328,33 @@ button:disabled{opacity:.45}
 .rbox-suggest button{height:auto;flex-direction:column;align-items:flex-start;gap:0;padding:6px 10px}
 .rbox-suggest button[aria-selected=true]{background:var(--hover)}
 .rbox-suggest small{color:var(--muted);font-size:12px}
+
+/* yazma penceresi */
+.compose{display:flex;flex-direction:column;flex:1;min-height:0;position:relative}
+.compose-bar{display:flex;align-items:center;gap:4px;padding:8px 16px;flex:none;min-height:48px}
+.compose-bar .btn.ghost .ic{color:var(--icon)}
+.btn.toggle.on{background:var(--hover)}
+.btn.toggle.on .ic{color:var(--importance)}
+.compose-info{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.progress{height:3px;margin:0 16px 4px;flex:none;border-radius:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent) 0 0/40% 100% no-repeat,var(--line);animation:slide 1.2s linear infinite}
+@keyframes slide{from{background-position:-40% 0,0 0}to{background-position:140% 0,0 0}}
+@media (prefers-reduced-motion:reduce){.progress{animation-duration:3.6s}}
+.compose-error{margin:0 16px 4px;flex:none}
+.compose-fields{display:flex;flex-direction:column;gap:8px;padding:4px 16px;flex:none}
+.compose-tips{margin:0}
+.tips-text{display:flex;flex-direction:column;gap:2px;white-space:pre-line}
+.subject-input{flex:1;min-width:0;height:36px;border-radius:8px;border:1px solid var(--line);background:var(--field);color:var(--text);padding:0 10px;font:inherit}
+.subject-input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.copy-links{display:flex;align-items:center;gap:2px;padding:0 4px}
+.copy-links .link{padding:4px 6px}
+.compose-body{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;padding:12px 16px}
+.editor-wrap{position:relative;flex:1;min-height:0;display:flex}
+.drop-overlay{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border-radius:var(--ir);border:2px dashed var(--accent);background:color-mix(in srgb,var(--panel-solid) 92%,transparent);color:var(--accent-text);font-weight:600}
+.original-line{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
+.compose-atts{margin:0 16px 12px;padding:8px 12px;border-radius:var(--ir);background:var(--panel-solid);border:1px solid var(--line);display:flex;flex-direction:column;gap:8px;flex:none}
+.compose-atts-head{display:flex;align-items:center;gap:12px;font-size:12px}
+.catt-list{display:flex;flex-wrap:wrap;gap:8px;max-height:120px;overflow:auto}
+.catt{width:220px;height:34px;display:flex;align-items:center;gap:8px;padding:0 4px 0 8px;border:1px solid var(--line);border-radius:8px;background:var(--field)}
+.catt-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.catt button{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;color:var(--icon);flex:none}
+.catt button:hover{background:var(--hover)}

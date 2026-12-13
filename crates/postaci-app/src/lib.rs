@@ -114,4 +114,20 @@ mod tests {
         assert!(rule(".rcp.warn").contains("background:var(--warning-background)"));
         assert!(rule(".rcp.warn").contains("color:var(--warning-text)"));
     }
+
+    // The compose window's cards are .catt: .att-card is the reading pane's, 240 px there.
+    #[test]
+    fn attachment_cards_are_220_px() {
+        assert_eq!(px(".catt", "width:"), 220.0);
+    }
+
+    #[test]
+    fn the_drop_overlay_is_dashed_in_the_accent() {
+        assert!(rule(".drop-overlay").contains("dashed var(--accent)"));
+    }
+
+    #[test]
+    fn compose_fields_are_8_px_apart() {
+        assert_eq!(px(".compose-fields", "gap:"), 8.0);
+    }
 }

@@ -11,7 +11,13 @@ use dioxus::prelude::*;
 use postaci_core::strings::{text, S};
 
 #[component]
-pub fn TitleBar(title: String, layout: ButtonLayout, children: Element) -> Element {
+pub fn TitleBar(
+    title: String,
+    layout: ButtonLayout,
+    /// What the close button does instead of closing the window (the compose window asks first).
+    on_close: Option<EventHandler<()>>,
+    children: Element,
+) -> Element {
     let mut maximized = use_signal(|| window().is_maximized());
     use_wry_event_handler(move |event, _| {
         if let Event::WindowEvent { event: WindowEvent::Resized(_), .. } = event {
@@ -41,7 +47,11 @@ pub fn TitleBar(title: String, layout: ButtonLayout, children: Element) -> Eleme
                         }
                         WindowButton::Close => rsx! {
                             button { class: "wc x", title: text(S::TitleBar_Close), "aria-label": text(S::TitleBar_Close),
-                                onclick: |_| window().close(), dangerous_inner_html: svg("x", 15) }
+                                onclick: move |_| match on_close {
+                                    Some(close) => close.call(()),
+                                    None => window().close(),
+                                },
+                                dangerous_inner_html: svg("x", 15) }
                         },
                     }
                 }
