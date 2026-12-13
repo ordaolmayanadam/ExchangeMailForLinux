@@ -1,6 +1,6 @@
 # Aşama 4a: Takvimi okumak ve yanıtlamak — kısa tasarım
 
-Durum: onay bekliyor (13 Aralık 2026). Üst belge: [2026-12-10-postaci-linux-design.md](2026-12-10-postaci-linux-design.md), bölüm 6, 7.3 (toplantı daveti kartı), 7.5, 7.8, 9 (Aşama 4). Aşama 4 ikiye bölündü: 4a takvimi okur ve yanıtlar, 4b takvime yazar.
+Durum: onaylandı (14 Aralık 2026). Plan: [2026-12-14-asama-4a-takvim.md](../plans/2026-12-14-asama-4a-takvim.md). Üst belge: [2026-12-10-postaci-linux-design.md](2026-12-10-postaci-linux-design.md), bölüm 6, 7.3 (toplantı daveti kartı), 7.5, 7.8, 9 (Aşama 4). Aşama 4 ikiye bölündü: 4a takvimi okur ve yanıtlar, 4b takvime yazar.
 
 ## Amaç
 
@@ -18,7 +18,7 @@ Kaynak: `CalendarPage.xaml` ve `.xaml.cs`, `CalendarPage.BusyDays.cs`, `WeekGrid
   - Bir güne tıklamak gündemi o güne götürür.
   - Etkinliği olan günün altında nokta. Görünen haftalar için ayrıca okunur. İptal edilmiş ve yinelenen etkinlikler nokta koymaz (her haftaya aynı nokta düşerdi). Gece yarısı biten etkinlik bittiği günü kapsamaz.
 - **Gündem kartı:**
-  - Başlık: aralık metni. Günde "Pazartesi, 14 Aralık 2026"; haftada "14–20 Aralık 2026"; ayda "Aralık 2026". Sağda yüklenirken ilerleme halkası.
+  - Başlık: aralık metni. Günde "14 Aralık 2026 Pazartesi" (Windows'un `D` biçimi); haftada "14–20 Aralık 2026"; ayda "Aralık 2026". Sağda yüklenirken ilerleme halkası.
   - Satır: Bugün, ‹ ›, Gün/Hafta/Ay seçimi, Yenile (F5).
   - Hata şeridi kapatılabilir ("Takvim yüklenemedi: …").
   - Altta geri al çubuğu (Ctrl+Z da çalışır) ve "{n} etkinlik" satırı (etkinlik yoksa satır yok).
@@ -56,7 +56,7 @@ Kaynak: `CalendarPage.xaml` ve `.xaml.cs`, `CalendarPage.BusyDays.cs`, `WeekGrid
     - "Reddeden: …", "Yanıt yok: …".
     - Katılımcılar yanıt renginde noktayla: önce düzenleyen bir kez, kendiniz "(siz)" ile işaretli.
     - "İsteğe bağlı" katılımcılar.
-    - Ayırıcı ve davetteki ekler. Tıklayınca posta sayfasındaki ek açma yolu kullanılır.
+    - Ayırıcı ve davetteki ekler. Tıklayınca Windows'taki gibi "Farklı kaydet" sorulur (posta sayfasının kaydetme yolu).
     - Ek yoksa kart yalnızca kişileri, kişi yoksa yalnızca ekleri gösterir. Düz randevuda kart yok.
   - Davet metni: okuma bölmesindeki ileti gövdesi çerçevesi ve kuralları; uzak resimler tercihe göre.
 - **Yanıt verme** (ayrıntılardan): zaten verilmiş yanıt yeniden gönderilmez. Başarıda takvim yeniden okunur, durum satırında "Toplantı kabul edildi.", "Belki yanıtı gönderildi." ya da "Toplantı reddedildi.". Hatada şerit gösterilir ve düğmeler hâlâ geçerli yanıtı gösterir.
@@ -80,7 +80,7 @@ Kaynak: `CalendarPage.xaml` ve `.xaml.cs`, `CalendarPage.BusyDays.cs`, `WeekGrid
   - Yanıt (`…Resp.Pos/Tent/Neg`): "Burak Şahin kabul etti" (yeşil tik, sarı soru, kırmızı çarpı), ne zaman ve yer; yapılacak bir şey yok.
   - Toplantının takvimdeki kaydı kimliğiyle bulunur. Yinelenende ise aynı saat ve düzenleyenle eşleşen toplantı alınır.
 - **Demo:** demo posta kutusuna takvim gelir:
-  - bu haftaya yayılmış etkinlikler: çakışan iki toplantı, bir tüm gün etkinliği, bir iptal edilmiş toplantı, Teams bağlantılı bir çevrimiçi toplantı, haftalık yinelenen bir toplantı;
+  - bu haftaya yayılmış etkinlikler: çakışan iki toplantı, bir tüm gün etkinliği, bir iptal edilmiş toplantı, katılma bağlantısı olan bir çevrimiçi toplantı (Windows demosundaki gibi şirketin Jitsi sunucusunda; Teams yalnızca yer adı), haftalık yinelenen bir toplantı;
   - Gelen Kutusu'nda bir davet, bir iptal ve bir katılımcı yanıtı.
   - Yanıt, silme, geri alma ve "Takvimden kaldır" demoda çalışır.
 - **Kısayollar:** Ctrl+2, F5, F6/Shift+F6, Esc, Ctrl+Z. Ctrl+N 4b'de.
