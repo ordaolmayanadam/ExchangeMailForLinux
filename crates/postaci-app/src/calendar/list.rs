@@ -16,7 +16,7 @@ pub fn attendance_class(kind: AttendanceKind) -> &'static str {
     match kind {
         AttendanceKind::Accepted => "accepted",
         AttendanceKind::Tentative => "tentative",
-        AttendanceKind::NoResponse => "none",
+        AttendanceKind::NoResponse => "noresponse",
         AttendanceKind::Declined => "declined",
     }
 }

@@ -3,6 +3,8 @@
 //! meeting is cancelled and before a recurring event is deleted.
 
 pub mod agenda;
+pub mod detail;
+pub mod dialogs;
 pub mod grid;
 pub mod list;
 pub mod month;
@@ -14,6 +16,8 @@ use crate::mail::{Asker, ConfirmDialog, Splitter};
 use crate::pages::Shared;
 use crate::shortcuts::{self, CalendarCommand, Focus, KeyPress};
 use agenda::AgendaCard;
+use detail::DetailPane;
+use dialogs::ScopeDialog;
 use dioxus::prelude::*;
 use month::MiniMonth;
 use postaci_core::calendar::view_model::{CalendarViewModel, RecurrenceScope};
@@ -157,7 +161,7 @@ pub fn CalendarPage(calendar: Shared<CalendarViewModel>) -> Element {
                 Splitter { column: DETAIL, width: detail_w, label: text(S::Calendar_DetailPane),
                     on_start: move |x| drag.set(Some(Drag { sidebar: false, start_x: x, start_w: *detail_w.peek() })),
                     on_saved: move |w| save_detail(false, w) }
-                section { class: "pane cal-detail", "data-pane": "detail", "aria-label": text(S::Calendar_DetailPane) }
+                DetailPane { calendar: calendar.clone() }
             }
             if let Some(d) = drag() {
                 div { class: "drag-cover",
@@ -190,33 +194,6 @@ pub fn CalendarPage(calendar: Shared<CalendarViewModel>) -> Element {
                         let _ = answer.send(scope);
                     }
                 } }
-            }
-        }
-    }
-}
-
-/// "Yalnızca bu mu, tüm seri mi?" (C# `Dialogs.AskScopeAsync`): this occurrence (the default), the whole series, or
-/// Cancel; Esc and a click outside cancel.
-#[component]
-fn ScopeDialog(title: String, question: String, on_answer: EventHandler<Option<RecurrenceScope>>) -> Element {
-    rsx! {
-        div { class: "scrim", onclick: move |_| on_answer.call(None),
-            div { class: "dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": "scope-title", "aria-describedby": "scope-text",
-                onclick: move |e: MouseEvent| e.stop_propagation(),
-                onkeydown: move |e: KeyboardEvent| {
-                    e.stop_propagation();
-                    if e.key() == Key::Escape {
-                        on_answer.call(None);
-                    }
-                },
-                h2 { id: "scope-title", "{title}" }
-                p { id: "scope-text", "{question}" }
-                div { class: "dialog-buttons",
-                    button { class: "btn accent", onmounted: move |e| async move { let _ = e.set_focus(true).await; },
-                        onclick: move |_| on_answer.call(Some(RecurrenceScope::Occurrence)), {text(S::Calendar_ThisOccurrence)} }
-                    button { class: "btn", onclick: move |_| on_answer.call(Some(RecurrenceScope::Series)), {text(S::Calendar_WholeSeries)} }
-                    button { class: "btn", onclick: move |_| on_answer.call(None), {text(S::Common_Cancel)} }
-                }
             }
         }
     }

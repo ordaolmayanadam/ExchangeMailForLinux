@@ -315,7 +315,6 @@ button:disabled{opacity:.45}
 .ag-error{margin:4px 12px}
 .agenda-body{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
 .undo button.undo-x{width:30px;padding:0;display:grid;place-items:center}
-.cal-detail{min-width:0}
 
 /* hafta ızgarası: saat sütunu 60 px, saat 48 px (C# WeekGridView) */
 .wg{--time-col:60px;flex:1;min-height:0;display:flex;flex-direction:column}
@@ -377,8 +376,42 @@ button:disabled{opacity:.45}
 .att-dot{width:8px;height:8px;border-radius:50%;flex:none}
 .att-dot.accepted{background:var(--success)}
 .att-dot.tentative{background:var(--status-tentative)}
-.att-dot.none{background:var(--muted)}
+.att-dot.noresponse{background:var(--muted)}
 .att-dot.declined{background:var(--importance)}
+
+/* etkinlik ayrıntısı: araç çubuğu, 44 px takvim yaprağı, hazırlık kartı, gövde */
+.cal-detail{min-width:0}
+.cd-bar{display:flex;align-items:center;gap:2px;padding:6px 8px;flex:none;min-height:44px;flex-wrap:wrap}
+.cd-answer-label{font-size:12px;color:var(--muted);margin:0 4px 0 8px}
+.btn.answer[aria-pressed=true]{background:var(--accent-soft);color:var(--accent-text)}
+.cd-content{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;padding:4px 24px 24px}
+.cd-head{flex:none;max-height:60%;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.cd-subject{margin:0;font-size:20px;font-weight:600;line-height:28px;overflow-wrap:anywhere;user-select:text}
+.cd-when{display:flex;gap:12px;align-items:center}
+.cal-leaf{width:44px;flex:none;align-self:flex-start;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;background:var(--field);overflow:hidden;text-align:center}
+.cal-leaf-month{background:var(--accent);color:var(--on-accent);font-size:12px;font-weight:600;padding:2px 0}
+.cal-leaf-day{font-size:20px;font-weight:600;padding-bottom:3px}
+.cd-when-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cd-when-line{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}
+.cd-relative{padding:1px 8px;border-radius:10px;background:var(--hover);font-size:12px;font-weight:600}
+.selectable{user-select:text}
+.cd-status{display:flex;gap:8px;align-items:center;font-size:13px}
+.st-dot{width:8px;height:8px;border-radius:50%;flex:none}
+.st-dot.free{background:var(--success)}
+.st-dot.conflict{background:var(--status-tentative)}
+.cd-card{margin-top:4px;padding:12px;border-radius:var(--ir);border:1px solid var(--line);background:var(--field);display:flex;flex-direction:column;gap:12px}
+.cd-people{display:flex;flex-direction:column;gap:4px}
+.cd-people-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.cd-people-head .att-pill{margin-top:0}
+.cd-marks{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px}
+.cd-mark{display:inline-flex;align-items:center;gap:6px;font-size:12px}
+.cd-optional{font-size:12px;font-weight:600;margin-top:4px}
+.cd-divider{height:1px;background:var(--line)}
+.cd-files{display:flex;flex-direction:column;gap:4px}
+.cd-file-list{max-height:168px;overflow:auto;display:flex;flex-direction:column;margin:0 -8px}
+.cd-file{display:flex;align-items:center;gap:8px;padding:4px 8px;border-radius:6px;text-align:left;min-width:0}
+.cd-file:hover{background:var(--hover)}
+.cd-body{flex:1;min-height:120px;border-radius:var(--ir);overflow:hidden;border:1px solid var(--line);background:var(--message-background)}
 
 /* onay penceresi */
 .scrim{position:fixed;inset:0;z-index:70;display:grid;place-items:center;background:color-mix(in srgb,var(--text) 25%,transparent)}

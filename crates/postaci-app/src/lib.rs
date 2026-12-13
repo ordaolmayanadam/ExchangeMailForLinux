@@ -166,6 +166,19 @@ mod tests {
     }
 
     #[test]
+    fn every_attendance_kind_has_its_colors() {
+        assert!(rule(".att-dot.accepted").contains("background:var(--success)"));
+        assert!(rule(".att-dot.tentative").contains("background:var(--status-tentative)"));
+        assert!(rule(".att-dot.noresponse").contains("background:var(--muted)"));
+        assert!(rule(".att-dot.declined").contains("background:var(--importance)"));
+    }
+
+    #[test]
+    fn the_calendar_page_is_44_px() {
+        assert_eq!(px(".cal-leaf", "width:"), 44.0);
+    }
+
+    #[test]
     fn the_calendar_columns_have_their_limits() {
         use crate::calendar::{DETAIL, SIDEBAR};
         assert_eq!((SIDEBAR.default, SIDEBAR.min, SIDEBAR.max), (316.0, 264.0, 480.0));
