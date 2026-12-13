@@ -201,6 +201,8 @@ GDK_BACKEND=x11 POSTACI_XKEYS=~/.cache/postaci-target/xkeys cargo run -q -p post
 | Kapatırken soru: başlık çubuğunun ve masaüstünün kapat düğmesi; İptal yazmaya döndürüyor, pencere görünür kalıyor | geçti (masaüstü düğmesi `keys` kipinde WM_DELETE_WINDOW ile) |
 | Yanıtla'da alıntı düzenleyiciye yükleniyor | geçti (`reply`) |
 | Gönder ve düzenleyiciden Ctrl+Enter: ileti Gönderilmiş Öğeler'de | geçti |
+| Pencerenin üstünden geçen bir sürükleme bitince bırakma alanı kapanıyor | geçti |
+| Özgün ileti yüklenirken metin yazı almıyor; yüklenince alıyor ve yanıtta imleç başta | geçti (varsayılan kip ve `reply`) |
 | Bir resim yapıştırma, Resim ekle düğmesi, dosya sürükleyip bırakma | denenmedi: pano resmi, masaüstünün dosya seçicisi (portal) ve dosya yöneticisinden sürükleme buradan sürülemiyor. Çekirdek tarafı testli (`a_picture_over_ten_megabytes_goes_as_a_file`, `pasted_pictures_become_inline_attachments`, `an_unreadable_file_is_reported_by_name`); kullanıcı denetimine kaldı |
 
 ### Görsel denetim

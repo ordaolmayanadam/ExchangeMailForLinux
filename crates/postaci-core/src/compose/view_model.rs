@@ -424,9 +424,11 @@ impl ComposeViewModel {
         let _ = self.inner.events.send(event);
     }
 
-    /// The window may close: nothing is being saved or sent. Closing then would leave the message half done.
+    /// The window may close: nothing is being saved or sent. Closing then would leave the message half done. While
+    /// the quoted original loads it may: [`discard`](Self::discard) waits for that draft and removes it.
     pub fn can_close(&self) -> bool {
-        !self.work().sending && !self.inner.state.read(|s| s.is_busy)
+        let saving = self.inner.state.read(|s| s.is_busy && !s.is_loading_original);
+        !saving && !self.work().sending
     }
 
     /// Called once the editor is ready. A reply or forward is saved as a draft right away so Exchange adds the
@@ -475,12 +477,19 @@ impl ComposeViewModel {
     }
 
     /// The window is closed without sending: a draft created only to show the original is removed. Not while a
-    /// send or save is under way: that draft is the message going out.
+    /// send or save is under way: that draft is the message going out. While the original loads, this returns once its
+    /// draft has arrived and is gone, so the window that closes afterwards leaves nothing behind.
     pub async fn discard(&self) {
         if !self.can_close() {
             return;
         }
         self.work().discarded = true;
+        let mut changes = self.inner.state.subscribe();
+        while self.inner.state.read(|s| s.is_loading_original) {
+            if changes.changed().await.is_err() {
+                break;
+            }
+        }
         self.delete_auto_draft().await;
     }
 
@@ -502,9 +511,11 @@ impl ComposeViewModel {
     /// Sends the message, after asking about a missing subject and a forgotten attachment. A second send while the
     /// first is on its way (Ctrl+Enter right after the click) does nothing; a failed one can be tried again.
     pub async fn send(&self) {
+        // As C#'s CanSubmit: nothing goes while the original loads or a save is on its way, or the draft would split.
+        let busy = self.inner.state.read(|s| s.is_busy);
         {
             let mut work = self.work();
-            if work.sending || work.sent {
+            if busy || work.sending || work.sent {
                 return;
             }
             work.sending = true;
@@ -943,6 +954,20 @@ impl ComposeViewModel {
         }
     }
 
+    /// A picture file from the desktop's picker: read off the event loop; one that cannot be read is said in the error
+    /// bar by name, and nothing goes in.
+    pub async fn picture_from_file(&self, path: &std::path::Path) -> Option<Picture> {
+        let owned = path.to_owned();
+        let read = tokio::task::spawn_blocking(move || std::fs::read(owned)).await.unwrap_or_else(|e| Err(std::io::Error::other(e)));
+        match read {
+            Ok(content) => Some(self.picture(file_name_of(&path.to_string_lossy()), content)),
+            Err(error) => {
+                self.attach_failed(&path.to_string_lossy(), &error);
+                None
+            }
+        }
+    }
+
     /// People for the name being typed last in a recipient field, from the directory; nothing for fewer than two
     /// letters, a typed address or when the server cannot answer.
     pub async fn suggest_recipients(&self, field_text: &str) -> Vec<MailboxAddress> {
@@ -1354,6 +1379,23 @@ mod tests {
         assert_eq!(s.attachments[0].content_id, None);
     }
 
+    #[tokio::test]
+    async fn an_unreadable_picture_file_is_reported_and_nothing_goes_in() {
+        let server = FakeEwsServer::new();
+        let vm = ComposeViewModel::new(session(&server), ComposeTarget::New);
+        let missing = std::env::temp_dir().join("postaci-yok-boyle-bir-klasor").join("plan.png");
+        assert_eq!(vm.picture_from_file(&missing).await, None);
+        let s = vm.state().snapshot();
+        assert!(s.error_message.unwrap().starts_with("plan.png eklenemedi: "));
+        assert!(s.attachments.is_empty());
+
+        let small = std::env::temp_dir().join(format!("postaci-resim-{}.png", std::process::id()));
+        std::fs::write(&small, [1u8, 2, 3]).unwrap();
+        let read = vm.picture_from_file(&small).await;
+        std::fs::remove_file(&small).unwrap();
+        assert!(matches!(read, Some(Picture::Inline(uri)) if uri.starts_with("data:image/png;base64,")));
+    }
+
     #[test]
     fn an_unreadable_file_is_reported_by_name() {
         let server = FakeEwsServer::new();
@@ -1696,6 +1738,60 @@ mod send_tests {
         assert!(vm.save_draft().await);
         vm.discard().await;
         assert_eq!(count(&server, "DeleteItem"), 0);
+    }
+
+    /// The forward above, with the server taking five seconds to make the draft that brings the original.
+    fn forward_with_a_slow_draft() -> (FakeEwsServer, ComposeViewModel, Arc<Editor>) {
+        let server = FakeEwsServer::new();
+        server.on("GetItem", &item_id_response("GetItem", "O", "o2"));
+        let created = postaci_ews::fake::envelope(&item_id_response("CreateItem", "D1", "k1"));
+        server.on_reply("CreateItem", FakeReply::After(Duration::from_secs(5), Box::new(FakeReply::Status(200, created))));
+        server
+            .on("UpdateItem", &item_id_response("UpdateItem", "D1", "k2"))
+            .on("GetItem", &forward_draft())
+            .on("GetAttachment", &ok_body("GetAttachment", LOGO))
+            .on("DeleteItem", &ok_body("DeleteItem", ""));
+        let o = MailDetail {
+            body: "<p>Özgün ileti</p>".into(),
+            ..original("Teklif", MailboxAddress { name: Some("Ali".into()), address: "ali@sirket.com".into() }, vec![], vec![])
+        };
+        let vm = ComposeViewModel::new(session(&server), ComposeTarget::Forward(o));
+        let editor = Editor::attach(&vm);
+        (server, vm, editor)
+    }
+
+    async fn while_the_original_loads(vm: &ComposeViewModel) -> tokio::task::JoinHandle<()> {
+        let preparing = tokio::spawn({
+            let vm = vm.clone();
+            async move { vm.prepare().await }
+        });
+        while !vm.state().read(|s| s.is_loading_original) {
+            tokio::task::yield_now().await;
+        }
+        preparing
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn sending_or_saving_while_the_original_loads_does_nothing() {
+        let (server, vm, _editor) = forward_with_a_slow_draft();
+        vm.set_to("ayse@sirket.com");
+        let preparing = while_the_original_loads(&vm).await;
+        vm.send().await;
+        assert!(!vm.save_draft().await);
+        preparing.await.unwrap();
+        assert_eq!(count(&server, "CreateItem"), 1, "only the draft that brings the original");
+        assert_eq!(count(&server, "SendItem"), 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn closing_while_the_original_loads_removes_its_draft_once_it_arrives() {
+        let (server, vm, _editor) = forward_with_a_slow_draft();
+        let preparing = while_the_original_loads(&vm).await;
+        assert!(vm.can_close(), "only a save or send holds the window");
+        vm.discard().await;
+        assert_eq!(count(&server, "DeleteItem"), 1, "the window closes after the draft is gone");
+        preparing.await.unwrap();
+        assert_eq!(count(&server, "DeleteItem"), 1);
     }
 
     #[tokio::test(start_paused = true)]

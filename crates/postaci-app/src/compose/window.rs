@@ -66,7 +66,9 @@ pub fn open(compose: ComposeViewModel) {
 }
 
 /// Closes the window for good; an automatic draft left unsent goes.
+/// Out of sight first: a draft still bringing the original is waited for and removed before the window goes.
 async fn finish(compose: &ComposeViewModel) {
+    window().set_visible(false);
     compose.discard().await;
     close_now();
 }

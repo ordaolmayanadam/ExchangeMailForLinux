@@ -130,6 +130,10 @@ impl EditorHandle {
         self.send(EditorCommand::FocusStart);
     }
 
+    pub fn set_editable(&self, on: bool) {
+        self.send(EditorCommand::SetEditable { on });
+    }
+
     pub fn insert_image(&self, data_uri: &str) {
         self.send(EditorCommand::InsertImage { src: data_uri.to_owned() });
     }
@@ -199,6 +203,8 @@ pub enum EditorCommand {
     GetHtml,
     /// The caret at the start of the text.
     FocusStart,
+    /// Whether the text takes typing: not while the quoted original is on its way (it would replace what is typed).
+    SetEditable { on: bool },
     /// A picture at the caret, as a data: URI.
     InsertImage { src: String },
     /// Text at the caret (an emoji); at the start when the text was never clicked.
@@ -371,8 +377,10 @@ pub fn Editor(handle: EditorHandle, compose: Shared<ComposeViewModel>, on_event:
                         spawn(async move {
                             let picked = rfd::AsyncFileDialog::new().add_filter(text(S::Editor_InsertImage), &PICTURE_TYPES).pick_file().await;
                             let Some(file) = picked else { return };
-                            let content = file.read().await;
-                            insert_picture(&compose, &handle, &file.file_name(), content);
+                            // rfd's FileHandle::read panics on an I/O error; this says it in the error bar instead.
+                            if let Some(Picture::Inline(data_uri)) = compose.0.picture_from_file(file.path()).await {
+                                handle.insert_image(&data_uri);
+                            }
                         });
                     }
                 }

@@ -282,11 +282,38 @@ async fn run(setup: Setup) -> bool {
             tokio::time::sleep(Duration::from_millis(200)).await;
         }
         all &= report("reply_quote_reaches_the_editor", quoted, &format!("{} chars of summary", subject.chars().count()));
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        js("const f = document.getElementById('compose-editor'); f.focus(); f.contentWindow.postMessage({ cmd: 'exec', name: 'insertText', value: 'tesekkurler' }, '*'); return true;").await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let html = frame_html().await;
+        all &= report("the_reply_takes_typing_at_the_start_once_the_quote_is_in", html.find("tesekkurler").is_some_and(|at| at < 40), "");
         return all;
     }
     if mode() == "keys" {
         return all & keys(&setup).await;
     }
+
+    // A drag that passes over the window and goes (out of the window, or a text drag that ends) takes the drop area
+    // with it: it must not stay over the text.
+    js("document.querySelector('.compose-bar').dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() })); return true;").await;
+    let shown = wait_js("return document.querySelectorAll('.drop-overlay').length == 1;", Duration::from_secs(2)).await;
+    let gone = shown && wait_js("return document.querySelectorAll('.drop-overlay').length == 0;", Duration::from_secs(3)).await;
+    all &= report("drop_area_goes_when_the_drag_does", gone, if shown { "" } else { "never shown" });
+
+    // While the quoted original is on its way the text takes no typing: the original replaces it when it comes.
+    let typing = |word: &str| format!("const f = document.getElementById('compose-editor'); f.focus(); f.contentWindow.postMessage({{ cmd: 'focus_start' }}, '*'); f.contentWindow.postMessage({{ cmd: 'exec', name: 'insertText', value: '{word}' }}, '*'); return true;");
+    compose.state().update(|s| s.is_loading_original = true);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    js(&typing("yazilmaz")).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let held = !frame_html().await.contains("yazilmaz");
+    compose.state().update(|s| s.is_loading_original = false);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    js(&typing("yazilir")).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let back = frame_html().await.contains("yazilir");
+    all &= report("the_text_waits_for_the_original", held && back, &format!("held {held}, back {back}"));
+    js("document.getElementById('compose-editor').contentWindow.postMessage({ cmd: 'set_html', html: '' }, '*'); return true;").await;
 
     // Suggestions: two letters of a colleague's name, ↓ and Enter.
     let name = demo.mailbox().people[0].name.clone();

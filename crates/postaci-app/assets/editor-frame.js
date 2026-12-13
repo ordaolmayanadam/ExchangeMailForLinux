@@ -129,6 +129,9 @@ document.addEventListener("DOMContentLoaded", () => {
       case "set_html":
         body.replaceChildren(clean(c.html));
         break;
+      case "set_editable":
+        body.contentEditable = c.on === true ? "true" : "false";
+        break;
       case "get_html":
         post({ kind: "html", html: body.innerHTML });
         break;

@@ -24,6 +24,10 @@ use tokio::sync::{mpsc, oneshot};
 /// How long the editor has to load before the window says it could not.
 const EDITOR_LOAD_WAIT: Duration = Duration::from_secs(15);
 
+/// A drag sends dragover every few dozen milliseconds while over the window; this long without one, it has left, been
+/// dropped elsewhere or ended.
+const DRAG_QUIET: Duration = Duration::from_millis(300);
+
 /// A question the view model asks while sending.
 enum Question {
     Attachment(String, oneshot::Sender<AttachmentChoice>),
@@ -108,10 +112,42 @@ pub fn ComposeView(compose: Shared<ComposeViewModel>, handle: EditorHandle, save
     let state = use_model(compose.0.state());
     let mut question = use_signal(|| Option::<Question>::None);
     let mut dragging = use_signal(|| false);
+    // The drop area shows while drags pass over the window and goes once they stop: no dragleave can be trusted to
+    // come (leaving the window, a text drag ending in the subject).
+    let mut drags = use_signal(|| 0u64);
+    let mut drag_over = move || {
+        dragging.set(true);
+        let seen = *drags.peek() + 1;
+        drags.set(seen);
+        spawn(async move {
+            tokio::time::sleep(DRAG_QUIET).await;
+            if *drags.peek() == seen {
+                dragging.set(false);
+            }
+        });
+    };
     let mut ready = use_signal(|| false);
     let mut editor_failed = use_signal(|| false);
 
     // Opening (C# `ComposeWindow`): the questions, the editor's text and focus, the MailTips, then the quoted original.
+    // While the quoted original is on its way the text takes no typing (it would be replaced); once it is in, a reply's
+    // caret goes back to the start, as when the window opened.
+    let loading = state.is_loading_original;
+    let focus_text = matches!(state.mode, ComposeMode::Reply | ComposeMode::ReplyAll) || state.is_editing_draft;
+    let mut was_loading = use_signal(|| false);
+    let h_edit = handle.clone();
+    use_effect(use_reactive!(|loading| {
+        h_edit.set_editable(!loading);
+        if loading {
+            was_loading.set(true);
+        } else if *was_loading.peek() {
+            was_loading.set(false);
+            if focus_text {
+                h_edit.focus_start();
+            }
+        }
+    }));
+
     let (c, h) = (compose.clone(), handle.clone());
     use_hook(move || {
         connect_questions(&c.0, &h, question);
@@ -168,7 +204,7 @@ pub fn ComposeView(compose: Shared<ComposeViewModel>, handle: EditorHandle, save
             }
             EditorEvent::Key { key, ctrl: true, .. } if key == "Enter" => send(&c),
             EditorEvent::Key { key, ctrl: true, .. } if key.eq_ignore_ascii_case("s") => save(&c),
-            EditorEvent::DragFiles => dragging.set(true),
+            EditorEvent::DragFiles => drag_over(),
             _ => {}
         }
     };
@@ -228,12 +264,11 @@ pub fn ComposeView(compose: Shared<ComposeViewModel>, handle: EditorHandle, save
         div { class: "compose", onkeydown: on_key,
             ondragover: move |e| {
                 e.prevent_default();
-                if !dragging() {
-                    dragging.set(true);
-                }
+                drag_over();
             },
             div { class: "compose-bar",
-                button { class: "btn accent", title: "{text(S::Compose_Send)} (Ctrl+Enter)", onclick: move |_| send(&c_send),
+                // As C#'s CanSubmit: not while the original loads or a save or send is on its way.
+                button { class: "btn accent", title: "{text(S::Compose_Send)} (Ctrl+Enter)", disabled: state.is_busy, onclick: move |_| send(&c_send),
                     Icon { name: "send", size: 16 }
                     {text(S::Compose_Send)}
                 }
@@ -242,7 +277,7 @@ pub fn ComposeView(compose: Shared<ComposeViewModel>, handle: EditorHandle, save
                     Icon { name: "paperclip", size: 16 }
                     {text(S::Compose_Attach)}
                 }
-                button { class: "btn ghost", title: "{text(S::Compose_SaveDraft)} (Ctrl+S)", onclick: move |_| save(&c_save),
+                button { class: "btn ghost", title: "{text(S::Compose_SaveDraft)} (Ctrl+S)", disabled: state.is_busy, onclick: move |_| save(&c_save),
                     Icon { name: "save", size: 16 }
                     {text(S::Compose_SaveDraft)}
                 }
@@ -309,8 +344,10 @@ pub fn ComposeView(compose: Shared<ComposeViewModel>, handle: EditorHandle, save
                     // Where to drop files, over the editor (the attachment area shows only once there are some).
                     if dragging() {
                         div { class: "drop-overlay",
-                            ondragover: move |e| e.prevent_default(),
-                            ondragleave: move |_| dragging.set(false),
+                            ondragover: move |e| {
+                                e.prevent_default();
+                                drag_over();
+                            },
                             ondrop: move |e| {
                                 e.prevent_default();
                                 dragging.set(false);
