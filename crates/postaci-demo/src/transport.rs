@@ -1016,11 +1016,12 @@ mod tests {
         let client = transport.client();
         let invitation = transport.mailbox().messages.iter().find(|m| m.item_class == "IPM.Schedule.Meeting.Request").unwrap().clone();
         client.respond_to_meeting(&ItemId::new(invitation.id.clone(), None), MeetingResponse::Tentative, true).await.unwrap();
-        let mailbox = transport.mailbox();
-        assert_eq!(mailbox.messages.iter().find(|m| m.id == invitation.id).unwrap().folder_id, "deleteditems");
-        let meeting = mailbox.events.iter().find(|e| Some(&e.id) == invitation.meeting_event_id.as_ref()).unwrap();
-        assert_eq!((meeting.my_response, meeting.free_busy), ("Tentative", "Tentative"));
-        drop(mailbox);
+        {
+            let mailbox = transport.mailbox();
+            assert_eq!(mailbox.messages.iter().find(|m| m.id == invitation.id).unwrap().folder_id, "deleteditems");
+            let meeting = mailbox.events.iter().find(|e| Some(&e.id) == invitation.meeting_event_id.as_ref()).unwrap();
+            assert_eq!((meeting.my_response, meeting.free_busy), ("Tentative", "Tentative"));
+        }
         // An event in the calendar takes the answer as well.
         let (start, end) = week((2026, 10, 26));
         let lunch = client.find_appointments(start, end).await.unwrap().into_iter().find(|e| e.subject == "Öğle yemeği").unwrap();

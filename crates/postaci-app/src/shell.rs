@@ -4,6 +4,7 @@
 
 use crate::args::Args;
 use crate::bind::use_model;
+use crate::calendar::CalendarPage;
 use crate::icons::{svg, Icon};
 use crate::mail::MailPage;
 use crate::pages::login::LoginPage;
@@ -16,6 +17,7 @@ use crate::window::ButtonLayout;
 use dioxus::prelude::*;
 use postaci_core::app_info;
 use postaci_core::auto_reply::AutoReplyViewModel;
+use postaci_core::calendar::view_model::{CalendarNotice, CalendarViewModel};
 use postaci_core::login::LoginViewModel;
 use postaci_core::mail::main::{MailEvent, MainViewModel};
 use postaci_core::mail::watcher::MailboxWatcher;
@@ -23,6 +25,7 @@ use postaci_core::preferences::UserPreferences;
 use postaci_core::session::MailSession;
 use postaci_core::strings::{text, S};
 use postaci_core::theme::default_palette;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -98,12 +101,13 @@ fn poll_interval(preferences: &UserPreferences) -> Duration {
 fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>) -> Element {
     let mail = use_hook(|| Shared(Arc::new(MainViewModel::new(session.0.clone()))));
     let auto_reply = use_hook(|| Shared(Arc::new(AutoReplyViewModel::new(session.0.clone()))));
+    let calendar = use_hook(|| Shared(Arc::new(CalendarViewModel::new(session.0.clone()))));
     let mut page = use_signal(|| Page::Mail);
     let mut nav_open = use_signal(|| false);
-    let (m, a, s) = (mail.clone(), auto_reply.clone(), session.clone());
+    let (m, a, s, c) = (mail.clone(), auto_reply.clone(), session.clone(), calendar.clone());
     // Kept for as long as the shell is shown; dropping it stops the streaming connection.
     let _watcher = use_hook(move || {
-        let (mail, auto_reply, session) = (m, a, s);
+        let (mail, auto_reply, session, calendar) = (m, a, s, c);
         // Preferences the page changes (column widths, conversation view, search scope…) go to disk a moment later,
         // once for a burst of changes.
         let saved = session.preferences.clone();
@@ -120,32 +124,66 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
         spawn(async move { first.initialize().await });
         let reply = auto_reply.clone();
         spawn(async move { reply.load().await });
+        // A refused password, from the mail or the calendar, goes back to the sign-in page once.
+        let refused = Arc::new(AtomicBool::new(false));
         let mut events = mail.events();
+        let (shown, told) = (calendar.clone(), refused.clone());
         spawn(async move {
             while let Some(event) = crate::bind::next_event(&mut events).await {
-                if let MailEvent::PasswordRefused = event {
-                    on_password_refused.call(());
-                    break;
+                match event {
+                    MailEvent::PasswordRefused => {
+                        if !told.swap(true, Ordering::SeqCst) {
+                            on_password_refused.call(());
+                        }
+                        break;
+                    }
+                    // "Takvimde göster" on a meeting message.
+                    MailEvent::ShowInCalendar { item_id, start } => {
+                        page.set(Page::Calendar);
+                        let calendar = shown.clone();
+                        spawn(async move {
+                            calendar.initialize().await;
+                            calendar.show_event(&item_id, start).await;
+                        });
+                    }
+                    _ => {}
                 }
             }
         });
+        let mut notices = calendar.notices();
+        spawn(async move {
+            if let Some(CalendarNotice::PasswordRefused) = crate::bind::next_event(&mut notices).await
+                && !refused.swap(true, Ordering::SeqCst)
+            {
+                on_password_refused.call(());
+            }
+        });
         // The poll: also loads what could not be loaded while offline.
-        let polled = mail.clone();
+        let (polled, polled_calendar) = (mail.clone(), calendar.clone());
         let interval = poll_interval(&session.preferences.snapshot());
         spawn(async move {
             let mut ticks = tokio::time::interval_at(tokio::time::Instant::now() + interval, interval);
             loop {
                 ticks.tick().await;
                 if polled.state().read(|s| s.is_offline) { polled.reconnect().await } else { polled.background_refresh().await; }
+                // Nothing until the calendar was opened (its view model checks that itself).
+                polled_calendar.background_refresh().await;
             }
         });
         // Exchange's own notifications refresh at once; the poll above stays as the fallback.
         let watched = mail.0.as_ref().clone();
+        let watched_calendar = calendar.0.as_ref().clone();
         let watcher = Arc::new(MailboxWatcher::start(session.client.clone(), move |events| {
             if watched.concerns_mail(&events) {
                 let mail = watched.clone();
                 tokio::spawn(async move { mail.background_refresh().await });
             }
+            let calendar = watched_calendar.clone();
+            tokio::spawn(async move {
+                if calendar.concerns_calendar(&events).await {
+                    calendar.background_refresh().await;
+                }
+            });
         }));
         // A lost connection shows in the folder pane; when the server answers again, what could not load loads now.
         let mut reachability = session.client.reachability();
@@ -174,8 +212,9 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
         let Some(command) = shortcuts::handle(press) else { return };
         e.prevent_default();
         match command {
-            // Calendar and Contacts come with their stages; their keys do nothing until then.
             Command::GoTo(Page::Mail) => page.set(Page::Mail),
+            Command::GoTo(Page::Calendar) => page.set(Page::Calendar),
+            // Contacts and Settings come with their stages; their keys do nothing until then.
             Command::GoTo(_) => {}
             Command::GoToInbox => {
                 page.set(Page::Mail);
@@ -196,7 +235,8 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
                 button { class: if page() == Page::Mail { "rail-item on" } else { "rail-item" }, title: text(S::Nav_Mail),
                     "aria-current": if page() == Page::Mail { "page" } else { "false" }, onclick: move |_| page.set(Page::Mail),
                     Icon { name: "mail", size: 18 } span { class: "rail-label", {text(S::Nav_Mail)} } }
-                button { class: "rail-item", title: text(S::Nav_Calendar), disabled: true,
+                button { class: if page() == Page::Calendar { "rail-item on" } else { "rail-item" }, title: text(S::Nav_Calendar),
+                    "aria-current": if page() == Page::Calendar { "page" } else { "false" }, onclick: move |_| page.set(Page::Calendar),
                     Icon { name: "calendar-days", size: 18 } span { class: "rail-label", {text(S::Nav_Calendar)} } }
                 button { class: "rail-item", title: text(S::Nav_Contacts), disabled: true,
                     Icon { name: "users", size: 18 } span { class: "rail-label", {text(S::Nav_Contacts)} } }
@@ -218,6 +258,7 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
                 div { class: "page-host",
                     match page() {
                         Page::Mail => rsx! { MailPage { mail: mail.clone() } },
+                        Page::Calendar => rsx! { CalendarPage { calendar: calendar.clone() } },
                         _ => rsx! {},
                     }
                 }
@@ -228,8 +269,15 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
 
 /// F6 / Shift+F6: the page says which pane has the focus, the next one gets it.
 async fn move_focus(forward: bool) {
-    const PANES: [(Pane, &str); 4] =
-        [(Pane::Navigation, "navigation"), (Pane::Folders, "folders"), (Pane::List, "list"), (Pane::Reading, "reading")];
+    const PANES: [(Pane, &str); 7] = [
+        (Pane::Navigation, "navigation"),
+        (Pane::Folders, "folders"),
+        (Pane::List, "list"),
+        (Pane::Reading, "reading"),
+        (Pane::Month, "month"),
+        (Pane::Agenda, "agenda"),
+        (Pane::Detail, "detail"),
+    ];
     let mut eval = document::eval(
         "const p = document.activeElement && document.activeElement.closest('[data-pane]');
          const present = [...document.querySelectorAll('[data-pane]')].map(e => e.dataset.pane);

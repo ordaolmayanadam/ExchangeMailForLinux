@@ -26,6 +26,12 @@ pub enum Pane {
     Folders,
     List,
     Reading,
+    /// The calendar's small month.
+    Month,
+    /// The calendar's week, day or month.
+    Agenda,
+    /// The selected event's details.
+    Detail,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -126,6 +132,28 @@ pub fn mail(press: KeyPress<'_>, focus: Focus) -> Option<MailCommand> {
     })
 }
 
+/// The calendar page's commands (C# `CalendarPage`'s accelerators).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CalendarCommand {
+    Refresh,
+    /// Esc: the details close.
+    CloseDetail,
+    Undo,
+}
+
+/// The calendar page's command for a key press.
+pub fn calendar(press: KeyPress<'_>, focus: Focus) -> Option<CalendarCommand> {
+    if press.alt || press.shift {
+        return None;
+    }
+    match (press.ctrl, press.key) {
+        (false, "F5") => Some(CalendarCommand::Refresh),
+        (false, "Escape") => Some(CalendarCommand::CloseDetail),
+        (true, "z" | "Z") if focus != Focus::Text => Some(CalendarCommand::Undo),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -160,6 +188,30 @@ mod tests {
         assert_eq!(next_pane(&mail, List, false), Folders);
         // A pane the page does not have (the reading pane closed, say) starts from the first.
         assert_eq!(next_pane(&[Navigation, Folders, List], Reading, true), Navigation);
+    }
+
+    #[test]
+    fn calendar_keys() {
+        use CalendarCommand::*;
+        let key = |key: &str, ctrl: bool, focus: Focus| calendar(KeyPress { key, ctrl, shift: false, alt: false }, focus);
+        assert_eq!(key("F5", false, Focus::Other), Some(Refresh));
+        assert_eq!(key("Escape", false, Focus::Other), Some(CloseDetail));
+        assert_eq!(key("z", true, Focus::Other), Some(Undo));
+        assert_eq!(key("Z", true, Focus::List), Some(Undo));
+        // While typing, Ctrl+Z undoes the typing.
+        assert_eq!(key("z", true, Focus::Text), None);
+        assert_eq!(key("F5", true, Focus::Other), None);
+        assert_eq!(calendar(KeyPress { key: "F5", ctrl: false, shift: false, alt: true }, Focus::Other), None);
+        assert_eq!(key("d", true, Focus::Other), None);
+    }
+
+    #[test]
+    fn f6_goes_through_the_calendar_panes_too() {
+        use Pane::*;
+        let calendar = [Navigation, Month, Agenda, Detail];
+        assert_eq!(next_pane(&calendar, Agenda, true), Detail);
+        assert_eq!(next_pane(&calendar, Detail, true), Navigation);
+        assert_eq!(next_pane(&[Navigation, Month, Agenda], Detail, false), Navigation);
     }
 
     fn mail_key(key: &str, ctrl: bool, shift: bool, focus: Focus) -> Option<MailCommand> {

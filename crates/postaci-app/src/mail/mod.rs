@@ -50,6 +50,10 @@ type Question = (Confirmation, oneshot::Sender<bool>);
 pub struct Asker(mpsc::UnboundedSender<Question>);
 
 impl Asker {
+    pub(crate) fn new(questions: mpsc::UnboundedSender<Question>) -> Asker {
+        Asker(questions)
+    }
+
     /// Yes (go ahead) or no; no when the page is gone.
     pub async fn ask(&self, question: Confirmation) -> bool {
         let (answer, answered) = oneshot::channel();
@@ -255,7 +259,7 @@ fn run(mail: &Shared<MainViewModel>, mut ui: MailUi, command: MailCommand, e: &K
 
 /// A splitter between two columns: dragged with the mouse, or moved 10 px with ← → (C# `GridSplitter`).
 #[component]
-fn Splitter(column: Column, width: Signal<f64>, label: String, on_start: EventHandler<f64>, on_saved: EventHandler<f64>) -> Element {
+pub(crate) fn Splitter(column: Column, width: Signal<f64>, label: String, on_start: EventHandler<f64>, on_saved: EventHandler<f64>) -> Element {
     rsx! {
         div { class: "split", role: "separator", tabindex: "0", "aria-orientation": "vertical", "aria-label": "{label}",
             "aria-valuenow": "{width().round()}", "aria-valuemin": "{column.min}", "aria-valuemax": "{column.max}",

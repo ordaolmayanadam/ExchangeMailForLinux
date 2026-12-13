@@ -306,7 +306,7 @@ impl CalendarViewModel {
                 CalendarEntry { event: e, day }
             })
             .collect();
-        let reload = self.inner.state.update(|s| {
+        self.inner.state.update(|s| {
             let before = s.selected_entry().map(|e| e.event.clone());
             s.events = entries;
             let again = s.selected_entry().map(|e| e.event.clone());
@@ -325,8 +325,7 @@ impl CalendarViewModel {
             s.busy_days.extend(busy);
             s.redraws += 1;
             reload
-        });
-        reload
+        })
     }
 
     /// Selects an event and reads its details; none closes them. The latest selection wins.
@@ -786,7 +785,7 @@ mod tests {
     }
 
     fn view_bounds(server: &FakeEwsServer) -> (String, String) {
-        let r = server.requests().into_iter().filter(|r| r.local() == "FindItem").next_back().unwrap();
+        let r = server.requests().into_iter().rfind(|r| r.local() == "FindItem").unwrap();
         let view = r.descendants().into_iter().find(|e| e.local() == "CalendarView").unwrap();
         (view.attr_value("StartDate").unwrap().to_owned(), view.attr_value("EndDate").unwrap().to_owned())
     }
@@ -843,7 +842,7 @@ mod tests {
         vm.delete().await;
         // I organize it, so the question is about cancelling, and it is the confirmation as well.
         assert_eq!(*asked.lock().unwrap(), vec![text(S::Calendar_RecurringCancelTitle).to_owned()]);
-        let master_asked = server.requests().into_iter().filter(|r| r.local() == "GetItem").next_back().unwrap();
+        let master_asked = server.requests().into_iter().rfind(|r| r.local() == "GetItem").unwrap();
         assert!(master_asked.descendants().iter().any(|e| e.local() == "RecurringMasterItemId" && e.attr_value("OccurrenceId") == Some("W2")));
         let delete = server.request("DeleteItem");
         assert_eq!(delete.attr_value("SendMeetingCancellations"), Some("SendToAllAndSaveCopy"));
@@ -968,7 +967,7 @@ mod tests {
         vm.delete().await;
         server.on("MoveItem", &moved("A2")).on("FindItem", &calendar_view(&[planning(), budget()]));
         vm.undo().await;
-        let back = server.requests().into_iter().filter(|r| r.local() == "MoveItem").next_back().unwrap();
+        let back = server.requests().into_iter().rfind(|r| r.local() == "MoveItem").unwrap();
         assert!(back.descendants().iter().any(|e| e.local() == "ItemId" && e.attr_value("Id") == Some("A-DEL")));
         assert!(back.descendants().iter().any(|e| e.local() == "DistinguishedFolderId" && e.attr_value("Id") == Some("calendar")));
         assert!(vm.state().read(|s| s.undo.is_none()));

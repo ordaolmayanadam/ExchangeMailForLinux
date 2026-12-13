@@ -3,6 +3,7 @@
 
 pub mod args;
 pub mod bind;
+pub mod calendar;
 pub mod compose;
 pub mod desktop;
 pub mod font;
@@ -124,6 +125,22 @@ mod tests {
     #[test]
     fn the_drop_overlay_is_dashed_in_the_accent() {
         assert!(rule(".drop-overlay").contains("dashed var(--accent)"));
+    }
+
+    #[test]
+    fn the_small_month_marks_busy_days_with_the_unread_color() {
+        assert!(rule(".mm-dot").contains("background:var(--unread)"));
+        assert!(rule(".mm-day.today .mm-dot").contains("background:var(--on-accent)"));
+        assert_eq!(px(".mm-dot", "width:"), 4.0);
+    }
+
+    #[test]
+    fn the_calendar_columns_have_their_limits() {
+        use crate::calendar::{DETAIL, SIDEBAR};
+        assert_eq!((SIDEBAR.default, SIDEBAR.min, SIDEBAR.max), (316.0, 264.0, 480.0));
+        assert_eq!((DETAIL.default, DETAIL.min, DETAIL.max), (400.0, 280.0, 900.0));
+        assert_eq!(SIDEBAR.restored(0), 316.0);
+        assert_eq!(DETAIL.restored(0), 400.0);
     }
 
     #[test]
