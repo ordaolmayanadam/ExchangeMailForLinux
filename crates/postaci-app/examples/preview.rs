@@ -81,7 +81,8 @@ async fn main() {
     dom.rebuild_in_place();
     let body = dioxus_ssr::render(&dom);
     let html = format!(
-        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>{}</style></head><body><div id=\"main\">{body}</div></body></html>",
+        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>{}{}</style></head><body><div id=\"main\">{body}</div></body></html>",
+        postaci_app::font::font_face_css(),
         postaci_app::APP_CSS
     );
     std::fs::write(&out, html).unwrap();

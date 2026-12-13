@@ -36,7 +36,7 @@ fn main() {
         )
         .with_menu(None)
         .with_disable_context_menu(true)
-        .with_custom_head(format!("<style>{APP_CSS}</style>"))
+        .with_custom_head(format!("<style>{}{APP_CSS}</style>", postaci_app::font::font_face_css()))
         // The message frame's pictures and attachments; the frame never leaves its own document.
         .with_asynchronous_custom_protocol("postaci", |_id, request, responder| protocol::handle(request, responder))
         .with_navigation_handler(protocol::allow_navigation);

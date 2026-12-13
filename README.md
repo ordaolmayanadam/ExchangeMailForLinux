@@ -63,3 +63,5 @@ C# yöntemleriyle Rust işlevlerinin eşleşmesi: [docs/ews-eslesme.md](docs/ews
 ## Lisans
 
 MIT. Bkz. [LICENSE](LICENSE).
+
+Arayüz yazı tipi Plus Jakarta Sans uygulamayla birlikte gelir; SIL Open Font License 1.1 ile dağıtılır: [crates/postaci-app/assets/fonts/OFL.txt](crates/postaci-app/assets/fonts/OFL.txt).

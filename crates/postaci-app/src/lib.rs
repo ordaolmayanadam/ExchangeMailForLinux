@@ -4,6 +4,7 @@
 pub mod args;
 pub mod bind;
 pub mod desktop;
+pub mod font;
 pub mod icons;
 pub mod pages;
 pub mod session;
@@ -28,6 +29,11 @@ mod tests {
     fn rule(selector: &str) -> &'static str {
         let start = APP_CSS.find(&format!("\n{selector}{{")).unwrap_or_else(|| panic!("no rule {selector}")) + selector.len() + 2;
         &APP_CSS[start..start + APP_CSS[start..].find('}').unwrap()]
+    }
+
+    #[test]
+    fn the_window_text_uses_the_interface_font() {
+        assert!(rule(".win").contains("font-family:var(--ui-font)"));
     }
 
     #[test]
