@@ -2,23 +2,31 @@
 //! sending are in the second half of this file.
 
 use super::html::{
-    data_uri, guess_content_type, plain_text_to_html, signature_html, MAX_INLINE_PICTURE_BYTES,
+    data_uri, extract_head, extract_inline_images, guess_content_type, plain_text_to_html, replace_content_id, signature_html,
+    wrap_composed_html, NewPicture, MAX_INLINE_PICTURE_BYTES, MAX_LOADED_IMAGE_BYTES,
 };
+use super::reminder;
 use super::mail_tips;
 use super::recipients::{self, format_recipient, RecipientMark};
 use crate::diagnostics;
 use crate::error_text::{describe, kind};
-use crate::format::mail_format::{file_size, header_date};
+use crate::format::culture;
+use crate::format::mail_format::{file_size, header_date, short_time};
 use crate::format::recipients::{last_token, parse, parse_named};
-use crate::message_html::extract_body_html;
+use crate::message_html::{extract_body_html, references_content_id};
 use crate::model::Model;
 use crate::session::MailSession;
 use crate::strings::{fmt, text, S};
 use postaci_ews::model::{
-    AttachmentInfo, ComposeMode, Importance, ItemId, MailDetail, MailboxAddress, OutgoingAttachment, RecipientMailTips,
+    AttachmentInfo, ComposeMode, DeleteMode, Importance, ItemId, MailDetail, MailboxAddress, OutgoingAttachment,
+    OutgoingMessage, RecipientMailTips,
 };
-use postaci_ews::EwsClient;
+use postaci_ews::{EwsClient, EwsError};
+use super::reminder::AttachmentChoice;
+use crate::mail::main::{Confirmation, ConfirmFn};
 use std::collections::HashMap;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tokio::sync::broadcast;
@@ -29,6 +37,12 @@ const FORWARD_PREFIXES: [&str; 5] = ["İLT:", "ILT:", "FW:", "FWD:", "WG:"];
 
 /// Recipient warnings are asked for once typing has paused this long, so a half-typed address is not sent.
 const MAIL_TIPS_DELAY: Duration = Duration::from_millis(800);
+
+/// Reads the editor's current HTML; supplied by the window.
+pub type BodyReaderFn = Arc<dyn Fn() -> Pin<Box<dyn Future<Output = String> + Send>> + Send + Sync>;
+
+/// Asks whether to add the attachment the message mentions (the word found); supplied by the window.
+pub type AskAttachmentFn = Arc<dyn Fn(String) -> Pin<Box<dyn Future<Output = AttachmentChoice> + Send>> + Send + Sync>;
 
 /// What the window writes: a new message, or a reply or forward of the message it needs (the type says so, where
 /// C# checked it at run time).
@@ -175,6 +189,7 @@ struct Inner {
     session: Arc<MailSession>,
     /// The message replied to or forwarded.
     original: Option<MailDetail>,
+    reference_id: Option<ItemId>,
     initial_html: String,
     state: Model<ComposeState>,
     events: broadcast::Sender<ComposeEvent>,
@@ -197,6 +212,63 @@ struct Work {
     tips_gen: u64,
     tips_wait: Option<AbortHandle>,
     original_attachments_added: bool,
+    read_body: Option<BodyReaderFn>,
+    ask_attachment: Option<AskAttachmentFn>,
+    confirm: Option<ConfirmFn>,
+    /// The draft was created only to show the quoted original; it is deleted if the window is discarded.
+    is_auto_draft: bool,
+    /// The window was discarded; a draft still being created is removed when it arrives.
+    discarded: bool,
+    /// <head> of the draft (the original's styles), put back around the editor's body when saving.
+    body_head: Option<String>,
+    /// Pictures shown in the editor as data: URIs, by content id; turned back into cid: when saving.
+    inline_images: HashMap<String, String>,
+    /// The draft's attachments behind inline_images, by content id; removed with their picture.
+    inline_attachment_ids: HashMap<String, String>,
+    /// Pictures added in the editor that go out with the message being saved.
+    new_pictures: Vec<NewPicture>,
+    /// A send is under way: from reading the body until the server answers.
+    sending: bool,
+    sent: bool,
+    password_told: bool,
+}
+
+impl Work {
+    /// The pictures just saved with the draft are now its attachments: the editor keeps showing them as data: URIs,
+    /// which later saves turn back into the same cid: references instead of attaching them again.
+    fn keep_new_pictures(&mut self) {
+        for p in std::mem::take(&mut self.new_pictures) {
+            if let Some(cid) = p.attachment.content_id {
+                self.inline_images.insert(cid, p.data_uri);
+            }
+        }
+    }
+
+    /// Notes which of the draft's attachments the editor's pictures are; pictures whose attachment is gone are
+    /// forgotten.
+    fn remember_inline_attachments(&mut self, saved: &MailDetail) {
+        self.inline_attachment_ids.clear();
+        for a in saved.attachments.iter().filter(|a| !a.is_item_attachment) {
+            let Some(cid) = a.content_id.as_deref().map(|c| c.trim_matches(|c| c == '<' || c == '>')).filter(|c| !c.is_empty()) else {
+                continue;
+            };
+            if self.inline_images.contains_key(cid) {
+                self.inline_attachment_ids.insert(cid.to_owned(), a.id.clone());
+            }
+        }
+        let known = &self.inline_attachment_ids;
+        self.inline_images.retain(|cid, _| known.contains_key(cid));
+    }
+
+    /// The editor's HTML with its pictures as cid: references: those already on the draft point to their
+    /// attachment, new ones become inline attachments (`new_pictures`).
+    fn outgoing_html(&mut self, mut html: String) -> String {
+        for (cid, data) in &self.inline_images {
+            html = html.replace(data.as_str(), &format!("cid:{cid}"));
+        }
+        self.new_pictures.clear();
+        extract_inline_images(&html, &mut self.new_pictures)
+    }
 }
 
 /// "A; B; " for a prefilled field: the trailing separator leaves the caret after the last pill.
@@ -299,6 +371,7 @@ impl ComposeViewModel {
 
         ComposeViewModel {
             inner: Arc::new(Inner {
+                reference_id: original.as_ref().map(|o| o.item_id.clone()),
                 original,
                 session,
                 initial_html,
@@ -332,6 +405,309 @@ impl ComposeViewModel {
 
     fn work(&self) -> MutexGuard<'_, Work> {
         self.inner.work.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn set_read_body(&self, f: BodyReaderFn) {
+        self.work().read_body = Some(f);
+    }
+
+    pub fn set_ask_attachment(&self, f: AskAttachmentFn) {
+        self.work().ask_attachment = Some(f);
+    }
+
+    /// Asks before sending without a subject.
+    pub fn set_confirm(&self, f: ConfirmFn) {
+        self.work().confirm = Some(f);
+    }
+
+    fn emit(&self, event: ComposeEvent) {
+        let _ = self.inner.events.send(event);
+    }
+
+    /// The window may close: nothing is being saved or sent. Closing then would leave the message half done.
+    pub fn can_close(&self) -> bool {
+        !self.work().sending && !self.inner.state.read(|s| s.is_busy)
+    }
+
+    /// Called once the editor is ready. A reply or forward is saved as a draft right away so Exchange adds the
+    /// quoted original (and, for a forward, its attachments), which then appears in the editor; a draft being edited
+    /// gets its inline pictures and styles. Failure leaves the window usable: Exchange then adds the original when
+    /// sending.
+    pub async fn prepare(&self) {
+        let source = self.work().draft_source.take();
+        if let Some(source) = source {
+            let html = self.to_editor_html(&source).await;
+            self.emit(ComposeEvent::BodyReplaced(html));
+            return;
+        }
+        let mode = self.inner.state.read(|s| s.mode);
+        if mode == ComposeMode::New || self.work().draft_id.is_some() {
+            return;
+        }
+        let Some(message) = self.build_message(false).await else { return };
+        self.inner.state.update(|s| s.is_loading_original = true);
+        self.run(async {
+            let id = self.client().save_draft(&message).await?;
+            let discarded = {
+                let mut work = self.work();
+                work.draft_id = Some(id);
+                work.is_auto_draft = true;
+                work.keep_new_pictures();
+                work.discarded
+            };
+            self.inner.state.update(|s| s.is_response = false);
+            if discarded {
+                self.delete_auto_draft().await;
+                return Ok(());
+            }
+            if let Err(e) = self.reload_draft(true).await {
+                // Without the body in the editor, sending would overwrite the quote: let Exchange add the original
+                // at send time, as if no draft had been made.
+                self.delete_auto_draft().await;
+                self.work().draft_id = None;
+                self.inner.state.update(|s| s.is_response = true);
+                return Err(e);
+            }
+            Ok(())
+        })
+        .await;
+        self.inner.state.update(|s| s.is_loading_original = false);
+    }
+
+    /// The window is closed without sending: a draft created only to show the original is removed. Not while a
+    /// send or save is under way: that draft is the message going out.
+    pub async fn discard(&self) {
+        if !self.can_close() {
+            return;
+        }
+        self.work().discarded = true;
+        self.delete_auto_draft().await;
+    }
+
+    async fn delete_auto_draft(&self) {
+        let id = {
+            let mut work = self.work();
+            if !work.is_auto_draft {
+                return;
+            }
+            work.is_auto_draft = false;
+            work.draft_id.clone()
+        };
+        if let Some(id) = id {
+            // On failure it stays in Drafts; nothing is lost.
+            let _ = self.client().delete_items(&[id], DeleteMode::SoftDelete).await;
+        }
+    }
+
+    /// Sends the message, after asking about a missing subject and a forgotten attachment. A second send while the
+    /// first is on its way (Ctrl+Enter right after the click) does nothing; a failed one can be tried again.
+    pub async fn send(&self) {
+        {
+            let mut work = self.work();
+            if work.sending || work.sent {
+                return;
+            }
+            work.sending = true;
+        }
+        let sent = self.send_once().await;
+        let mut work = self.work();
+        work.sending = false;
+        work.sent = sent;
+        if sent {
+            work.is_auto_draft = false; // it is the message that went
+        }
+    }
+
+    async fn send_once(&self) -> bool {
+        let Some(message) = self.build_message(true).await else { return false };
+        let (confirm, ask) = {
+            let work = self.work();
+            (work.confirm.clone(), work.ask_attachment.clone())
+        };
+        if let Some(confirm) = confirm
+            && self.inner.state.read(|s| s.subject.trim().is_empty())
+        {
+            let question = Confirmation {
+                title: text(S::Compose_NoSubjectTitle).to_owned(),
+                question: text(S::Compose_NoSubjectQuestion).to_owned(),
+                confirm: text(S::Compose_SendAnyway).to_owned(),
+            };
+            if !confirm(question).await {
+                return false;
+            }
+        }
+        let (remind, signature) = self.inner.session.preferences.read(|p| (p.attachment_reminder, signature_html(p)));
+        if let Some(ask) = ask
+            && remind
+            && !self.inner.state.read(ComposeState::has_any_attachments)
+            && let Some(word) = reminder::find(&message.subject, &message.html_body, &signature)
+        {
+            match ask(word).await {
+                AttachmentChoice::AddAttachment => {
+                    self.emit(ComposeEvent::AttachRequested);
+                    return false;
+                }
+                AttachmentChoice::Cancel => return false,
+                AttachmentChoice::SendAnyway => {}
+            }
+        }
+        let sent = self.run(self.client().send(&message)).await;
+        if sent {
+            self.emit(ComposeEvent::Sent);
+        }
+        sent
+    }
+
+    /// Saves the message to Drafts (the first time a new draft, then the same one). Whether it was saved.
+    pub async fn save_draft(&self) -> bool {
+        if self.inner.state.read(|s| s.is_busy) || self.work().sending {
+            return false;
+        }
+        let Some(message) = self.build_message(false).await else { return false };
+        let was_response = self.inner.state.read(|s| s.is_response);
+        self.run(async {
+            let id = self.client().save_draft(&message).await?;
+            {
+                let mut work = self.work();
+                work.draft_id = Some(id);
+                work.keep_new_pictures();
+                work.is_auto_draft = false; // the user wants to keep it
+            }
+            self.inner.state.update(|s| s.is_response = false);
+            self.reload_draft(was_response).await?;
+            let at = short_time(culture(), self.inner.session.clock.now().naive_local());
+            let saved = fmt(S::Compose_DraftSavedAt, &[&at]);
+            self.inner.state.update(|s| s.info_message = Some(saved));
+            self.mark_fields_saved();
+            self.emit(ComposeEvent::DraftSaved);
+            Ok(())
+        })
+        .await
+    }
+
+    /// Reloads what the server now holds: saved attachments (and, for a forward, the original's) and, when
+    /// `replace_body`, the body including the quoted original.
+    async fn reload_draft(&self, replace_body: bool) -> Result<(), EwsError> {
+        let Some(id) = self.work().draft_id.clone() else { return Ok(()) };
+        let saved = self.client().get_item(&id).await?;
+        {
+            let mut work = self.work();
+            work.draft_id = Some(saved.item_id.clone());
+            work.removed_attachment_ids.clear();
+            work.remember_inline_attachments(&saved);
+        }
+        self.inner.state.update(|s| {
+            s.attachments.clear();
+            s.existing_attachments = saved.attachments.iter().filter(|a| !a.is_inline).cloned().collect();
+        });
+        self.update_mail_tips();
+        if replace_body {
+            let html = self.to_editor_html(&saved).await;
+            self.emit(ComposeEvent::BodyReplaced(html));
+        }
+        Ok(())
+    }
+
+    /// The body of a saved draft for the editor, with its pictures loaded and its head kept aside.
+    async fn to_editor_html(&self, saved: &MailDetail) -> String {
+        if !saved.is_html {
+            return plain_text_to_html(&saved.body);
+        }
+        self.work().body_head = extract_head(&saved.body);
+        let mut html = extract_body_html(&saved.body);
+        let mut loaded: u64 = 0;
+        let pictures: Vec<&AttachmentInfo> = saved
+            .attachments
+            .iter()
+            .filter(|a| !a.is_item_attachment && references_content_id(&html, a.content_id.as_deref()))
+            .collect();
+        for a in pictures {
+            if loaded + a.size.max(0) as u64 > MAX_LOADED_IMAGE_BYTES {
+                break;
+            }
+            // A picture that cannot be loaded stays a cid: reference: broken in the editor, intact in the message.
+            let Ok(content) = self.client().get_attachment(a).await else { continue };
+            loaded += content.content.len() as u64;
+            let content_type = content.content_type.as_deref().or(a.content_type.as_deref()).unwrap_or("image/png");
+            let data = data_uri(content_type, &content.content);
+            let cid = a.content_id.clone().unwrap_or_default();
+            html = replace_content_id(&html, &cid, &data);
+            self.work().inline_images.insert(cid.trim_matches(|c| c == '<' || c == '>').to_owned(), data);
+        }
+        self.work().remember_inline_attachments(saved);
+        html
+    }
+
+    /// The message as the fields and the editor hold it, or none (with the reason shown) when it cannot be built.
+    async fn build_message(&self, require_recipients: bool) -> Option<OutgoingMessage> {
+        let s = self.inner.state.update(|s| {
+            s.error_message = None;
+            s.info_message = None;
+            s.clone()
+        });
+        let ((to, bad_to), (cc, bad_cc), (bcc, bad_bcc)) = (parse(&s.to), parse(&s.cc), parse(&s.bcc));
+        let invalid: Vec<String> = bad_to.into_iter().chain(bad_cc).chain(bad_bcc).collect();
+        if !invalid.is_empty() {
+            let message = fmt(S::Compose_InvalidAddresses, &[&invalid.join(", ")]);
+            self.inner.state.update(|s| s.error_message = Some(message));
+            return None;
+        }
+        if require_recipients && to.is_empty() && cc.is_empty() && bcc.is_empty() {
+            self.inner.state.update(|s| s.error_message = Some(text(S::Compose_RecipientRequired).to_owned()));
+            return None;
+        }
+
+        let reader = self.work().read_body.clone();
+        let html = match reader {
+            Some(read) => read().await,
+            None => self.inner.initial_html.clone(),
+        };
+        let (font, size) = self.inner.session.preferences.read(|p| (p.compose_font_family.clone(), p.compose_font_size));
+        let mut work = self.work();
+        let html = work.outgoing_html(html);
+        // Pictures deleted in the editor take their attachment off the draft.
+        let removed_pictures: Vec<String> = work
+            .inline_attachment_ids
+            .iter()
+            .filter(|(cid, _)| !references_content_id(&html, Some(cid.as_str())))
+            .map(|(_, id)| id.clone())
+            .collect();
+        let html_body = match (&work.draft_id, &work.body_head) {
+            (None, _) => wrap_composed_html(&html, &font, size),
+            (Some(_), None) => html,
+            (Some(_), Some(head)) => format!("<html><head>{head}</head><body>{html}</body></html>"),
+        };
+        Some(OutgoingMessage {
+            mode: s.mode,
+            reference_item_id: self.inner.reference_id.clone(),
+            existing_draft_id: work.draft_id.clone(),
+            removed_attachment_ids: work.removed_attachment_ids.iter().cloned().chain(removed_pictures).collect(),
+            to,
+            cc,
+            bcc,
+            subject: s.subject.trim().to_owned(),
+            html_body,
+            importance: if s.is_high_importance { Importance::High } else { Importance::Normal },
+            attachments: s.attachments.iter().cloned().chain(work.new_pictures.iter().map(|p| p.attachment.clone())).collect(),
+        })
+    }
+
+    /// Runs a save or send: busy meanwhile, a failure shown. A refused password is also told to the main window,
+    /// once; the client sends nothing more after it. Whether it worked.
+    async fn run(&self, work: impl Future<Output = Result<(), EwsError>>) -> bool {
+        self.inner.state.update(|s| s.is_busy = true);
+        let result = work.await;
+        let ok = result.is_ok();
+        if let Err(e) = result {
+            diagnostics::log("Compose", kind(&e));
+            let message = describe(&e);
+            self.inner.state.update(|s| s.error_message = Some(message));
+            if matches!(e, EwsError::PasswordRefused) && !std::mem::replace(&mut self.work().password_told, true) {
+                self.emit(ComposeEvent::PasswordRefused);
+            }
+        }
+        self.inner.state.update(|s| s.is_busy = false);
+        ok
     }
 
     pub fn set_to(&self, value: &str) {
@@ -949,5 +1325,528 @@ mod tests {
         assert!(message.starts_with("rapor.pdf eklenemedi: "), "{message}");
         assert!(!message.contains("/home"), "the name, not the path");
         assert!(s.attachments.is_empty());
+    }
+}
+
+/// Saving, sending and discarding (C# `FeatureTests`, `PersonAndForwardTests`, `AttachmentReminderSendTests`).
+#[cfg(test)]
+mod send_tests {
+    use super::tests::{original, session, session_with};
+    use super::*;
+    use crate::compose::reminder::AttachmentChoice;
+    use crate::mail::main::Confirmation;
+    use crate::message_html::encode;
+    use crate::preferences::UserPreferences;
+    use chrono::{FixedOffset, TimeZone};
+    use postaci_ews::fake::{ok_body, FakeEwsServer, FakeReply};
+    use postaci_ews::xml::El;
+    use std::time::Duration;
+
+    fn item_id_response(op: &str, id: &str, change_key: &str) -> String {
+        ok_body(op, &format!(r#"<m:Items><t:Message><t:ItemId Id="{id}" ChangeKey="{change_key}" /></t:Message></m:Items>"#))
+    }
+
+    fn draft_detail(id: &str, body: &str, attachments: &str) -> String {
+        ok_body(
+            "GetItem",
+            &format!(
+                r#"<m:Items><t:Message><t:ItemId Id="{id}" ChangeKey="ck9" /><t:Subject>Konu</t:Subject><t:Body BodyType="HTML">{}</t:Body><t:Attachments>{attachments}</t:Attachments><t:IsRead>true</t:IsRead></t:Message></m:Items>"#,
+                encode(body)
+            ),
+        )
+    }
+
+    fn ops(server: &FakeEwsServer) -> Vec<String> {
+        server.operations()
+    }
+
+    fn count(server: &FakeEwsServer, op: &str) -> usize {
+        ops(server).iter().filter(|o| *o == op).count()
+    }
+
+    fn values(request: &El, local: &str) -> Vec<String> {
+        request.descendants().into_iter().filter(|d| d.local() == local).map(|d| d.value()).collect()
+    }
+
+    fn body_of(request: &El) -> String {
+        values(request, "Body").pop().unwrap_or_default()
+    }
+
+    fn requests(server: &FakeEwsServer, local: &str) -> Vec<El> {
+        server.requests().into_iter().filter(|r| r.local() == local).collect()
+    }
+
+    fn reader(body: &Arc<Mutex<String>>) -> BodyReaderFn {
+        let body = body.clone();
+        Arc::new(move || {
+            let html = body.lock().unwrap().clone();
+            Box::pin(async move { html })
+        })
+    }
+
+    /// The editor of the tests: what the view model put in it last, read back when it asks.
+    struct Editor {
+        events: Mutex<broadcast::Receiver<ComposeEvent>>,
+        current: Mutex<String>,
+        bodies: Mutex<Vec<String>>,
+    }
+
+    impl Editor {
+        fn attach(vm: &ComposeViewModel) -> Arc<Editor> {
+            let editor = Arc::new(Editor {
+                events: Mutex::new(vm.events()),
+                current: Mutex::new(vm.initial_html()),
+                bodies: Mutex::new(Vec::new()),
+            });
+            let e = editor.clone();
+            vm.set_read_body(Arc::new(move || {
+                let html = e.html();
+                Box::pin(async move { html })
+            }));
+            editor
+        }
+
+        fn sync(&self) {
+            while let Ok(event) = self.events.lock().unwrap().try_recv() {
+                if let ComposeEvent::BodyReplaced(html) = event {
+                    *self.current.lock().unwrap() = html.clone();
+                    self.bodies.lock().unwrap().push(html);
+                }
+            }
+        }
+
+        fn html(&self) -> String {
+            self.sync();
+            self.current.lock().unwrap().clone()
+        }
+
+        fn bodies(&self) -> Vec<String> {
+            self.sync();
+            self.bodies.lock().unwrap().clone()
+        }
+    }
+
+    const ORIGINAL_HTML: &str = r#"<html><head><style>p.MsoNormal{margin:0}</style></head><body><p class="MsoNormal">Yeni metin</p><hr><p>Özgün ileti <img src="cid:logo@x"></p></body></html>"#;
+
+    fn forward_draft() -> String {
+        ok_body(
+            "GetItem",
+            &format!(
+                r#"<m:Items><t:Message><t:ItemId Id="D1" ChangeKey="k3" /><t:Subject>İLT: Teklif</t:Subject><t:Body BodyType="HTML">{}</t:Body><t:Attachments><t:FileAttachment><t:AttachmentId Id="LOGO" /><t:Name>logo.png</t:Name><t:ContentType>image/png</t:ContentType><t:ContentId>logo@x</t:ContentId><t:Size>3</t:Size><t:IsInline>true</t:IsInline></t:FileAttachment><t:FileAttachment><t:AttachmentId Id="PDF" /><t:Name>teklif.pdf</t:Name><t:Size>1000</t:Size><t:IsInline>false</t:IsInline></t:FileAttachment></t:Attachments><t:IsRead>true</t:IsRead></t:Message></m:Items>"#,
+                encode(ORIGINAL_HTML)
+            ),
+        )
+    }
+
+    const LOGO: &str = r#"<m:Attachments><t:FileAttachment><t:AttachmentId Id="LOGO" /><t:Name>logo.png</t:Name><t:ContentType>image/png</t:ContentType><t:Content>AQID</t:Content></t:FileAttachment></m:Attachments>"#;
+
+    /// A forward of "Teklif" whose draft the server fills with the quoted original, its logo and a PDF.
+    fn forward(after: &[(&str, String)]) -> (FakeEwsServer, ComposeViewModel, Arc<Editor>) {
+        let server = FakeEwsServer::new();
+        server
+            .on("GetItem", &item_id_response("GetItem", "O", "o2"))
+            .on("CreateItem", &item_id_response("CreateItem", "D1", "k1"))
+            .on("UpdateItem", &item_id_response("UpdateItem", "D1", "k2"))
+            .on("GetItem", &forward_draft())
+            .on("GetAttachment", &ok_body("GetAttachment", LOGO));
+        for (op, body) in after {
+            server.on(op, body);
+        }
+        let o = MailDetail {
+            body: "<p>Özgün ileti</p>".into(),
+            ..original("Teklif", MailboxAddress { name: Some("Ali".into()), address: "ali@sirket.com".into() }, vec![], vec![])
+        };
+        let vm = ComposeViewModel::new(session(&server), ComposeTarget::Forward(o));
+        let editor = Editor::attach(&vm);
+        (server, vm, editor)
+    }
+
+    #[tokio::test]
+    async fn compose_saves_once_then_updates_the_same_draft() {
+        let server = FakeEwsServer::new();
+        server
+            .on("CreateItem", &item_id_response("CreateItem", "D1", "k1"))
+            .on("GetItem", &draft_detail("D1", "<p>ilk</p>", ""))
+            .on("UpdateItem", &item_id_response("UpdateItem", "D1", "k2"))
+            .on("GetItem", &draft_detail("D1", "<p>ikinci</p>", ""));
+        let vm = ComposeViewModel::new(session(&server), ComposeTarget::New);
+        vm.set_to("a@sirket.com");
+        let mut events = vm.events();
+        let body = Arc::new(Mutex::new("<p>ilk</p>".to_owned()));
+        vm.set_read_body(reader(&body));
+
+        assert!(vm.save_draft().await);
+        *body.lock().unwrap() = "<p>ikinci</p>".into();
+        assert!(vm.save_draft().await);
+
+        assert_eq!(vm.state().read(|s| s.error_message.clone()), None);
+        assert_eq!((events.try_recv(), events.try_recv()), (Ok(ComposeEvent::DraftSaved), Ok(ComposeEvent::DraftSaved)));
+        assert_eq!(ops(&server), ["CreateItem", "GetItem", "UpdateItem", "GetItem"]);
+        assert!(body_of(&server.request("UpdateItem")).contains("<p>ikinci</p>"));
+    }
+
+    #[tokio::test]
+    async fn saving_the_draft_makes_the_fields_unchanged_again() {
+        let server = FakeEwsServer::new();
+        server.on("CreateItem", &item_id_response("CreateItem", "D1", "k1")).on("GetItem", &draft_detail("D1", "<p>x</p>", ""));
+        let vm = ComposeViewModel::new(session(&server), ComposeTarget::New);
+        vm.set_read_body(reader(&Arc::new(Mutex::new("<p>x</p>".into()))));
+        vm.mark_fields_saved();
+        vm.set_to("ali@sirket.com");
+        vm.set_subject("Bütçe");
+        assert!(vm.has_field_changes());
+
+        assert!(vm.save_draft().await);
+
+        assert!(!vm.has_field_changes());
+        assert!(vm.state().read(|s| s.info_message.clone()).unwrap().starts_with("Taslak kaydedildi · "));
+    }
+
+    #[tokio::test]
+    async fn draft_saved_time_uses_the_session_clock() {
+        let server = FakeEwsServer::new();
+        server.on("CreateItem", &item_id_response("CreateItem", "D1", "k1")).on("GetItem", &draft_detail("D1", "<p>x</p>", ""));
+        let session = session(&server);
+        session.clock.set(FixedOffset::east_opt(3 * 3600).unwrap().with_ymd_and_hms(2026, 12, 13, 17, 52, 30).unwrap());
+        let vm = ComposeViewModel::new(session, ComposeTarget::New);
+        assert!(vm.save_draft().await);
+        assert_eq!(vm.state().read(|s| s.info_message.clone()).as_deref(), Some("Taslak kaydedildi · 17:52"));
+    }
+
+    #[tokio::test]
+    async fn saving_a_reply_loads_the_quoted_original_into_the_editor() {
+        let attachment = r#"<t:FileAttachment><t:AttachmentId Id="A1" /><t:Name>ek.pdf</t:Name><t:Size>10</t:Size><t:IsInline>false</t:IsInline></t:FileAttachment>"#;
+        let server = FakeEwsServer::new();
+        server
+            .on("GetItem", &item_id_response("GetItem", "O", "c2"))
+            .on("CreateItem", &item_id_response("CreateItem", "D1", "k1"))
+            .on("UpdateItem", &item_id_response("UpdateItem", "D1", "k2"))
+            .on("CreateAttachment", &ok_body("CreateAttachment", r#"<m:Attachments><t:FileAttachment><t:AttachmentId Id="A1" RootItemId="D1" RootItemChangeKey="k3" /></t:FileAttachment></m:Attachments>"#))
+            .on("GetItem", &draft_detail("D1", "<html><body><p>Teşekkürler</p><hr><p>Özgün ileti</p></body></html>", attachment));
+        let o = original("Teklif", MailboxAddress { name: Some("Ali".into()), address: "ali@sirket.com".into() }, vec![], vec![]);
+        let vm = ComposeViewModel::new(session(&server), ComposeTarget::Reply(o));
+        let editor = Editor::attach(&vm);
+        vm.add_attachment("ek.pdf", vec![1, 2, 3]);
+        assert!(vm.state().read(|s| s.is_response));
+
+        assert!(vm.save_draft().await);
+
+        let s = vm.state().snapshot();
+        assert_eq!(s.error_message, None);
+        assert_eq!(editor.bodies(), ["<p>Teşekkürler</p><hr><p>Özgün ileti</p>"]);
+        assert!(!s.is_response);
+        assert!(s.attachments.is_empty());
+        assert_eq!(s.existing_attachments.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["ek.pdf"]);
+    }
+
+    #[tokio::test]
+    async fn a_picture_is_attached_once_and_removed_from_the_draft_with_its_image() {
+        let server = FakeEwsServer::new();
+        let cid = Arc::new(Mutex::new(String::new()));
+        let saved = |cid: &Arc<Mutex<String>>, with_picture: bool| {
+            let cid = cid.clone();
+            move |_: &El| {
+                let picture = if with_picture {
+                    format!(r#"<t:FileAttachment><t:AttachmentId Id="P1" /><t:Name>image001.png</t:Name><t:ContentType>image/png</t:ContentType><t:ContentId>{}</t:ContentId><t:Size>3</t:Size><t:IsInline>true</t:IsInline></t:FileAttachment>"#, cid.lock().unwrap())
+                } else {
+                    String::new()
+                };
+                draft_detail("D1", "<p>x</p>", &picture)
+            }
+        };
+        let seen = cid.clone();
+        server
+            .on("CreateItem", &item_id_response("CreateItem", "D1", "k1"))
+            .on_fn("CreateAttachment", move |request| {
+                *seen.lock().unwrap() = values(request, "ContentId").pop().unwrap();
+                ok_body("CreateAttachment", r#"<m:Attachments><t:FileAttachment><t:AttachmentId Id="P1" RootItemId="D1" RootItemChangeKey="k2" /></t:FileAttachment></m:Attachments>"#)
+            })
+            .on_fn("GetItem", saved(&cid, true))
+            .on("UpdateItem", &item_id_response("UpdateItem", "D1", "k3"))
+            .on_fn("GetItem", saved(&cid, true))
+            .on("UpdateItem", &item_id_response("UpdateItem", "D1", "k4"))
+            .on("DeleteAttachment", &ok_body("DeleteAttachment", r#"<m:RootItemId RootItemId="D1" RootItemChangeKey="k5" />"#))
+            .on("GetItem", &item_id_response("GetItem", "D1", "k5"))
+            .on_fn("GetItem", saved(&cid, false));
+        let vm = ComposeViewModel::new(session(&server), ComposeTarget::New);
+        vm.set_to("a@sirket.com");
+        let body = Arc::new(Mutex::new(r#"<p>Bak</p><img src="data:image/png;base64,AAEC">"#.to_owned()));
+        vm.set_read_body(reader(&body));
+
+        assert!(vm.save_draft().await);
+        let attachment = server.request("CreateAttachment");
+        assert_eq!(values(&attachment, "IsInline"), ["true"]);
+        let cid = cid.lock().unwrap().clone();
+        let created = body_of(&server.request("CreateItem"));
+        assert!(created.contains(&format!("cid:{cid}")) && !created.contains("data:"), "{created}");
+
+        // Saving again with the picture still in the editor refers to the same attachment.
+        assert!(vm.save_draft().await);
+        assert_eq!(count(&server, "CreateAttachment"), 1);
+        assert!(body_of(&requests(&server, "UpdateItem")[0]).contains(&format!("cid:{cid}")));
+
+        // Deleting the picture in the editor takes its attachment off the draft.
+        *body.lock().unwrap() = "<p>Bak</p>".into();
+        assert!(vm.save_draft().await);
+        assert_eq!(vm.state().read(|s| s.error_message.clone()), None);
+        let delete = server.request("DeleteAttachment");
+        let ids: Vec<_> = delete.descendants().into_iter().filter(|d| d.local() == "AttachmentId").filter_map(|d| d.attr_value("Id")).map(str::to_owned).collect();
+        assert_eq!(ids, ["P1"]);
+    }
+
+    #[tokio::test]
+    async fn forward_loads_the_original_with_images_and_attachments_into_the_editor() {
+        let (server, vm, editor) = forward(&[]);
+        assert!(vm.state().read(|s| s.is_response));
+
+        vm.prepare().await;
+
+        assert_eq!(ops(&server), ["GetItem", "CreateItem", "UpdateItem", "GetItem", "GetAttachment"]);
+        assert!(server.request("CreateItem").descendants().iter().any(|d| d.local() == "ForwardItem"));
+        let s = vm.state().snapshot();
+        assert!(!s.is_response, "the quote is in the editor now");
+        let bodies = editor.bodies();
+        assert_eq!(bodies.len(), 1);
+        assert!(bodies[0].contains("Özgün ileti"));
+        assert!(bodies[0].contains(r#"src="data:image/png;base64,AQID""#), "{}", bodies[0]);
+        assert!(!bodies[0].contains("<style>"), "the head is kept aside");
+        assert_eq!(s.existing_attachments.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["teklif.pdf"]);
+        assert!(s.has_any_attachments() && s.attachments.is_empty());
+        assert!(s.attachments_header().starts_with("Ekler · toplam"));
+        assert!(!s.is_loading_original);
+        assert_eq!((s.error_message, s.info_message), (None, None));
+    }
+
+    #[tokio::test]
+    async fn sending_restores_cid_images_and_the_original_styles() {
+        let (server, vm, _editor) = forward(&[
+            ("UpdateItem", item_id_response("UpdateItem", "D1", "k4")),
+            ("SendItem", ok_body("SendItem", "")),
+        ]);
+        vm.prepare().await;
+        vm.set_to("ayse@sirket.com; ");
+        let mut events = vm.events();
+
+        vm.send().await;
+
+        let body = body_of(requests(&server, "UpdateItem").last().unwrap());
+        assert!(body.contains(r#"src="cid:logo@x""#) && !body.contains("data:image"), "{body}");
+        assert!(body.starts_with("<html><head><style>p.MsoNormal{margin:0}</style></head><body>"), "{body}");
+        assert_eq!(ops(&server).last().map(String::as_str), Some("SendItem"));
+        assert_eq!(vm.state().read(|s| s.error_message.clone()), None);
+        assert_eq!(events.try_recv(), Ok(ComposeEvent::Sent));
+    }
+
+    #[tokio::test]
+    async fn discarding_removes_the_automatic_draft_but_a_saved_one_stays() {
+        let (server, vm, _editor) = forward(&[("DeleteItem", ok_body("DeleteItem", ""))]);
+        vm.prepare().await;
+        vm.discard().await;
+        let delete = server.request("DeleteItem");
+        assert_eq!(delete.attr_value("DeleteType"), Some("SoftDelete"));
+        let ids: Vec<_> = delete.descendants().into_iter().filter(|d| d.local() == "ItemId").filter_map(|d| d.attr_value("Id")).map(str::to_owned).collect();
+        assert_eq!(ids, ["D1"]);
+
+        let (server, vm, _editor) = forward(&[
+            ("UpdateItem", item_id_response("UpdateItem", "D1", "k5")),
+            ("GetItem", forward_draft()),
+            ("GetAttachment", ok_body("GetAttachment", LOGO)),
+        ]);
+        vm.prepare().await;
+        assert!(vm.save_draft().await);
+        vm.discard().await;
+        assert_eq!(count(&server, "DeleteItem"), 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn closing_while_a_send_is_under_way_is_refused_and_keeps_the_draft() {
+        let (server, vm, _editor) = forward(&[("UpdateItem", item_id_response("UpdateItem", "D1", "k4"))]);
+        server.on_reply("SendItem", FakeReply::After(Duration::from_secs(5), Box::new(FakeReply::Status(200, postaci_ews::fake::envelope(&ok_body("SendItem", ""))))));
+        vm.prepare().await;
+        vm.set_to("ayse@sirket.com");
+        assert!(vm.can_close());
+        let mut events = vm.events();
+
+        let sending = tokio::spawn({
+            let vm = vm.clone();
+            async move { vm.send().await }
+        });
+        while count(&server, "SendItem") == 0 {
+            tokio::task::yield_now().await;
+        }
+        assert!(!vm.can_close());
+        vm.discard().await; // closing anyway (the window refuses, but whatever asks)
+        assert_eq!(count(&server, "DeleteItem"), 0, "the draft being sent is not deleted");
+
+        sending.await.unwrap();
+        assert_eq!(events.try_recv(), Ok(ComposeEvent::Sent));
+        vm.discard().await;
+        assert_eq!(count(&server, "DeleteItem"), 0, "the sent message's draft is gone already");
+    }
+
+    #[tokio::test]
+    async fn a_second_send_while_the_first_is_preparing_is_ignored() {
+        let server = FakeEwsServer::new();
+        server.on("CreateItem", &ok_body("CreateItem", ""));
+        let vm = ComposeViewModel::new(session(&server), ComposeTarget::New);
+        vm.set_to("ayse@sirket.com; ");
+        vm.set_subject("Merhaba");
+        let gate = Arc::new(tokio::sync::Notify::new());
+        let g = gate.clone();
+        vm.set_read_body(Arc::new(move || {
+            let g = g.clone();
+            Box::pin(async move {
+                g.notified().await;
+                "<p>Merhaba</p>".to_owned()
+            })
+        }));
+        let mut events = vm.events();
+
+        tokio::join!(vm.send(), vm.send(), async { gate.notify_one() }); // e.g. Ctrl+Enter right after the click
+
+        assert_eq!(count(&server, "CreateItem"), 1);
+        assert_eq!(events.try_recv(), Ok(ComposeEvent::Sent));
+        assert!(events.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn a_new_message_without_attachments_goes_in_one_request() {
+        let server = FakeEwsServer::new();
+        server.on("CreateItem", &ok_body("CreateItem", ""));
+        let vm = ComposeViewModel::new(session(&server), ComposeTarget::New);
+        vm.set_to("ayse@sirket.com");
+        vm.set_subject("Merhaba");
+        vm.send().await;
+        assert_eq!(ops(&server), ["CreateItem"]);
+        assert_eq!(server.request("CreateItem").attr_value("MessageDisposition"), Some("SendAndSaveCopy"));
+    }
+
+    #[tokio::test]
+    async fn a_failed_send_can_be_tried_again() {
+        let server = FakeEwsServer::new();
+        server.on_reply("CreateItem", FakeReply::Status(500, "kapalı".into())).on("CreateItem", &ok_body("CreateItem", ""));
+        let vm = ComposeViewModel::new(session(&server), ComposeTarget::New);
+        vm.set_to("ayse@sirket.com");
+        vm.set_subject("Merhaba");
+        let mut events = vm.events();
+        vm.send().await;
+        assert!(vm.state().read(|s| s.error_message.is_some() && !s.is_busy));
+        assert!(events.try_recv().is_err());
+        assert!(vm.can_close());
+        vm.send().await;
+        assert_eq!(count(&server, "CreateItem"), 2);
+        assert_eq!(events.try_recv(), Ok(ComposeEvent::Sent));
+    }
+
+    #[tokio::test]
+    async fn a_refused_password_is_told_once_and_not_tried_again() {
+        let server = FakeEwsServer::new();
+        server.on_reply("CreateItem", FakeReply::Status(401, String::new()));
+        let vm = ComposeViewModel::new(session(&server), ComposeTarget::New);
+        vm.set_to("ayse@sirket.com");
+        vm.set_subject("Merhaba");
+        let mut events = vm.events();
+        vm.send().await;
+        vm.send().await;
+        assert_eq!(events.try_recv(), Ok(ComposeEvent::PasswordRefused));
+        assert!(events.try_recv().is_err());
+        assert_eq!(count(&server, "CreateItem"), 1, "nothing more goes to the server");
+        assert!(vm.state().read(|s| s.error_message.is_some()));
+    }
+
+    #[tokio::test]
+    async fn missing_or_invalid_recipients_are_said_before_anything_is_sent() {
+        let server = FakeEwsServer::new();
+        let vm = ComposeViewModel::new(session(&server), ComposeTarget::New);
+        vm.send().await;
+        assert_eq!(vm.state().read(|s| s.error_message.clone()).as_deref(), Some(text(S::Compose_RecipientRequired)));
+        vm.set_to("ayse; ali@x.com");
+        vm.send().await;
+        assert!(vm.state().read(|s| s.error_message.clone()).unwrap().contains("ayse"));
+        assert!(ops(&server).is_empty());
+    }
+
+    #[tokio::test]
+    async fn sending_without_a_subject_asks_first() {
+        let server = FakeEwsServer::new();
+        server.on("CreateItem", &ok_body("CreateItem", ""));
+        let vm = ComposeViewModel::new(session(&server), ComposeTarget::New);
+        vm.set_to("ayse@sirket.com");
+        let asked = Arc::new(Mutex::new(Vec::<Confirmation>::new()));
+        let answer = Arc::new(Mutex::new(false));
+        let (a, yes) = (asked.clone(), answer.clone());
+        vm.set_confirm(Arc::new(move |c| {
+            a.lock().unwrap().push(c);
+            let yes = *yes.lock().unwrap();
+            Box::pin(async move { yes })
+        }));
+        vm.send().await;
+        assert!(ops(&server).is_empty());
+        assert_eq!(asked.lock().unwrap()[0].confirm, text(S::Compose_SendAnyway));
+        *answer.lock().unwrap() = true;
+        vm.send().await;
+        assert_eq!(count(&server, "CreateItem"), 1);
+    }
+
+    fn reminded(body: &str, reminder: bool) -> (FakeEwsServer, ComposeViewModel, Arc<Mutex<Vec<String>>>) {
+        let server = FakeEwsServer::new();
+        server.on("CreateItem", &ok_body("CreateItem", ""));
+        let preferences = UserPreferences { attachment_reminder: reminder, ..UserPreferences::default() };
+        let vm = ComposeViewModel::new(session_with(&server, preferences), ComposeTarget::New);
+        vm.set_to("a@sirket.com");
+        vm.set_subject("Fiyatlar");
+        vm.set_read_body(reader(&Arc::new(Mutex::new(body.to_owned()))));
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let a = asked.clone();
+        vm.set_ask_attachment(Arc::new(move |word| {
+            a.lock().unwrap().push(word);
+            Box::pin(async { AttachmentChoice::Cancel })
+        }));
+        (server, vm, asked)
+    }
+
+    fn answer(vm: &ComposeViewModel, choice: AttachmentChoice) {
+        vm.set_ask_attachment(Arc::new(move |_| Box::pin(async move { choice })));
+    }
+
+    #[tokio::test]
+    async fn cancel_keeps_the_message() {
+        let (server, vm, asked) = reminded("<p>Fiyat listesi ekte.</p>", true);
+        vm.send().await;
+        assert_eq!(*asked.lock().unwrap(), ["ekte"]);
+        assert_eq!(count(&server, "CreateItem"), 0);
+    }
+
+    #[tokio::test]
+    async fn add_attachment_asks_the_window_and_does_not_send() {
+        let (server, vm, _) = reminded("<p>Fiyat listesi ekte.</p>", true);
+        answer(&vm, AttachmentChoice::AddAttachment);
+        let mut events = vm.events();
+        vm.send().await;
+        assert_eq!(events.try_recv(), Ok(ComposeEvent::AttachRequested));
+        assert_eq!(count(&server, "CreateItem"), 0);
+    }
+
+    #[tokio::test]
+    async fn send_anyway_sends() {
+        let (server, vm, _) = reminded("<p>Fiyat listesi ekte.</p>", true);
+        answer(&vm, AttachmentChoice::SendAnyway);
+        vm.send().await;
+        assert_eq!(count(&server, "CreateItem"), 1);
+    }
+
+    #[tokio::test]
+    async fn not_asked_with_an_attachment_or_when_turned_off() {
+        let (server, vm, asked) = reminded("<p>Fiyat listesi ekte.</p>", true);
+        server.on("CreateAttachment", &ok_body("CreateAttachment", ""));
+        vm.add_attachment("fiyat.pdf", vec![1, 2, 3]);
+        vm.send().await;
+        assert!(asked.lock().unwrap().is_empty());
+        assert_eq!(count(&server, "CreateItem"), 1);
+
+        let (off_server, off, off_asked) = reminded("<p>Fiyat listesi ekte.</p>", false);
+        off.send().await;
+        assert!(off_asked.lock().unwrap().is_empty());
+        assert_eq!(count(&off_server, "CreateItem"), 1);
     }
 }
