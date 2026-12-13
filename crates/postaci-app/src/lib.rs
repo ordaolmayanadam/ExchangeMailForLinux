@@ -135,6 +135,37 @@ mod tests {
     }
 
     #[test]
+    fn blocks_take_a_light_tint_of_their_status() {
+        assert!(rule(".blk.busy").contains("background:color-mix(in srgb,var(--status-busy) 20%,transparent)"));
+        assert!(rule(".blk.busy.on").contains("background:color-mix(in srgb,var(--status-busy) 40%,transparent)"));
+        for status in ["tentative", "away", "free", "cancelled"] {
+            assert!(rule(&format!(".blk.{status}")).contains(&format!("var(--status-{status}) 20%")), "{status}");
+            assert!(rule(&format!(".blk.{status}.on")).contains(&format!("var(--status-{status}) 40%")), "{status}");
+        }
+    }
+
+    #[test]
+    fn the_now_line_takes_its_palette_color() {
+        assert!(rule(".now-line").contains("background:var(--now-line)"));
+        assert!(rule(".now-dot").contains("background:var(--now-line)"));
+        assert_eq!(px(".now-dot", "width:"), 10.0);
+        assert_eq!(px(".now-dot", "height:"), 10.0);
+        assert_eq!(px(".now-line", "height:"), 2.0);
+    }
+
+    #[test]
+    fn the_hours_are_48_px_and_the_time_column_60_px() {
+        assert_eq!(px(".wg-hour", "height:"), 48.0);
+        assert_eq!(px(".wg-body-inner", "height:"), 24.0 * 48.0);
+        assert!(rule(".wg").contains("--time-col:60px"));
+    }
+
+    #[test]
+    fn the_agenda_strip_is_4_px_and_its_time_column_96_px() {
+        assert!(rule(".al-row").contains("grid-template-columns:4px 96px minmax(0,1fr)"));
+    }
+
+    #[test]
     fn the_calendar_columns_have_their_limits() {
         use crate::calendar::{DETAIL, SIDEBAR};
         assert_eq!((SIDEBAR.default, SIDEBAR.min, SIDEBAR.max), (316.0, 264.0, 480.0));

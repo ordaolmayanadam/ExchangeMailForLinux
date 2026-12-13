@@ -3,6 +3,8 @@
 //! meeting is cancelled and before a recurring event is deleted.
 
 pub mod agenda;
+pub mod grid;
+pub mod list;
 pub mod month;
 
 use crate::bind::use_model;

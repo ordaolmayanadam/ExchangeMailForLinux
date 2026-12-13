@@ -49,6 +49,17 @@ pub fn weekday_headers(first_day: Weekday) -> Vec<&'static str> {
     std::iter::successors(Some(first_day), |d| Some(d.succ())).take(7).map(|d| c.short_day_name(d)).collect()
 }
 
+/// A day's name over its column in the week grid: "Pzt 14" in a week, "Pazartesi, 14 Aralık" when the day is shown
+/// on its own (C# `WeekGridView.Render`).
+pub fn column_header(day: NaiveDate, on_its_own: bool) -> String {
+    use crate::format::mail_format::{day_month, short_weekday_name, weekday_name};
+    if on_its_own {
+        format!("{}, {}", weekday_name(day), day_month(day))
+    } else {
+        format!("{} {}", short_weekday_name(day), day.day())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -81,6 +92,12 @@ mod tests {
         // A month starting on the first day still starts in the first row.
         assert_eq!(month_grid(2027, 2, Weekday::Mon)[0], d(2027, 2, 1));
         assert_eq!(month_grid(2026, 12, Weekday::Sun)[0], d(2026, 11, 29));
+    }
+
+    #[test]
+    fn a_grid_column_is_named_short_in_a_week_and_in_full_on_its_own() {
+        assert_eq!(column_header(d(2026, 12, 14), false), "Pzt 14");
+        assert_eq!(column_header(d(2026, 12, 14), true), "Pazartesi, 14 Aralık");
     }
 
     #[test]

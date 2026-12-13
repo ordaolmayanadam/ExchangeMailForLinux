@@ -3,6 +3,8 @@
 
 use crate::bind::use_model;
 use crate::icons::Icon;
+use super::grid::WeekGrid;
+use super::list::AgendaList;
 use crate::pages::Shared;
 use dioxus::prelude::*;
 use postaci_core::calendar::month::{first_day_of_week, CalendarRange};
@@ -12,6 +14,8 @@ use postaci_core::strings::{text, S};
 #[component]
 pub fn AgendaCard(calendar: Shared<CalendarViewModel>) -> Element {
     let state = use_model(calendar.state());
+    // The grid is scrolled to the morning once, when the page first shows it (C# `_scrolledToMorning`).
+    let scrolled = use_signal(|| false);
     let range_text = state.range_text(first_day_of_week());
     let go = |f: fn(CalendarViewModel) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()>>>| {
         let c = calendar.0.as_ref().clone();
@@ -58,7 +62,13 @@ pub fn AgendaCard(calendar: Shared<CalendarViewModel>) -> Element {
                         onclick: move |_| dismiss.dismiss_error(), Icon { name: "x", size: 14 } }
                 }
             }
-            div { class: "agenda-body" }
+            div { class: "agenda-body",
+                if state.is_grid_mode() {
+                    WeekGrid { calendar: calendar.clone(), state: state.clone(), scrolled }
+                } else {
+                    AgendaList { calendar: calendar.clone(), state: state.clone() }
+                }
+            }
             if let Some(offer) = &state.undo {
                 div { class: "undo", role: "status", "aria-live": "polite",
                     span { class: "undo-ok", Icon { name: "check", size: 14 } }
