@@ -2,7 +2,9 @@
 //! the events and their details, and the meeting band of the mail page.
 
 pub mod format;
+pub mod layout;
 pub mod link;
+pub mod month;
 pub mod prep;
 
 #[cfg(test)]
