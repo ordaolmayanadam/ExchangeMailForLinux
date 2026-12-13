@@ -1211,6 +1211,41 @@ mod tests {
         assert!(vm.state().read(|s| s.existing_attachments.is_empty()));
     }
 
+    const TWO_ALIS: &str = r#"<m:ResolveNamesResponse><m:ResponseMessages><m:ResolveNamesResponseMessage ResponseClass="Warning">
+      <m:MessageText>Multiple results were found.</m:MessageText><m:ResponseCode>ErrorNameResolutionMultipleResults</m:ResponseCode>
+      <m:ResolutionSet TotalItemsInView="2" IncludesLastItemInRange="true">
+        <t:Resolution><t:Mailbox><t:Name>Ali Veli</t:Name><t:EmailAddress>ali@sirket.com</t:EmailAddress><t:RoutingType>SMTP</t:RoutingType></t:Mailbox></t:Resolution>
+        <t:Resolution><t:Mailbox><t:Name>ali.can@sirket.com</t:Name><t:EmailAddress>ALI.CAN@sirket.com</t:EmailAddress><t:RoutingType>SMTP</t:RoutingType></t:Mailbox></t:Resolution>
+      </m:ResolutionSet>
+    </m:ResolveNamesResponseMessage></m:ResponseMessages></m:ResolveNamesResponse>"#;
+
+    #[tokio::test]
+    async fn suggestions_are_asked_for_the_last_name_typed_from_two_letters() {
+        let server = FakeEwsServer::new();
+        server.on("ResolveNames", TWO_ALIS);
+        let compose = ComposeViewModel::new(session(&server), ComposeTarget::New);
+        // One letter, or an address being typed: the directory is not asked.
+        assert!(compose.suggest_recipients("Burak; a").await.is_empty());
+        assert!(compose.suggest_recipients("ali@sir").await.is_empty());
+        assert!(server.operations().iter().all(|o| o != "ResolveNames"));
+        let found = compose.suggest_recipients("Burak <b@x.example>; al").await;
+        assert_eq!(found.iter().map(|m| m.address.as_str()).collect::<Vec<_>>(), ["ali@sirket.com", "ALI.CAN@sirket.com"]);
+        // The server failing: no suggestions, nothing shown.
+        server.on("ResolveNames", &crate::mail::fixtures::no_person());
+        assert!(compose.suggest_recipients("zz").await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_typed_address_takes_the_directory_name_but_never_its_own_address_as_a_name() {
+        let server = FakeEwsServer::new();
+        server.on("ResolveNames", TWO_ALIS).on("ResolveNames", TWO_ALIS).on("ResolveNames", &crate::mail::fixtures::no_person());
+        let compose = ComposeViewModel::new(session(&server), ComposeTarget::New);
+        assert_eq!(compose.find_name("ALI@sirket.com").await.as_deref(), Some("Ali Veli"));
+        // Found, but its name is only an address: the pill keeps the address.
+        assert_eq!(compose.find_name("ali.can@sirket.com").await, None);
+        assert_eq!(compose.find_name("kimse@sirket.com").await, None);
+    }
+
     #[tokio::test]
     async fn shows_the_warnings_for_the_recipients() {
         let server = FakeEwsServer::new();

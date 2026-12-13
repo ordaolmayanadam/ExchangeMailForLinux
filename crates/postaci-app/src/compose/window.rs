@@ -37,11 +37,11 @@ pub fn close_step(can_close: bool, changed: bool) -> CloseStep {
     }
 }
 
-/// Opens a compose window for `compose` (the mail page's New mail, Reply, Forward, a draft…).
-pub fn open(compose: ComposeViewModel) {
+/// The compose window's settings: size, title bar, the app's style, and closing through its own question.
+pub fn config(compose: &ComposeViewModel) -> Config {
     let system_title_bar = compose.session().preferences.read(|p| p.system_title_bar);
     let title = compose.state().read(|s| s.window_title());
-    let config = Config::new()
+    Config::new()
         .with_window(
             WindowBuilder::new()
                 .with_title(title)
@@ -55,7 +55,12 @@ pub fn open(compose: ComposeViewModel) {
         // Closing goes through the window's own question first (ComposeApp).
         .with_close_behaviour(WindowCloseBehaviour::WindowHides)
         // The page and the editor's frame (about:srcdoc) only.
-        .with_navigation_handler(crate::mail::protocol::allow_navigation);
+        .with_navigation_handler(crate::mail::protocol::allow_navigation)
+}
+
+/// Opens a compose window for `compose` (the mail page's New mail, Reply, Forward, a draft…).
+pub fn open(compose: ComposeViewModel) {
+    let config = config(&compose);
     let dom = VirtualDom::new_with_props(ComposeApp, ComposeAppProps { compose: Shared(Arc::new(compose)) });
     window().new_window(dom, config);
 }
@@ -72,8 +77,9 @@ fn close_now() {
     w.close();
 }
 
+/// The window's page: the title bar, the compose view and the question on closing.
 #[component]
-fn ComposeApp(compose: Shared<ComposeViewModel>) -> Element {
+pub fn ComposeApp(compose: Shared<ComposeViewModel>) -> Element {
     let system_dark = use_system_dark();
     use_context_provider(|| SystemDark(system_dark));
     let prefs = use_model(&compose.0.session().preferences);
