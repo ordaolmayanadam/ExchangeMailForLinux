@@ -68,7 +68,7 @@ fn parse_thread_message(item: &El) -> Result<ThreadMessage, EwsError> {
 fn thread_messages(msg: &El, preferred_folder_id: Option<&str>) -> Result<Vec<ThreadMessage>, EwsError> {
     let mut list = nodes(msg).filter_map(|n| preferred_copy(n, preferred_folder_id)).map(parse_thread_message).collect::<Result<Vec<_>, _>>()?;
     // Stable, like LINQ's OrderByDescending: equal times keep the server's order.
-    list.sort_by(|a, b| b.received.cmp(&a.received));
+    list.sort_by_key(|a| std::cmp::Reverse(a.received));
     Ok(list)
 }
 
