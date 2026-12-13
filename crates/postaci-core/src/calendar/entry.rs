@@ -47,8 +47,10 @@ impl CalendarEntry {
 
     /// "İptal edildi: …" for a cancelled event; "(Konu yok)" without a subject.
     pub fn subject(&self) -> String {
-        let prefix = if self.event.is_cancelled { text(S::Calendar_CancelledPrefix) } else { "" };
-        format!("{prefix}{}", subject_or_none(&self.event.subject))
+        let subject = subject_or_none(&self.event.subject);
+        let prefix = text(S::Calendar_CancelledPrefix);
+        // Exchange itself may have put it there already.
+        if self.event.is_cancelled && !fold(subject).starts_with(fold(prefix).trim_end()) { format!("{prefix}{subject}") } else { subject.to_owned() }
     }
 
     /// How strongly it shows: a cancelled event faded, one that is over a little less.
@@ -333,6 +335,11 @@ impl CalendarDetail {
     }
 }
 
+/// Lower case with Turkish's dotted and dotless i taken as one letter, to compare words whatever their case.
+fn fold(value: &str) -> String {
+    value.chars().flat_map(char::to_lowercase).filter(|c| *c != '\u{307}').map(|c| if c == 'ı' { 'i' } else { c }).collect()
+}
+
 fn subject_or_none(subject: &str) -> &str {
     if subject.trim().is_empty() { text(S::Common_NoSubject) } else { subject }
 }
@@ -528,6 +535,17 @@ mod tests {
         assert_eq!(entry(event("B", "Bitti", at(2026, 12, 16, 9, 0), at(2026, 12, 16, 12, 0))).opacity(&now), 0.65);
         assert_eq!(entry(event("C", "Gelecek", at(2026, 12, 16, 13, 0), at(2026, 12, 16, 14, 0))).opacity(&now), 1.0);
         assert_eq!(entry(event("D", " ", at(2026, 12, 16, 13, 0), at(2026, 12, 16, 14, 0))).subject(), "(Konu yok)");
+    }
+
+    #[test]
+    fn a_cancelled_subject_that_already_says_so_is_not_prefixed_again() {
+        let mut cancelled = event("A", "İptal edildi: Tedarikçi değerlendirmesi", at(2026, 12, 16, 9, 0), at(2026, 12, 16, 10, 0));
+        cancelled.is_cancelled = true;
+        assert_eq!(entry(cancelled.clone()).subject(), "İptal edildi: Tedarikçi değerlendirmesi");
+        cancelled.subject = "iptal EDİLDİ: Bütçe".into();
+        assert_eq!(entry(cancelled.clone()).subject(), "iptal EDİLDİ: Bütçe");
+        cancelled.subject = "Bütçe".into();
+        assert_eq!(entry(cancelled).subject(), "İptal edildi: Bütçe");
     }
 
     #[test]
