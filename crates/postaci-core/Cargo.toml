@@ -8,6 +8,7 @@ description = "Postacı'nın arayüzden bağımsız durumu ve davranışı"
 
 [dependencies]
 postaci-ews = { path = "../postaci-ews" }
+base64 = "0.23.1"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
 regex = "1"
 secrecy = "0.10.3"
