@@ -293,3 +293,19 @@ button:disabled{opacity:.45}
 .dialog p{margin:0 0 20px;color:var(--text)}
 .dialog-buttons{display:flex;gap:8px;justify-content:flex-end}
 .dialog-buttons .btn{min-width:120px}
+
+/* yazma: düzenleyici */
+.editor{display:flex;flex-direction:column;flex:1;min-height:0;border:1px solid var(--line);border-radius:var(--ir);overflow:hidden;background:var(--message-background)}
+.editor-bar{display:flex;align-items:center;flex-wrap:wrap;gap:2px;padding:4px 6px;flex:none;border-bottom:1px solid var(--line);background:var(--panel-solid)}
+.tool{display:inline-flex;align-items:center;justify-content:center;gap:2px;height:30px;min-width:30px;padding:0 6px;border-radius:6px;color:var(--text)}
+.tool:hover,.tool[aria-expanded=true]{background:var(--hover)}
+.tool-text{font-weight:600;font-size:13px}
+.editor-bar .menu.below{left:0;right:auto}
+.swatch{width:14px;height:14px;border-radius:3px;box-shadow:inset 0 0 0 1px var(--line);flex:none}
+.emoji-box{min-width:0;padding:8px}
+.emoji-head{padding:2px 4px 8px;font-size:12px;color:var(--muted)}
+.emoji-grid{display:grid;grid-template-columns:repeat(8,36px);gap:2px}
+.emoji-grid button{width:36px;height:36px;padding:0;border-radius:6px;font-size:20px;display:grid;place-items:center}
+.emoji-grid button:hover,.emoji-grid button:focus-visible{background:var(--hover)}
+.editor-frame{display:block;flex:1;min-height:0;width:100%;border:0;background:transparent}
+.link-field{margin:0 0 20px}

@@ -68,4 +68,37 @@ mod tests {
         assert!(rule(".it").contains("contain:strict"));
         assert!(rule(".dh").contains("contain:strict"));
     }
+
+    #[test]
+    fn the_editor_toolbar_and_frame_are_one_card() {
+        assert!(rule(".editor").contains("border:1px solid var(--line)"));
+        assert!(rule(".editor").contains("border-radius:"));
+        assert!(rule(".editor-bar").contains("border-bottom:1px solid var(--line)"));
+    }
+
+    /// The first color written as a value (`#abc`…`#aabbccdd`, `rgb(`, `rgba(`) in `source`.
+    fn color_literal(source: &str) -> Option<String> {
+        let lower = source.to_ascii_lowercase();
+        if let Some(at) = lower.find("rgb(").or_else(|| lower.find("rgba(")) {
+            return Some(source[at..(at + 12).min(source.len())].to_owned());
+        }
+        let bytes = source.as_bytes();
+        for (at, _) in source.match_indices('#') {
+            let hex = bytes[at + 1..].iter().take_while(|b| b.is_ascii_hexdigit()).count();
+            let next = bytes.get(at + 1 + hex).copied().unwrap_or(b' ');
+            if (3..=8).contains(&hex) && !(next.is_ascii_alphanumeric() || next == b'_') {
+                return Some(source[at..at + 1 + hex].to_owned());
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn the_style_sheet_and_the_editor_script_carry_no_colors() {
+        assert_eq!(color_literal("a{color:#fff}").as_deref(), Some("#fff"), "the check itself");
+        assert_eq!(color_literal("#mail-items{}"), None);
+        assert_eq!(color_literal(APP_CSS), None, "app.css");
+        assert_eq!(color_literal(crate::compose::editor::BRIDGE_JS), None, "editor.js");
+        assert_eq!(color_literal(crate::compose::editor::FRAME_JS), None, "editor-frame.js");
+    }
 }
