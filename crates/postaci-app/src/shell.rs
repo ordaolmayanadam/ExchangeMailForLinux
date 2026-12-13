@@ -284,7 +284,7 @@ async fn move_focus(forward: bool) {
          dioxus.send([p ? p.dataset.pane : '', present]);
          const target = await dioxus.recv();
          const el = document.querySelector(`[data-pane=\"${target}\"]`);
-         if (el) { (el.querySelector('[aria-current=page], [aria-selected=true], button, [tabindex]') || el).focus(); }",
+         if (el) { (el.querySelector('[aria-current=page], [aria-selected=true], button:not(:disabled), [tabindex]') || el).focus(); }",
     );
     let Ok((current, present)) = eval.recv::<(String, Vec<String>)>().await else { return };
     let panes: Vec<Pane> = PANES.iter().filter(|(_, name)| present.iter().any(|p| p == name)).map(|(p, _)| *p).collect();

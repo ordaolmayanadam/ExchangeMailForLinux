@@ -381,7 +381,9 @@ button:disabled{opacity:.45}
 
 /* etkinlik ayrıntısı: araç çubuğu, 44 px takvim yaprağı, hazırlık kartı, gövde */
 .cal-detail{min-width:0}
-.cd-bar{display:flex;align-items:center;gap:2px;padding:6px 8px;flex:none;min-height:44px;flex-wrap:wrap}
+.cd-bar{display:flex;align-items:flex-start;justify-content:flex-end;gap:4px;padding:6px 8px;flex:none;min-height:44px}
+.cd-tools{flex:1;min-width:0;display:flex;align-items:center;gap:2px;flex-wrap:wrap}
+.cd-bar>.icon-btn{margin-top:0}
 .cd-answer-label{font-size:12px;color:var(--muted);margin:0 4px 0 8px}
 .btn.answer[aria-pressed=true]{background:var(--accent-soft);color:var(--accent-text)}
 .cd-content{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;padding:4px 24px 24px}
@@ -412,6 +414,25 @@ button:disabled{opacity:.45}
 .cd-file{display:flex;align-items:center;gap:8px;padding:4px 8px;border-radius:6px;text-align:left;min-width:0}
 .cd-file:hover{background:var(--hover)}
 .cd-body{flex:1;min-height:120px;border-radius:var(--ir);overflow:hidden;border:1px solid var(--line);background:var(--message-background)}
+
+/* okuma bölmesinde toplantı şeridi (C# MailPage.xaml) */
+.meeting-band{padding:14px 16px;border-radius:var(--ir);border:1px solid var(--line);background:var(--field);display:flex;flex-direction:column;gap:12px}
+.mb-top{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap}
+.mb-text{flex:1 1 180px;min-width:0;display:flex;flex-direction:column;gap:2px}
+.mb-cancelled{display:inline-flex;align-items:center;gap:6px;color:var(--importance)}
+.mb-struck{text-decoration:line-through}
+.cal-leaf.cancelled .cal-leaf-month{background:var(--muted)}
+.semibold{font-weight:600}
+.mb-reply{display:inline-flex;align-items:center;gap:8px}
+.mb-reply-mark{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;color:var(--on-accent);flex:none}
+.mb-reply-mark.accepted{background:var(--success)}
+.mb-reply-mark.tentative{background:var(--status-tentative)}
+.mb-reply-mark.noresponse{background:var(--muted)}
+.mb-reply-mark.declined{background:var(--importance)}
+.mb-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mb-answers{display:flex;gap:8px;flex-wrap:wrap;flex:1}
+.mb-done{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--success);color:var(--on-accent);flex:none}
+.meeting-band .link{align-self:center}
 
 /* onay penceresi */
 .scrim{position:fixed;inset:0;z-index:70;display:grid;place-items:center;background:color-mix(in srgb,var(--text) 25%,transparent)}

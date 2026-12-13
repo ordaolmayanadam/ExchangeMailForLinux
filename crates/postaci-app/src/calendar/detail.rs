@@ -69,7 +69,8 @@ pub fn DetailPane(calendar: Shared<CalendarViewModel>) -> Element {
     let pills = detail.attendance_pills();
     rsx! {
         section { class: "pane cal-detail", "data-pane": "detail", "aria-label": text(S::Calendar_DetailPane),
-            div { class: "cd-bar", role: "toolbar",
+            div { class: "cd-bar",
+                div { class: "cd-tools", role: "toolbar",
                 if let Some(url) = join {
                     button { class: "btn ghost", title: detail.join_tooltip(),
                         onclick: move |_| { let url = url.clone(); spawn(async move { desktop::open_uri(&url).await; }); },
@@ -93,7 +94,7 @@ pub fn DetailPane(calendar: Shared<CalendarViewModel>) -> Element {
                     button { class: "btn ghost", onclick: move |_| { let c = delete.clone(); spawn(async move { c.delete().await }); },
                         Icon { name: "trash", size: 16 } span { {text(S::Calendar_DeleteOrCancel)} } }
                 }
-                span { class: "grow" }
+                }
                 button { class: "icon-btn", title: text(S::Common_Close), "aria-label": text(S::Common_Close),
                     onclick: move |_| close.close_detail(), Icon { name: "x", size: 14 } }
             }

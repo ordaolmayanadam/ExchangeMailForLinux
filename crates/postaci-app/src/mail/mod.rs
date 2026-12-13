@@ -8,6 +8,7 @@ pub mod columns;
 pub mod folders;
 pub mod header;
 pub mod list;
+pub mod meeting;
 pub mod move_picker;
 pub mod protocol;
 pub mod reading;
