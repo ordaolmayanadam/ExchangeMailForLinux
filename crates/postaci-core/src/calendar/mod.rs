@@ -2,6 +2,8 @@
 //! the events and their details, and the meeting band of the mail page.
 
 pub mod format;
+pub mod link;
+pub mod prep;
 
 #[cfg(test)]
 pub(crate) mod fixtures;
