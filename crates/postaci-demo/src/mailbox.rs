@@ -217,6 +217,41 @@ impl DemoMailbox {
         }
     }
 
+    /// An "Arşiv"/"Archive" folder with `count` older messages, one every 37 minutes back from now (`--demo-large`, to
+    /// measure scrolling a long list).
+    pub fn add_archive(&mut self, count: usize) {
+        const SUBJECTS: [(&str, &str); 6] = [
+            ("Haftalık sevkiyat raporu", "Weekly shipment report"),
+            ("Depo sayımı", "Warehouse count"),
+            ("Fatura onayı", "Invoice approval"),
+            ("Rota planı", "Route plan"),
+            ("Toplantı notları", "Meeting notes"),
+            ("Müşteri talebi", "Customer request"),
+        ];
+        self.folders.push(DemoFolder { id: "archive".into(), parent_id: Some("root".into()), name: self.t("Arşiv", "Archive") });
+        let body = text::html(&self.t("Arşivlenmiş ileti.", "Archived message."), None);
+        for n in 0..count {
+            let from = self.people[1 + n % (self.people.len() - 1)].clone();
+            let (tr, en) = SUBJECTS[n % SUBJECTS.len()];
+            let message = DemoMessage {
+                id: self.new_id("archive"),
+                folder_id: "archive".into(),
+                conversation_id: self.new_id("conversation"),
+                subject: format!("{} #{}", self.t(tr, en), count - n),
+                from,
+                to: vec![self.me.clone()],
+                cc: Vec::new(),
+                received: self.now - Duration::minutes(37 * (n as i64 + 1)),
+                is_read: n % 7 != 0,
+                importance: "Normal".into(),
+                item_class: "IPM.Note".into(),
+                body_html: body.clone(),
+                attachments: Vec::new(),
+            };
+            self.messages.push(message);
+        }
+    }
+
     fn t(&self, tr: &str, en: &str) -> String {
         if self.turkish { tr.to_owned() } else { en.to_owned() }
     }
@@ -530,5 +565,18 @@ mod tests {
         assert!(!first.is_read);
         assert_eq!(first.folder_id, "inbox");
         assert_ne!(first.id, second.id);
+    }
+
+    #[test]
+    fn a_large_archive_holds_the_asked_number_of_messages_newest_first() {
+        let mut m = DemoMailbox::new(Lang::En, now());
+        let before = m.messages.len();
+        m.add_archive(10_000);
+        assert_eq!(m.folder("archive").map(|f| f.name.as_str()), Some("Archive"));
+        let archive: Vec<&DemoMessage> = m.messages.iter().filter(|x| x.folder_id == "archive").collect();
+        assert_eq!(archive.len(), 10_000);
+        assert_eq!(m.messages.len(), before + 10_000);
+        assert!(archive.windows(2).all(|w| w[0].received > w[1].received));
+        assert!(archive.iter().any(|x| !x.is_read) && archive.iter().any(|x| x.is_read));
     }
 }

@@ -9,6 +9,8 @@ use postaci_core::app_info;
 use postaci_core::preferences::AppTheme;
 
 fn main() {
+    postaci_app::measure::start();
+    window::tune_web_view();
     let args = Args::from_env();
     // With --demo, from a folder of its own.
     let mut preferences = postaci_app::session::settings_store(&args).load_preferences();

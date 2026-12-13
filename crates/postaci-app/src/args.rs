@@ -2,7 +2,8 @@
 //! folder of its own, so the real account is neither read nor changed. Optional: `--demo-language=tr|en`,
 //! `--demo-theme=light|dark`, `--demo-login` (stays on the sign-in page, which has no saved account there),
 //! `--demo-offline` (the mailbox stops answering 8 seconds after start) and `--demo-incoming=seconds` (a new message
-//! arrives that often, the oldest of the arrived ones goes; no notifications then).
+//! arrives that often, the oldest of the arrived ones goes; no notifications then). `--demo-large` adds an Archive folder
+//! of 10,000 messages; `--measure` prints start-up, scrolling and memory numbers.
 
 use std::time::Duration;
 
@@ -14,6 +15,10 @@ pub struct Args {
     pub demo_login: bool,
     pub demo_offline: bool,
     pub demo_incoming: Option<Duration>,
+    /// `--demo-large`: an Archive folder of 10,000 messages in the demo mailbox.
+    pub demo_large: bool,
+    /// `--measure`: prints start-up, scrolling and memory numbers (see [`crate::measure`]).
+    pub measure: bool,
 }
 
 /// How long after start `--demo-offline` cuts the mailbox off.
@@ -35,6 +40,8 @@ impl Args {
             demo_login: demo && has("--demo-login"),
             demo_offline: has("--demo-offline"),
             demo_incoming: value("--demo-incoming").and_then(|s| s.parse::<u64>().ok()).filter(|s| *s > 0).map(Duration::from_secs),
+            demo_large: demo && has("--demo-large"),
+            measure: has("--measure"),
         }
     }
 
@@ -63,5 +70,12 @@ mod tests {
         assert!(!parse("--demo-login").demo_login);
         assert_eq!(parse("--demo --demo-incoming=0").demo_incoming, None);
         assert_eq!(parse("--demo --demo-incoming=sık").demo_incoming, None);
+    }
+
+    #[test]
+    fn measuring_and_the_large_demo_folder_are_asked_for_by_name() {
+        let a = parse("--demo --demo-large --measure");
+        assert!(a.demo_large && a.measure);
+        assert!(!parse("--demo-large").demo_large); // only with the demo
     }
 }

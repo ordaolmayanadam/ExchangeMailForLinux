@@ -18,6 +18,8 @@ use postaci_core::mail::main::MainViewModel;
 use postaci_core::mail::search::SearchScope;
 use postaci_core::session::DirectoryPhotos;
 use postaci_core::strings::{text, S};
+use std::cell::RefCell;
+use std::rc::Rc;
 
 /// The "Daha fazla yükle" button's place under the rows.
 const LOAD_MORE_H: f64 = 64.0;
@@ -36,6 +38,47 @@ fn entries(state: &MailState, now: &chrono::DateTime<Local>) -> Vec<Entry> {
         out.extend(range.map(Entry::Row));
     }
     out
+}
+
+/// Where everything in the list goes: its entries, their heights and their tops (one more than the entries: the
+/// bottom).
+#[derive(Debug, PartialEq)]
+struct ListLayout {
+    entries: Vec<Entry>,
+    heights: Vec<f64>,
+    tops: Vec<f64>,
+}
+
+/// The layout of the last list drawn, kept while the list, its look and the day stay: scrolling draws the pane again
+/// many times a second, and a long list takes a while to lay out.
+#[derive(Default)]
+struct LayoutCache {
+    last: Option<(Rc<MailState>, RowLook, chrono::NaiveDate, Rc<ListLayout>)>,
+}
+
+impl LayoutCache {
+    fn get(&mut self, state: &Rc<MailState>, look: RowLook, now: &chrono::DateTime<Local>) -> Rc<ListLayout> {
+        let day = now.date_naive();
+        if let Some((s, l, d, layout)) = &self.last
+            && Rc::ptr_eq(s, state)
+            && *l == look
+            && *d == day
+        {
+            return layout.clone();
+        }
+        let entries = entries(state, now);
+        let heights: Vec<f64> = entries
+            .iter()
+            .map(|e| match e {
+                Entry::Heading(_) => HEADING_H,
+                Entry::Row(i) => look.height(&state.messages[*i]),
+            })
+            .collect();
+        let tops = tops(heights.iter().copied());
+        let layout = Rc::new(ListLayout { entries, heights, tops });
+        self.last = Some((state.clone(), look, day, layout.clone()));
+        layout
+    }
 }
 
 /// The rows a range pick covers: from `anchor` to `key`, both included, without placeholders.
@@ -76,18 +119,12 @@ pub fn ListPane(mail: Shared<MainViewModel>, photos: Option<Shared<DirectoryPhot
 
     let now = Local::now();
     let look = RowLook { compact: prefs.compact_message_list, photos: prefs.show_sender_photos };
-    let list = entries(&state, &now);
-    let heights: Vec<f64> = list
-        .iter()
-        .map(|e| match e {
-            Entry::Heading(_) => HEADING_H,
-            Entry::Row(i) => look.height(&state.messages[*i]),
-        })
-        .collect();
-    let t = tops(heights.iter().copied());
+    let layout_cache = use_hook(|| Rc::new(RefCell::new(LayoutCache::default())));
+    let layout = layout_cache.borrow_mut().get(&state, look, &now);
+    let (list, heights, t) = (&layout.entries, &layout.heights, &layout.tops);
     let rows_h = *t.last().unwrap_or(&0.0);
     let total = rows_h + if state.has_more { LOAD_MORE_H } else { 0.0 };
-    let span = visible_span(&t, scroll_top(), viewport_h(), OVERSCAN);
+    let span = visible_span(t, scroll_top(), viewport_h(), OVERSCAN);
     let terms = state.highlight_terms.clone();
     let check_boxes = (ui.select_mode)();
     // The row the keyboard is on: the one picked last, else the selected one, else the first.
@@ -148,8 +185,7 @@ pub fn ListPane(mail: Shared<MainViewModel>, photos: Option<Shared<DirectoryPhot
     };
 
     // ↑ ↓ Home End move (Shift extends), Space picks in the check box mode.
-    let keys_t = t.clone();
-    let keys_list = list.clone();
+    let keys_layout = layout.clone();
     let mut pick_key = pick.clone();
     let on_list_key = {
         let mail = mail.clone();
@@ -187,9 +223,9 @@ pub fn ListPane(mail: Shared<MainViewModel>, photos: Option<Shared<DirectoryPhot
             }
             // Into view: the row's entry, from its top and bottom.
             if let Some(index) = state.row_index(&row_key)
-                && let Some(entry) = keys_list.iter().position(|e| *e == Entry::Row(index))
+                && let Some(entry) = keys_layout.entries.iter().position(|e| *e == Entry::Row(index))
             {
-                let (top, bottom) = (keys_t[entry], keys_t[entry + 1]);
+                let (top, bottom) = (keys_layout.tops[entry], keys_layout.tops[entry + 1]);
                 let (view_top, view_h) = (*scroll_top.peek(), *viewport_h.peek());
                 let to = if top < view_top { Some(top) } else if bottom > view_top + view_h { Some(bottom - view_h) } else { None };
                 if let Some(to) = to {
@@ -370,3 +406,25 @@ pub fn ListPane(mail: Shared<MainViewModel>, photos: Option<Shared<DirectoryPhot
     }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::rc::Rc;
+
+    #[test]
+    fn the_list_layout_is_kept_while_the_list_and_its_look_stay() {
+        let state = Rc::new(MailState::default());
+        let now = Local::now();
+        let comfortable = RowLook { compact: false, photos: true };
+        let compact = RowLook { compact: true, photos: true };
+        let mut cache = LayoutCache::default();
+        let a = cache.get(&state, comfortable, &now);
+        let b = cache.get(&state, comfortable, &now);
+        assert!(Rc::ptr_eq(&a, &b));
+        let c = cache.get(&state, compact, &now);
+        assert!(!Rc::ptr_eq(&a, &c));
+        let d = cache.get(&Rc::new(MailState::default()), compact, &now);
+        assert!(!Rc::ptr_eq(&c, &d));
+    }
+}

@@ -40,6 +40,11 @@ impl Startup {
         let _ = STARTUP.set(startup);
     }
 
+    /// None outside the app (the preview example).
+    pub fn try_get() -> Option<&'static Startup> {
+        STARTUP.get()
+    }
+
     pub fn get() -> &'static Startup {
         STARTUP.get().expect("main sets the startup state before the window opens")
     }

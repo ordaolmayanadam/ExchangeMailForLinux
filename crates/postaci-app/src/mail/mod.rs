@@ -116,6 +116,14 @@ pub fn MailPage(mail: Shared<MainViewModel>) -> Element {
     // The message frame's pictures and attachments come from this page's open message.
     use_hook(|| protocol::serve(Some(mail.0.as_ref().clone())));
     use_drop(|| protocol::serve(None));
+    // --measure: the numbers, once the first list is there.
+    let measured = mail.0.as_ref().clone();
+    use_effect(move || {
+        if let Some(args) = crate::shell::Startup::try_get().map(|s| &s.args).filter(|a| a.measure) {
+            let first_paint = crate::measure::elapsed_ms();
+            spawn(crate::measure::run(measured.clone(), first_paint, args.demo_large));
+        }
+    });
     let row_photos = prefs.show_sender_photos.then(|| photos.clone());
 
     let mut folder_w = use_signal(|| columns::FOLDERS.restored(prefs.mail_folder_pane_width));

@@ -176,10 +176,10 @@ button:disabled{opacity:.45}
 .seg button[aria-checked=true]{background:var(--panel-solid);font-weight:600;box-shadow:0 1px 3px color-mix(in srgb,var(--text) 12%,transparent)}
 .list-error{margin:4px 12px}
 .list-body{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
-.items{flex:1;min-height:0;overflow:auto;padding:0 8px 6px;outline:none}
+.items{flex:1;min-height:0;overflow:auto;padding:0 8px 6px;outline:none;contain:strict}
 .items-inner{position:relative}
-.dh{position:absolute;left:0;right:0;height:32px;font-size:12px;font-weight:600;color:var(--muted);padding:12px 12px 4px 25px;box-sizing:border-box}
-.it{position:absolute;left:0;right:0;box-sizing:border-box;display:flex;align-items:flex-start;padding-right:12px;border-radius:var(--ir);cursor:default;outline:none;overflow:hidden}
+.dh{position:absolute;left:0;right:0;height:32px;contain:strict;font-size:12px;font-weight:600;color:var(--muted);padding:12px 12px 4px 25px;box-sizing:border-box}
+.it{position:absolute;left:0;right:0;box-sizing:border-box;contain:strict;display:flex;align-items:flex-start;padding-right:12px;border-radius:var(--ir);cursor:default;outline:none;overflow:hidden}
 .it:hover{background:var(--hover)}
 .it.on{background:var(--accent-soft)}
 .it:focus-visible{box-shadow:inset 0 0 0 2px var(--accent)}

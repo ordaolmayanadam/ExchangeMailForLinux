@@ -104,7 +104,11 @@ mod demo {
     }
 
     fn transport(args: &Args) -> DemoTransport {
-        let demo = DemoTransport::new(DemoMailbox::new(language(), Local::now()));
+        let mut mailbox = DemoMailbox::new(language(), Local::now());
+        if args.demo_large {
+            mailbox.add_archive(10_000);
+        }
+        let demo = DemoTransport::new(mailbox);
         let options = options(args);
         ARRIVALS.get_or_init(|| demo.start(&options));
         demo
