@@ -100,3 +100,69 @@ Yalnız okuma, 2026-12-11, WSL, Exchange 15.2:
 - Akış aboneliği kuruldu, bir dakika bağlantı kopmadan dinlendi.
 
 Yazma adımları (`--yaz`), aynı gün: hepsi geçti. Kendine ileti gönderme 218 ms; taslak kaydetme ve kalıcı silme 87 / 72 ms; randevu oluşturma, taşıma, silme 164 / 88 / 111 ms; kişi oluşturma, değiştirme, silme 269 / 98 / 56 ms. Gönderilen deneme iletisi dışında oluşturulan her şey silindi.
+
+## Aşama 2: Kabuk, oturum açma, posta okuma
+
+```bash
+cargo run -p postaci-app --release                       # gerçek hesap: oturum açma ekranı
+cargo run -p postaci-app --release -- --demo             # örnek posta kutusu, Exchange'siz
+cargo run -p postaci-app --release -- --demo --demo-language=en --demo-theme=dark
+cargo test --workspace --all-targets
+```
+
+`--demo` ayarlarını kendi klasöründe tutar (`~/.config/postaci/demo`), gerçek hesaba dokunmaz. Diğer seçenekler: `--demo-login` (oturum açma ekranında kalır), `--demo-offline` (8 sn sonra bağlantı kopar), `--demo-incoming=saniye` (o aralıkla yeni ileti gelir), `--demo-large` (10.000 iletilik bir Arşiv klasörü ekler), `--measure` (aşağıdaki ölçümleri yazar).
+
+Pencere açmadan ekranların HTML'ini üretmek için (görsel denetim, tarayıcıda açılır):
+
+```bash
+cargo run -q -p postaci-app --example preview -- mail light /tmp/posta.html          # login|mail, light|dark
+POSTACI_LANG=en cargo run -q -p postaci-app --example preview -- mail dark /tmp/p.html conv
+# son seçenek: error|conv|search|offline|empty|multi|att|remote
+```
+
+C# görünüm modelleri ve testleriyle Rust karşılıklarının eşleşmesi: [core-eslesme.md](core-eslesme.md).
+
+### Görsel denetim
+
+Ekranlar `--demo` önizlemesinden Türkçe ve İngilizce, açık ve koyu temada XAML'le karşılaştırıldı. Gerçek posta kutusundan ekran görüntüsü alınmadı. Bulunan tek hata: uygulama arayüz dilini ayarlıyor ama tarih biçimi için kültürü hiç ayarlamıyordu; İngilizce arayüzde okuma bölmesindeki tarih "Cmt 12 Aralık" çıkıyordu (`an_english_interface_dates_mail_in_english` testiyle düzeltildi). WSLg penceresinde fareyle ve klavyeyle yapılan etkileşimler buradan sürülemedi: kısayolların eşlemesi ve eylemlerin kendisi (seçme, silme, taşıma, geri alma) testlerle denetlendi, ama tıklama, sürükleyip bırakma ve klavyeyle gezinme gerçek pencerede denenmedi.
+
+### Başarım
+
+`--measure` ilk liste ekrana geldiğinde açılış süresini, listeyi üç saniye boyunca her karede 240 piksel kaydırırken kare hızını ve uygulama ile WebKit süreçlerinin belleğini (PSS, paylaşılan sayfalar bölüştürülerek) yazar. Kaydırmadan önce bir saniye boşta kare sayılır; bu, pencerenin kendisinin ne kadar çizebildiğini gösterir.
+
+```bash
+cargo build --release -p postaci-app
+BROWSER=echo ~/.cache/postaci-target/release/postaci --demo --measure
+BROWSER=echo ~/.cache/postaci-target/release/postaci --demo --demo-large --measure
+```
+
+2026-12-13, WSLg (ekran kartı yok, yazılımla çizim), sürüm derlemesi:
+
+| | Hedef (tasarım 8) | Gelen Kutusu (demo) | 10.000 iletilik klasör |
+|---|---|---|---|
+| Pencere ve ilk liste | 1,5 sn altı | 0,5–0,9 sn | 0,9–1,0 sn (bütün klasörün yüklenmesi ayrıca 1,3–1,5 sn) |
+| Kaydırma | 60 kare/sn'ye yakın | 38–43 kare/sn (boşta 60) | 34–35 kare/sn; sayfada en çok 22 satır |
+| Bellek (PSS) | 300 MB altı | yaklaşık 320 MB: uygulama 149, WebKit içerik 145, ağ 25 | yaklaşık 500 MB: uygulama 309, WebKit içerik 163, ağ 25 |
+
+Ölçerken bulunan ve düzeltilenler:
+
+- WSL'de WebKit'in DMA-BUF çizimi pencereyi boşta bile 6 kare/sn'ye düşürüyor, açılışı 3,3 sn'ye, belleği 740 MB'a çıkarıyordu. Uygulama `/proc/version` WSL'i gösterdiğinde ve `WEBKIT_DISABLE_DMABUF_RENDERER` önceden ayarlanmamışsa bunu kapatır. Gerçek Linux masaüstlerinde değişiklik yok.
+- Her kaydırma adımında liste yeniden çizilirken WebKit bütün pencereyi yeniden diziyordu (10 kare/sn). Liste, satırlar ve gün başlıkları CSS `contain: strict` ile kendi başlarına dizilir (yaklaşık 40 kare/sn). Rust tarafındaki çizim mikro saniyeler sürüyor; kalan süre WebKit'in satırları yerleştirip boyamasında.
+- 10.000 iletide uygulamanın belleğinin büyüğü demo posta kutusunun kendi kopyası; gerçek sunucuda o kopya yok.
+
+Sayılar yaklaşık: WSLg kendi bileşimcisini ve yazılımla çizimi kullanır (tasarım 8). Kaydırmanın 60 kare/sn'ye ve belleğin 300 MB altına inip inmediği sürüm öncesi gerçek bir Linux masaüstünde ölçülür (tasarım 10, Aşama 8).
+
+### Aşama 2 gerçek sunucu denetimi
+
+Kullanıcı uygulamayı WSL'de açar ve kendi parolasıyla oturum açar (`cargo run -p postaci-app --release`; parolayı anahtarlığa kaydetmek isteğe bağlı). Ekran görüntüsü alınmaz; her satıra yalnızca geçti/kaldı ve süre yazılır. Bir adım kalırsa önce kırmızı bir testle gösterilip düzeltilir.
+
+| Adım | Sonuç |
+|---|---|
+| Oturum açma; klasör ağacı ve okunmamış sayıları geliyor | bekliyor |
+| Gelen Kutusu listesi açılıyor, aşağı kaydırınca "Daha fazla yükle" çalışıyor | bekliyor |
+| Konuşma görünümü açılıyor, bir konuşma genişliyor | bekliyor |
+| Bir ileti okunuyor (gövde, gönderen, tarih) | bekliyor |
+| Arama sonuç veriyor (bu klasör ve tüm klasörler) | bekliyor |
+| Bir ek kaydediliyor | bekliyor |
+| Kendine gönderilmiş bir deneme iletisi siliniyor, Geri al ile geri geliyor | bekliyor |
+| Kendine yeni bir ileti gönderilince listeye kendiliğinden düşüyor | bekliyor |

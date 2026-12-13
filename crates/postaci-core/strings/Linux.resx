@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts of the Linux version that differ from the Windows version's Strings.resx, or that it lacks: they name
+     Linux's parts (the system keyring) instead of Windows'. tools/gen-strings.ps1 lays these over Strings.resx. -->
+<root>
+  <data name="Login_PasswordRequired" xml:space="preserve"><value>Parolanızı girin.</value></data>
+  <data name="Login_RememberPasswordHint" xml:space="preserve"><value>Bu bilgisayarda, sistem anahtarlığında saklanır.</value></data>
+  <data name="Login_KeyringUnavailable" xml:space="preserve"><value>Sistem anahtarlığı bulunamadı (GNOME Anahtarlığı, KWallet ya da KeePassXC gibi), bu yüzden parola hatırlanamaz.</value></data>
+  <data name="Credentials_WriteFailed" xml:space="preserve"><value>Parola sistem anahtarlığına yazılamadı ({0}).</value></data>
+  <data name="TitleBar_Minimize" xml:space="preserve"><value>Simge durumuna küçült</value></data>
+  <data name="TitleBar_Maximize" xml:space="preserve"><value>Ekranı kapla</value></data>
+  <data name="TitleBar_Restore" xml:space="preserve"><value>Önceki boyutuna getir</value></data>
+  <data name="TitleBar_Close" xml:space="preserve"><value>Kapat</value></data>
+  <data name="Nav_Toggle" xml:space="preserve"><value>Gezinme menüsü</value></data>
+  <data name="Search_Clear" xml:space="preserve"><value>Aramayı temizle</value></data>
+  <data name="Search_Go" xml:space="preserve"><value>Ara</value></data>
+  <data name="Common_MoreOptions" xml:space="preserve"><value>Diğer seçenekler</value></data>
+  <data name="Mail_MessageBody" xml:space="preserve"><value>İleti gövdesi</value></data>
+</root>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English counterpart of Linux.resx. -->
+<root>
+  <data name="Login_PasswordRequired" xml:space="preserve"><value>Enter your password.</value></data>
+  <data name="Login_RememberPasswordHint" xml:space="preserve"><value>Kept on this computer, in the system keyring.</value></data>
+  <data name="Login_KeyringUnavailable" xml:space="preserve"><value>No system keyring was found (such as GNOME Keyring, KWallet or KeePassXC), so the password can't be remembered.</value></data>
+  <data name="Credentials_WriteFailed" xml:space="preserve"><value>Could not write the password to the system keyring ({0}).</value></data>
+  <data name="TitleBar_Minimize" xml:space="preserve"><value>Minimize</value></data>
+  <data name="TitleBar_Maximize" xml:space="preserve"><value>Maximize</value></data>
+  <data name="TitleBar_Restore" xml:space="preserve"><value>Restore down</value></data>
+  <data name="TitleBar_Close" xml:space="preserve"><value>Close</value></data>
+  <data name="Nav_Toggle" xml:space="preserve"><value>Navigation menu</value></data>
+  <data name="Search_Clear" xml:space="preserve"><value>Clear search</value></data>
+  <data name="Search_Go" xml:space="preserve"><value>Search</value></data>
+  <data name="Common_MoreOptions" xml:space="preserve"><value>More options</value></data>
+  <data name="Mail_MessageBody" xml:space="preserve"><value>Message body</value></data>
+</root>

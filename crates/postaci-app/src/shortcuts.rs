@@ -1,0 +1,207 @@
+//! The shell's keyboard shortcuts (design 7.8, C# `Shortcuts.cs` "navigation" group): Ctrl+1/2/3 go to Mail,
+//! Calendar and Contacts, Ctrl+Shift+I to the inbox, F6 and Shift+F6 move between the panes. The page's own shortcuts
+//! (Reply, Delete…) are the mail page's.
+
+/// A key press, as the page reports it (`KeyboardEvent.key` and the modifiers).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeyPress<'a> {
+    pub key: &'a str,
+    pub ctrl: bool,
+    pub shift: bool,
+    pub alt: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Page {
+    Mail,
+    Calendar,
+    Contacts,
+    Settings,
+}
+
+/// The parts of the window F6 moves between, in order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pane {
+    Navigation,
+    Folders,
+    List,
+    Reading,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Command {
+    GoTo(Page),
+    GoToInbox,
+    NextPane,
+    PreviousPane,
+}
+
+/// The shell's command for a key press; none for keys the shell leaves to the page.
+pub fn handle(press: KeyPress<'_>) -> Option<Command> {
+    if press.alt {
+        return None;
+    }
+    match (press.ctrl, press.shift, press.key) {
+        (true, false, "1") => Some(Command::GoTo(Page::Mail)),
+        (true, false, "2") => Some(Command::GoTo(Page::Calendar)),
+        (true, false, "3") => Some(Command::GoTo(Page::Contacts)),
+        (true, true, "I" | "i") => Some(Command::GoToInbox),
+        (false, false, "F6") => Some(Command::NextPane),
+        (false, true, "F6") => Some(Command::PreviousPane),
+        _ => None,
+    }
+}
+
+/// The pane after (or before) `current` among the page's `panes`, wrapping around.
+pub fn next_pane(panes: &[Pane], current: Pane, forward: bool) -> Pane {
+    let Some(at) = panes.iter().position(|p| *p == current) else { return panes[0] };
+    let n = panes.len();
+    panes[if forward { (at + 1) % n } else { (at + n - 1) % n }]
+}
+
+/// Where the keyboard focus is, for the keys that mean something else while typing (Del, Ctrl+A, Ctrl+Z, arrows).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Focus {
+    /// A text field: the search box, a sign-in field.
+    Text,
+    /// The message list.
+    List,
+    Other,
+}
+
+/// The mail page's commands (C# `MailPage.xaml` accelerators and the toolbar buttons' own).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MailCommand {
+    NewMail,
+    Reply,
+    ReplyAll,
+    Forward,
+    Delete,
+    Move,
+    MarkRead,
+    MarkUnread,
+    Print,
+    FocusSearch,
+    SelectAll,
+    /// → on a conversation: open it under its row.
+    Expand,
+    /// ← on a conversation or one of its messages: close it.
+    Collapse,
+    /// Esc: ends the search, else leaves the selection mode.
+    Escape,
+    SendReceive,
+    Refresh,
+    Undo,
+}
+
+/// The mail page's command for a key press.
+pub fn mail(press: KeyPress<'_>, focus: Focus) -> Option<MailCommand> {
+    use MailCommand::*;
+    if press.alt {
+        return None;
+    }
+    let typing = focus == Focus::Text;
+    let key = press.key;
+    let letter = |c: &str| key.eq_ignore_ascii_case(c);
+    Some(match (press.ctrl, press.shift) {
+        (true, false) if letter("n") => NewMail,
+        (true, false) if letter("r") => Reply,
+        (true, true) if letter("r") => ReplyAll,
+        (true, false) if letter("f") => Forward,
+        (true, false) if letter("d") => Delete,
+        (true, true) if letter("v") => Move,
+        (true, false) if letter("q") => MarkRead,
+        (true, false) if letter("u") => MarkUnread,
+        (true, false) if letter("p") => Print,
+        (true, false) if letter("e") => FocusSearch,
+        (true, false) if letter("z") && !typing => Undo,
+        (true, false) if letter("a") && focus == Focus::List => SelectAll,
+        (false, false) if key == "Delete" && !typing => Delete,
+        (false, false) if key == "ArrowRight" && focus == Focus::List => Expand,
+        (false, false) if key == "ArrowLeft" && focus == Focus::List => Collapse,
+        (false, false) if key == "Escape" => Escape,
+        (false, false) if key == "F9" => SendReceive,
+        (false, false) if key == "F5" => Refresh,
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn press(key: &str, ctrl: bool, shift: bool) -> Option<Command> {
+        handle(KeyPress { key, ctrl, shift, alt: false })
+    }
+
+    #[test]
+    fn shortcuts_map_like_windows() {
+        assert_eq!(press("1", true, false), Some(Command::GoTo(Page::Mail)));
+        assert_eq!(press("2", true, false), Some(Command::GoTo(Page::Calendar)));
+        assert_eq!(press("3", true, false), Some(Command::GoTo(Page::Contacts)));
+        assert_eq!(press("I", true, true), Some(Command::GoToInbox));
+        assert_eq!(press("i", true, true), Some(Command::GoToInbox));
+        assert_eq!(press("F6", false, false), Some(Command::NextPane));
+        assert_eq!(press("F6", false, true), Some(Command::PreviousPane));
+        // Not these: plain digits are typed, Ctrl+I is italic in an editor, Alt changes the meaning.
+        assert_eq!(press("1", false, false), None);
+        assert_eq!(press("i", true, false), None);
+        assert_eq!(handle(KeyPress { key: "1", ctrl: true, shift: false, alt: true }), None);
+        assert_eq!(press("4", true, false), None);
+    }
+
+    #[test]
+    fn f6_cycles_panes_forward_and_shift_f6_backward() {
+        use Pane::*;
+        let mail = [Navigation, Folders, List, Reading];
+        assert_eq!(next_pane(&mail, Navigation, true), Folders);
+        assert_eq!(next_pane(&mail, Reading, true), Navigation);
+        assert_eq!(next_pane(&mail, Navigation, false), Reading);
+        assert_eq!(next_pane(&mail, List, false), Folders);
+        // A pane the page does not have (the reading pane closed, say) starts from the first.
+        assert_eq!(next_pane(&[Navigation, Folders, List], Reading, true), Navigation);
+    }
+
+    fn mail_key(key: &str, ctrl: bool, shift: bool, focus: Focus) -> Option<MailCommand> {
+        mail(KeyPress { key, ctrl, shift, alt: false }, focus)
+    }
+
+    #[test]
+    fn mail_shortcuts_map_like_windows() {
+        use MailCommand::*;
+        let o = Focus::Other;
+        assert_eq!(mail_key("n", true, false, o), Some(NewMail));
+        assert_eq!(mail_key("r", true, false, o), Some(Reply));
+        assert_eq!(mail_key("R", true, true, o), Some(ReplyAll));
+        assert_eq!(mail_key("f", true, false, o), Some(Forward));
+        assert_eq!(mail_key("d", true, false, o), Some(Delete));
+        assert_eq!(mail_key("Delete", false, false, o), Some(Delete));
+        assert_eq!(mail_key("V", true, true, o), Some(Move));
+        assert_eq!(mail_key("q", true, false, o), Some(MarkRead));
+        assert_eq!(mail_key("u", true, false, o), Some(MarkUnread));
+        assert_eq!(mail_key("p", true, false, o), Some(Print));
+        assert_eq!(mail_key("e", true, false, o), Some(FocusSearch));
+        assert_eq!(mail_key("Escape", false, false, o), Some(Escape));
+        assert_eq!(mail_key("F9", false, false, o), Some(SendReceive));
+        assert_eq!(mail_key("F5", false, false, o), Some(Refresh));
+        assert_eq!(mail_key("z", true, false, o), Some(Undo));
+        // The list's own keys.
+        let l = Focus::List;
+        assert_eq!(mail_key("a", true, false, l), Some(SelectAll));
+        assert_eq!(mail_key("ArrowRight", false, false, l), Some(Expand));
+        assert_eq!(mail_key("ArrowLeft", false, false, l), Some(Collapse));
+        assert_eq!(mail_key("Delete", false, false, l), Some(Delete));
+        assert_eq!(mail_key("ArrowRight", false, false, o), None);
+        // While typing, Del, Ctrl+A, Ctrl+Z and the arrows edit the text; Esc still ends the search.
+        let t = Focus::Text;
+        assert_eq!(mail_key("Delete", false, false, t), None);
+        assert_eq!(mail_key("a", true, false, t), None);
+        assert_eq!(mail_key("z", true, false, t), None);
+        assert_eq!(mail_key("ArrowLeft", false, false, t), None);
+        assert_eq!(mail_key("Escape", false, false, t), Some(Escape));
+        assert_eq!(mail_key("e", true, false, t), Some(FocusSearch));
+        // Ctrl+Shift+I and the shell's keys are not the page's; Alt is never a page shortcut.
+        assert_eq!(mail_key("I", true, true, o), None);
+        assert_eq!(mail(KeyPress { key: "d", ctrl: true, shift: false, alt: true }, o), None);
+    }
+}

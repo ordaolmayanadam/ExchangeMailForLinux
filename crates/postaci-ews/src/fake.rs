@@ -179,7 +179,8 @@ impl FakeEwsServer {
         match s.ops.get_mut(&name).and_then(VecDeque::pop_front) {
             Some(Entry::Answer(f)) => Entry::Reply(FakeReply::Status(200, envelope(&f(&op)))),
             Some(e) => e,
-            None => panic!("no canned response for {name}"),
+            // As the Windows fake throws: the caller gets an error (a background read-ahead must not poison the lock).
+            None => Entry::Reply(FakeReply::Status(500, format!("no canned response for {name}"))),
         }
     }
 }
