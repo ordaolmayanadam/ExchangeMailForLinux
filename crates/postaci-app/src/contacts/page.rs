@@ -4,6 +4,7 @@
 
 use super::card::CardActions;
 use super::detail::ContactDetail;
+use super::dialog::ContactDialog;
 use super::list::{row_id, shown_order, ContactList};
 use crate::bind::use_model;
 use crate::icons::Icon;
@@ -179,6 +180,11 @@ pub fn ContactsPage(contacts: Shared<ContactsViewModel>, photos: Option<Shared<D
                             dialog.set(Some(ContactDialogFor::Edit(index)));
                         }
                     } }
+            }
+            if let Some(open) = dialog() {
+                ContactDialog { key: "{open:?}", contacts: contacts.clone(),
+                    editing: match open { ContactDialogFor::New => None, ContactDialogFor::Edit(index) => Some(index) },
+                    on_close: move |_| dialog.set(None) }
             }
             if let Some((start_x, start_w)) = drag() {
                 div { class: "drag-cover",

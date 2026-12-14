@@ -3,5 +3,6 @@
 
 pub mod card;
 pub mod detail;
+pub mod dialog;
 pub mod list;
 pub mod page;

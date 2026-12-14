@@ -628,3 +628,14 @@ button:disabled{opacity:.45}
 .ct-lines{display:flex;flex-direction:column;gap:12px}
 .ct-value{min-width:0;overflow-wrap:anywhere;user-select:text}
 .ct-kind{font-size:12px;color:var(--muted)}
+/* The contact dialog (C# ContactDialog): 460 px of fields in three groups. */
+.dialog.ctd{width:508px;max-width:calc(100% - 48px);max-height:calc(100% - 48px);padding:24px 0;display:flex;flex-direction:column}
+.ctd h2{padding:0 24px;margin-bottom:16px}
+.ctd-body{flex:1;min-height:0;overflow-y:auto;padding:0 24px;display:flex;flex-direction:column;gap:24px}
+.ctd .dialog-buttons{padding:16px 24px 0}
+.ctd-names{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:end}
+.ctd-names .ctd-group{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.ctd-preview{width:48px;height:48px;font-size:18px}
+.ctd-group{display:flex;flex-direction:column;gap:12px}
+.ctd-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ctd .field input{min-width:0}

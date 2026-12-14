@@ -863,4 +863,88 @@ mod tests {
             assert!(!none.contains(r#"class="status""#));
         }
     }
+
+    mod contact_dialog {
+        use crate::contacts::dialog::ContactDialog;
+        use crate::pages::Shared;
+        use chrono::TimeZone;
+        use dioxus::prelude::*;
+        use postaci_core::clock::Clock;
+        use postaci_core::contacts::item::ContactItem;
+        use postaci_core::contacts::view_model::ContactsViewModel;
+        use postaci_core::preferences::UserPreferences;
+        use postaci_core::session::MailSession;
+        use postaci_core::settings::AccountSettings;
+        use postaci_core::strings::{text, S};
+        use postaci_ews::fake::FakeEwsServer;
+        use postaci_ews::model::{ContactInfo, ItemId};
+        use std::sync::Arc;
+
+        #[component]
+        fn Host(contacts: Shared<ContactsViewModel>, editing: Option<usize>) -> Element {
+            rsx! { ContactDialog { contacts, editing, on_close: |_| {} } }
+        }
+
+        fn render(editing: Option<usize>) -> String {
+            let server = FakeEwsServer::new();
+            let now = chrono::FixedOffset::east_opt(3 * 3600).unwrap().with_ymd_and_hms(2026, 12, 14, 9, 0, 0).unwrap();
+            let session = MailSession::new(server.client(), AccountSettings::default(), UserPreferences::default(), Clock::fixed(now));
+            let contacts = ContactsViewModel::new(Arc::new(session));
+            contacts.state().update(|s| {
+                // Only a display name, as contacts made elsewhere often are.
+                s.contacts = vec![ContactItem::new(ContactInfo {
+                    item_id: Some(ItemId::new("c1", None)),
+                    display_name: "Ayşe Nur Kaya".into(),
+                    email: Some("ayse@sirket.com".into()),
+                    company: Some("Kuzey".into()),
+                    mobile_phone: Some("0532 000 00 00".into()),
+                    ..ContactInfo::default()
+                })];
+            });
+            let mut dom = VirtualDom::new_with_props(Host, HostProps { contacts: Shared(Arc::new(contacts)), editing });
+            dom.rebuild_in_place();
+            dioxus_ssr::render(&dom)
+        }
+
+        #[tokio::test]
+        async fn fields_come_in_three_groups() {
+            let html = render(None);
+            assert!(html.contains(r#"role="dialog""#) && html.contains(r#"aria-modal="true""#));
+            assert!(html.contains(text(S::Contacts_New)));
+            let mut at = html.find("ctd-preview").expect("the preview");
+            let groups = [
+                &[S::Contacts_GivenName, S::Contacts_Surname][..],
+                &[S::Common_Email, S::Contacts_BusinessPhone, S::Contacts_MobilePhone][..],
+                &[S::Contacts_Company, S::Contacts_JobTitle, S::Contacts_Department][..],
+            ];
+            for (i, group) in groups.iter().enumerate() {
+                let start = html[at..].find(r#"class="ctd-group""#).unwrap_or_else(|| panic!("group {i}")) + at;
+                let end = html[start + 1..].find(r#"class="ctd-group""#).map_or(html.len(), |e| e + start + 1);
+                let mut inside = start;
+                for s in *group {
+                    inside = html[inside..end].find(text(*s)).unwrap_or_else(|| panic!("{} in group {i}", text(*s))) + inside;
+                }
+                at = end.min(html.len() - 1);
+            }
+        }
+
+        #[tokio::test]
+        async fn save_is_off_until_a_name() {
+            let html = render(None);
+            let save = html.find(&format!(">{}<", text(S::Common_Save))).unwrap();
+            let tag = &html[html[..save].rfind("<button").unwrap()..save];
+            assert!(tag.contains("disabled"), "{tag}");
+        }
+
+        #[tokio::test]
+        async fn editing_fills_the_fields() {
+            let html = render(Some(0));
+            assert!(html.contains(text(S::Contacts_Edit)));
+            for value in ["Ayşe", "Nur Kaya", "ayse@sirket.com", "Kuzey", "0532 000 00 00"] {
+                assert!(html.contains(&format!(r#"value="{value}""#)), "{value}");
+            }
+            let save = html.find(&format!(">{}<", text(S::Common_Save))).unwrap();
+            assert!(!html[html[..save].rfind("<button").unwrap()..save].contains("disabled"));
+        }
+    }
 }
