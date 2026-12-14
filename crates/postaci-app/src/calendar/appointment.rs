@@ -163,10 +163,15 @@ pub fn AppointmentDialog(
         f
     });
     let source = use_hook(|| source_of(calendar.0.as_ref().clone()));
+    // Its own save under way: the dialog stays until it is over (closing would drop the write half-sent).
+    let mut in_flight = use_signal(|| false);
     let mut saving = {
         let calendar = calendar.clone();
         let request = request.clone();
         move || {
+            if *in_flight.peek() {
+                return;
+            }
             form.write().error = None;
             let f = form.peek().clone();
             let built = match f.build(zone) {
@@ -178,6 +183,7 @@ pub fn AppointmentDialog(
             };
             let c = calendar.0.as_ref().clone();
             let request = request.clone();
+            in_flight.set(true);
             spawn(async move {
                 let saved = match &request {
                     EditorRequest::New { .. } => c.create(built).await,
@@ -186,6 +192,7 @@ pub fn AppointmentDialog(
                         c.update(original, built, f.body_changed(), f.attendees_changed(), times).await
                     }
                 };
+                in_flight.set(false);
                 if saved {
                     on_close.call(());
                 } else if let Some(error) = c.state().read(|s| s.error_message.clone()) {
@@ -289,8 +296,8 @@ pub fn AppointmentDialog(
                 onkeydown: move |e: KeyboardEvent| {
                     e.stop_propagation();
                     match e.key() {
-                        Key::Escape => on_close.call(()),
-                        Key::Enter if !acting => {
+                        Key::Escape if !in_flight() => on_close.call(()),
+                        Key::Enter if !acting && !in_flight() => {
                             e.prevent_default();
                             save_key();
                         }
@@ -416,8 +423,8 @@ pub fn AppointmentDialog(
                     }
                 }
                 div { class: "dialog-buttons",
-                    button { class: "btn accent", disabled: acting, onclick: move |_| saving(), {f.primary_label()} }
-                    button { class: "btn", onclick: move |_| on_close.call(()),
+                    button { class: "btn accent", disabled: acting || in_flight(), onclick: move |_| saving(), {f.primary_label()} }
+                    button { class: "btn", disabled: in_flight(), onclick: move |_| on_close.call(()),
                         onkeydown: move |e: KeyboardEvent| if e.key() == Key::Enter { e.stop_propagation() }, {text(S::Common_Cancel)} }
                 }
                 div { tabindex: "0", class: "tab-edge", onfocus: move |_| wrap_focus(false) }

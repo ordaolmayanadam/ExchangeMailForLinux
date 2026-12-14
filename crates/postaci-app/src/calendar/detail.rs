@@ -62,7 +62,8 @@ pub fn DetailPane(calendar: Shared<CalendarViewModel>) -> Element {
         let c = calendar.0.as_ref().clone();
         move |_| {
             let c = c.clone();
-            spawn(async move { c.respond(response).await });
+            // The answer and the delete outlive the pane: they close or redraw it before they are over (reload, undo).
+            dioxus::dioxus_core::spawn_forever(async move { c.respond(response).await });
         }
     };
     let join = detail.join_url().map(str::to_owned);
@@ -98,7 +99,7 @@ pub fn DetailPane(calendar: Shared<CalendarViewModel>) -> Element {
                 }
                 if detail.show_toolbar_separator() { span { class: "bar-sep" } }
                 if detail.can_delete() {
-                    button { class: "btn ghost", disabled: state.is_acting, onclick: move |_| { let c = delete.clone(); spawn(async move { c.delete().await }); },
+                    button { class: "btn ghost", disabled: state.is_acting, onclick: move |_| { let c = delete.clone(); dioxus::dioxus_core::spawn_forever(async move { c.delete().await }); },
                         Icon { name: "trash", size: 16 } span { {text(S::Calendar_DeleteOrCancel)} } }
                 }
                 }

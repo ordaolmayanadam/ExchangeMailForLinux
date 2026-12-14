@@ -139,7 +139,7 @@ async fn main() {
 /// The demo mailbox signed in, its inbox loaded and a message open; `state` sets up another look of the page.
 async fn mail_page(state: Option<&str>) -> MainViewModel {
     let demo = DemoTransport::new(DemoMailbox::new(postaci_core::strings::language(), chrono::Local::now()));
-    let options = DemoOptions { offline_after: None, incoming_every: None };
+    let options = DemoOptions::default();
     let me = demo.mailbox().me.address.clone();
     let account = AccountSettings { email: me, ews_url: EWS_URL.into(), ..AccountSettings::default() };
     let session = MailSession::new(demo.client_with(&options), account, Default::default(), Clock::system());

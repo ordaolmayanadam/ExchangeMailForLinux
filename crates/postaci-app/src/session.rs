@@ -100,7 +100,7 @@ mod demo {
     static ARRIVALS: OnceLock<Option<tokio::task::JoinHandle<()>>> = OnceLock::new();
 
     fn options(args: &Args) -> DemoOptions {
-        DemoOptions { offline_after: args.demo_offline.then_some(DEMO_OFFLINE_AFTER), incoming_every: args.demo_incoming }
+        DemoOptions { offline_after: args.demo_offline.then_some(DEMO_OFFLINE_AFTER), incoming_every: args.demo_incoming, latency: args.demo_latency }
     }
 
     fn transport(args: &Args) -> DemoTransport {

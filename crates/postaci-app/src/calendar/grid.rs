@@ -8,7 +8,7 @@ use chrono::{Datelike, NaiveDate, Weekday};
 use dioxus::html::input_data::MouseButton;
 use dioxus::prelude::*;
 use postaci_core::calendar::entry::CalendarEntry;
-use postaci_core::calendar::drag::{can_resize_on, is_drag, on_resize_edge, resize_minutes, slot_at, snap_move, RESIZE_EDGE};
+use postaci_core::calendar::drag::{can_resize_on, is_drag, resize_minutes, slot_at, snap_move, RESIZE_EDGE};
 use postaci_core::calendar::local;
 use postaci_core::calendar::format::StatusKind;
 use postaci_core::calendar::layout::{all_day_indices, block_text, layout_day, now_line_top, Block, HOUR_HEIGHT, MORNING_TOP};
@@ -16,7 +16,8 @@ use postaci_core::calendar::month::{column_header, first_day_of_week};
 use postaci_core::calendar::view_model::{CalendarState, CalendarViewModel};
 use postaci_core::clock::Zone;
 use postaci_core::strings::{text, S};
-use postaci_ews::model::CalendarEvent;
+use postaci_ews::model::{CalendarEvent, Time};
+use std::cell::Cell;
 use std::rc::Rc;
 
 /// Where a block sits in its day's column: from its layout, side by side with the ones it overlaps (2 px apart).
@@ -71,6 +72,8 @@ pub fn WeekGrid(calendar: Shared<CalendarViewModel>, state: Rc<CalendarState>, s
     let any_all_day = all_day.iter().any(|d| !d.is_empty());
     let columns = format!("--days:{}", days.len());
     let mut scroll = scroll;
+    // A day column's width, kept as the window changes, for dragging across days.
+    let mut col_width = use_signal(|| 0.0_f64);
     rsx! {
         div { class: "wg", style: "{columns}",
             div { class: "wg-head",
@@ -88,8 +91,8 @@ pub fn WeekGrid(calendar: Shared<CalendarViewModel>, state: Rc<CalendarState>, s
                     for (d, rows) in all_day.iter().enumerate() {
                         div { key: "{d}", class: "wg-allday-col",
                             for i in rows.iter().copied() {
-                                Chip { calendar: calendar.clone(), entry: state.events[i].clone(), selected: state.selected.clone(), style: String::new(), height: None, zone,
-                                    day: days[d], day_index: d, day_count: days.len(), acting: state.is_acting }
+                                Chip { key: "{state.events[i].event.item_id.id}", calendar: calendar.clone(), entry: state.events[i].clone(), selected: state.selected.clone(), style: String::new(), height: None, zone,
+                                    day: days[d], day_index: d, day_count: days.len(), acting: state.is_acting, day_width: col_width() }
                             }
                         }
                     }
@@ -115,6 +118,11 @@ pub fn WeekGrid(calendar: Shared<CalendarViewModel>, state: Rc<CalendarState>, s
                             let blocks = layout_day(&events, day, zone);
                             rsx! {
                                 div { key: "{day}", class: "{class}",
+                                    onresize: move |e: ResizeEvent| {
+                                        if let (0, Ok(size)) = (day_index, e.data().get_border_box_size()) {
+                                            col_width.set(size.width);
+                                        }
+                                    },
                                     // A double click on a free time opens a new event at that half hour.
                                     for h in 0..24 {
                                         div { class: "wg-hour",
@@ -127,9 +135,9 @@ pub fn WeekGrid(calendar: Shared<CalendarViewModel>, state: Rc<CalendarState>, s
                                         }
                                     }
                                     for b in blocks {
-                                        Chip { calendar: calendar.clone(), entry: state.events[b.index].clone(), selected: state.selected.clone(),
+                                        Chip { key: "{state.events[b.index].event.item_id.id}", calendar: calendar.clone(), entry: state.events[b.index].clone(), selected: state.selected.clone(),
                                             style: block_style(&b), height: Some(b.height), zone,
-                                            day, day_index, day_count: days.len(), acting: state.is_acting }
+                                            day, day_index, day_count: days.len(), acting: state.is_acting, day_width: col_width() }
                                     }
                                     if day == today {
                                         div { class: "now-line", style: "top:{now_line_top(now.time())}px" }
@@ -159,12 +167,12 @@ struct Drag {
     dy: f64,
     /// The day column's width, for whole days across.
     day_width: f64,
+    /// The event's times at the press: once the grid has them changed, the held block is drawn where it now is.
+    was: Option<(Time, Time)>,
 }
 
-/// Captures the pointer on the pressed block and says how wide its day is and how far down the press was.
-const CAPTURE: &str = "const [id, pointer, y] = await dioxus.recv(); const el = document.getElementById(id); \
-    if (!el) { dioxus.send([0, 0]); return; } try { el.setPointerCapture(pointer); } catch (_) {} \
-    dioxus.send([el.parentElement ? el.parentElement.getBoundingClientRect().width : 0, y - el.getBoundingClientRect().top]);";
+/// Captures the pointer on the pressed block, so the drag follows it outside the block.
+const CAPTURE: &str = "const [id, pointer] = await dioxus.recv(); const el = document.getElementById(id); if (el) { try { el.setPointerCapture(pointer); } catch (_) {} }";
 
 /// An event's block (C# `WeekGridView.Chip`): a light tint of its status, the subject over as many lines as fit and the
 /// start (with the place) below when there is room; all-day blocks are one line. A timed block of the user's own can be
@@ -181,6 +189,8 @@ fn Chip(
     day_index: usize,
     day_count: usize,
     acting: bool,
+    /// A day column's width in pixels, for whole days across.
+    day_width: f64,
 ) -> Element {
     let now = calendar.session().clock.now();
     let fit = height.map(block_text);
@@ -192,8 +202,21 @@ fn Chip(
     let mut drag = use_signal(|| Option::<Drag>::None);
     // A drag ends in a click on the block; that one does not select.
     let mut dragged = use_signal(|| false);
+    // The press began on the lower edge's strip.
+    let on_edge = use_hook(|| Rc::new(Cell::new(false)));
+    // Whether this block holds the page's "dragging" (background checks wait): given back if the block goes mid-drag.
+    let holding = use_hook(|| Rc::new(Cell::new(false)));
+    {
+        let (holding, c) = (holding.clone(), calendar.0.as_ref().clone());
+        use_drop(move || {
+            if holding.get() {
+                c.set_dragging(false);
+            }
+        });
+    }
     let d = drag();
-    let moving = d.filter(|d| d.dragging);
+    let times = (entry.event.start, entry.event.end);
+    let moving = d.filter(|d| d.dragging && !(d.held && d.was != Some(times)));
     let mut class = format!("blk {}{}{}", status_class(entry.status()), if on { " on" } else { "" }, if height.is_none() { " line" } else { "" });
     // The web view keeps properties a new style leaves out (Dioxus sets them one by one): at rest the block says it
     // is not moved, or a dropped block would keep its offset.
@@ -219,6 +242,7 @@ fn Chip(
     let when = if entry.has_location() { format!("{} · {}", entry.start_text(zone), entry.location()) } else { entry.start_text(zone) };
 
     let press = {
+        let on_edge = on_edge.clone();
         let dom_id = dom_id.clone();
         move |e: PointerEvent| {
             // A new press: whatever the last drag left, the click after this one is a click.
@@ -229,21 +253,21 @@ fn Chip(
                 return;
             }
             let p = e.client_coordinates();
-            drag.set(Some(Drag { origin: (p.x, p.y), ..Drag::default() }));
+            // Both known at the press, before any move: the day's width from the grid, the edge from the strip's own
+            // press (it bubbles here after).
+            let resize = resizable && on_edge.replace(false);
+            drag.set(Some(Drag { origin: (p.x, p.y), was: Some(times), resize, day_width, ..Drag::default() }));
             let eval = document::eval(CAPTURE);
-            let _ = eval.send((dom_id.clone(), e.pointer_id(), p.y));
-            spawn(async move {
-                let mut eval = eval;
-                let (width, y) = eval.recv::<(f64, f64)>().await.unwrap_or_default();
-                if let Some(d) = drag.write().as_mut() {
-                    d.day_width = width;
-                    d.resize = resizable && on_resize_edge(y, height.unwrap_or_default());
-                }
-            });
+            let _ = eval.send((dom_id.clone(), e.pointer_id()));
         }
+    };
+    let edge_press = {
+        let on_edge = on_edge.clone();
+        move |_: PointerEvent| on_edge.set(true)
     };
     let track = {
         let c = calendar.0.as_ref().clone();
+        let holding = holding.clone();
         move |e: PointerEvent| {
             let Some(mut d) = *drag.peek() else { return };
             if d.held {
@@ -257,12 +281,14 @@ fn Chip(
                 }
                 d.dragging = true;
                 c.set_dragging(true);
+                holding.set(true);
             }
             drag.set(Some(d));
         }
     };
     let release = {
         let c = calendar.0.as_ref().clone();
+        let holding = holding.clone();
         let id = id.clone();
         let event = entry.event.clone();
         move |_: PointerEvent| {
@@ -276,6 +302,7 @@ fn Chip(
             }
             dragged.set(true);
             c.set_dragging(false);
+            holding.set(false);
             let (start, end) = (local(&event.start, zone), local(&event.end, zone));
             let change = if d.resize {
                 let minutes = resize_minutes(d.dy, &event, day, zone);
@@ -291,14 +318,22 @@ fn Chip(
             d.held = true;
             drag.set(Some(d));
             let (c, id) = (c.clone(), id.clone());
-            spawn(async move {
+            // The write outlives the block: the grid may draw it anew, or in another day, before the write is over.
+            let (done, over) = tokio::sync::oneshot::channel::<()>();
+            dioxus::dioxus_core::spawn_forever(async move {
                 if resize { c.resize_event(&id, to).await } else { c.move_event(&id, to).await }
+                let _ = done.send(());
+            });
+            // The block, while it lasts, is drawn where it was dropped until then.
+            spawn(async move {
+                let _ = over.await;
                 drag.set(None);
             });
         }
     };
     let lose = {
         let c = calendar.0.as_ref().clone();
+        let holding = holding.clone();
         move |_: PointerEvent| {
             // Capture taken away mid-drag (the window lost focus): it goes back.
             let current = *drag.peek();
@@ -307,6 +342,7 @@ fn Chip(
             {
                 if d.dragging {
                     c.set_dragging(false);
+                    holding.set(false);
                 }
                 drag.set(None);
             }
@@ -339,7 +375,7 @@ fn Chip(
             span { class: if show_time { "blk-subject wrap" } else { "blk-subject" }, style: "-webkit-line-clamp:{lines}", {entry.subject()} }
             if show_time { span { class: "blk-when", "{when}" } }
             // The lower edge shows the resize cursor.
-            if resizable { span { class: "blk-edge", style: "height:{RESIZE_EDGE}px", "aria-hidden": "true" } }
+            if resizable { span { class: "blk-edge", style: "height:{RESIZE_EDGE}px", "aria-hidden": "true", onpointerdown: edge_press } }
         }
     }
 }

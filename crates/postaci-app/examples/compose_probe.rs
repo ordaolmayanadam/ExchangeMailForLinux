@@ -34,7 +34,7 @@ fn main() {
     } else {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         let demo = DemoTransport::new(DemoMailbox::new(postaci_core::strings::language(), chrono::Local::now()));
-        let session = MailSession::new(demo.client_with(&DemoOptions { offline_after: None, incoming_every: None }), AccountSettings::default(), Default::default(), Clock::system());
+        let session = MailSession::new(demo.client_with(&DemoOptions::default()), AccountSettings::default(), Default::default(), Clock::system());
         runtime.block_on(async { postaci_app::compose::window::config(&ComposeViewModel::new(Arc::new(session), ComposeTarget::New)) })
     };
     dioxus::LaunchBuilder::desktop().with_cfg(config).launch(Probe);
@@ -59,7 +59,7 @@ impl PartialEq for Setup {
 /// The demo mailbox signed in, and a compose window's model: a new message, or a reply to an open message.
 async fn setup() -> Setup {
     let demo = DemoTransport::new(DemoMailbox::new(postaci_core::strings::language(), chrono::Local::now()));
-    let options = DemoOptions { offline_after: None, incoming_every: None };
+    let options = DemoOptions::default();
     let me = demo.mailbox().me.address.clone();
     let account = AccountSettings { email: me, ews_url: EWS_URL.into(), ..AccountSettings::default() };
     let session = Arc::new(MailSession::new(demo.client_with(&options), account, Default::default(), Clock::system()));

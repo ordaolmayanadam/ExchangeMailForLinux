@@ -32,6 +32,8 @@ pub struct DemoOptions {
     pub offline_after: Option<Duration>,
     /// A new message arrives this often (the oldest of the arrived ones goes).
     pub incoming_every: Option<Duration>,
+    /// Every answer comes this much later, as over a network (the window tests' slow server).
+    pub latency: Duration,
 }
 
 /// The demo mailbox behind EWS. Clones share the mailbox.
@@ -67,12 +69,13 @@ impl DemoTransport {
         EwsClient::new(EWS_URL.parse().unwrap(), self.transport(options), ClientOptions::default())
     }
 
-    /// The transport as the client sees it, with `--demo-offline`'s outage.
+    /// The transport as the client sees it, with `--demo-offline`'s outage and the latency.
     pub fn transport(&self, options: &DemoOptions) -> Arc<dyn Transport> {
-        match options.offline_after {
+        let inner: Arc<dyn Transport> = match options.offline_after {
             Some(after) => Arc::new(Outage { inner: self.clone(), down_from: Instant::now() + after }),
             None => Arc::new(self.clone()),
-        }
+        };
+        if options.latency.is_zero() { inner } else { Arc::new(Slow { inner, latency: options.latency }) }
     }
 
     /// Starts `--demo-incoming`'s arrivals; none without it. Aborting the task stops them.
@@ -171,6 +174,25 @@ impl Transport for Outage {
 
     async fn post_streaming(&self, request: HttpRequest) -> Result<StreamingResponse, TransportError> {
         self.check()?;
+        self.inner.post_streaming(request).await
+    }
+}
+
+/// Answers come `latency` later.
+struct Slow {
+    inner: Arc<dyn Transport>,
+    latency: Duration,
+}
+
+#[async_trait]
+impl Transport for Slow {
+    async fn post(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
+        tokio::time::sleep(self.latency).await;
+        self.inner.post(request).await
+    }
+
+    async fn post_streaming(&self, request: HttpRequest) -> Result<StreamingResponse, TransportError> {
+        tokio::time::sleep(self.latency).await;
         self.inner.post_streaming(request).await
     }
 }
@@ -1363,9 +1385,18 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_slow_mailbox_answers_after_its_latency() {
+        let transport = demo(Lang::Tr);
+        let client = transport.client_with(&DemoOptions { latency: Duration::from_millis(300), ..DemoOptions::default() });
+        let started = Instant::now();
+        assert!(client.find_items("inbox", 0, 5, None).await.is_ok());
+        assert!(started.elapsed() >= Duration::from_millis(300));
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn the_outage_cuts_the_mailbox_off_after_a_while() {
         let transport = demo(Lang::Tr);
-        let client = transport.client_with(&DemoOptions { offline_after: Some(Duration::from_secs(8)), incoming_every: None });
+        let client = transport.client_with(&DemoOptions { offline_after: Some(Duration::from_secs(8)), ..DemoOptions::default() });
         assert!(client.find_items("inbox", 0, 5, None).await.is_ok());
         tokio::time::sleep(Duration::from_secs(9)).await;
         assert!(matches!(client.find_items("inbox", 0, 5, None).await, Err(EwsError::Unreachable(_))));
@@ -1375,7 +1406,7 @@ mod tests {
     async fn mail_arrives_as_often_as_asked() {
         let transport = demo(Lang::Tr);
         let before = transport.mailbox().messages.len();
-        let arrivals = transport.start(&DemoOptions { offline_after: None, incoming_every: Some(Duration::from_secs(30)) });
+        let arrivals = transport.start(&DemoOptions { incoming_every: Some(Duration::from_secs(30)), ..DemoOptions::default() });
         tokio::time::sleep(Duration::from_secs(95)).await;
         assert_eq!(transport.mailbox().messages.len(), before + 3);
         drop(arrivals);
