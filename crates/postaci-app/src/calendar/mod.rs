@@ -197,7 +197,8 @@ pub fn CalendarPage(calendar: Shared<CalendarViewModel>) -> Element {
                 } }
             }
             if let Some(request) = editor.0() {
-                AppointmentDialog { calendar: calendar.clone(), request, on_close: move |_| editor.0.clone().set(None) }
+                // Keyed by its request: the form is made from the request it was opened on, never another's.
+                AppointmentDialog { key: "{request.key()}", calendar: calendar.clone(), request, on_close: move |_| editor.0.clone().set(None) }
             }
             if let Some(((title, asked), _)) = &*scope_question.read() {
                 ScopeDialog { title: title.clone(), question: asked.clone(), on_answer: move |scope: Option<RecurrenceScope>| {

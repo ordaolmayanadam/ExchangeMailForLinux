@@ -30,12 +30,27 @@ pub enum EditorRequest {
     Edit(Box<CalendarDetail>),
 }
 
+impl EditorRequest {
+    /// What the dialog is for: the new event's start or the edited event's id.
+    pub fn key(&self) -> String {
+        match self {
+            EditorRequest::New { start } => format!("new-{start}"),
+            EditorRequest::Edit(detail) => format!("edit-{}", detail.event().item_id.id),
+        }
+    }
+}
+
 /// The calendar page's dialog: setting it opens the dialog on that request.
 #[derive(Clone, Copy)]
 pub struct Editor(pub Signal<Option<EditorRequest>>);
 
 impl Editor {
+    /// Opens the dialog on the request; one already open stays as it is (a late edit, its details slow to come, does
+    /// not turn an open dialog into another event's).
     pub fn open(mut self, request: EditorRequest) {
+        if self.0.peek().is_some() {
+            return;
+        }
         self.0.set(Some(request));
     }
 
@@ -57,7 +72,11 @@ impl Editor {
     /// waiting at most 5 seconds; another selection meanwhile gives up, and an event that can't be changed stays
     /// selected only.
     pub async fn edit_when_loaded(self, calendar: CalendarViewModel, id: String) {
-        calendar.select(Some(&id)).await;
+        // The 5 seconds count from the double click: a slow selection gives up too.
+        let started = tokio::time::Instant::now();
+        if tokio::time::timeout(Duration::from_secs(5), calendar.select(Some(&id))).await.is_err() {
+            return;
+        }
         let loaded = |s: &CalendarState| s.selected.as_deref() != Some(id.as_str()) || (!s.is_loading_detail && s.detail.as_ref().is_some_and(|d| d.event().item_id.id == id));
         let mut changes = calendar.state().subscribe();
         let wait = async {
@@ -67,7 +86,7 @@ impl Editor {
                 }
             }
         };
-        if tokio::time::timeout(Duration::from_secs(5), wait).await.is_err() {
+        if tokio::time::timeout(Duration::from_secs(5).saturating_sub(started.elapsed()), wait).await.is_err() {
             return;
         }
         let ready = calendar.state().read(|s| s.selected.as_deref() == Some(id.as_str()) && s.detail.as_ref().is_some_and(|d| d.event().item_id.id == id));

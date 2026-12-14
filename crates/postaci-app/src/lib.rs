@@ -386,4 +386,36 @@ mod tests {
             assert!(block.contains("transform:none;z-index:auto"), "{block}");
         }
     }
+
+    mod editor {
+        use crate::calendar::appointment::{Editor, EditorRequest};
+        use chrono::NaiveDate;
+        use dioxus::prelude::*;
+
+        fn at(h: u32) -> chrono::NaiveDateTime {
+            NaiveDate::from_ymd_opt(2026, 12, 14).unwrap().and_hms_opt(h, 0, 0).unwrap()
+        }
+
+        #[component]
+        fn Host() -> Element {
+            let editor = use_hook(|| Editor(Signal::new(None)));
+            use_hook(move || {
+                editor.open(EditorRequest::New { start: at(10) });
+                // A late request (an edit whose details came in) while the dialog is open.
+                editor.open(EditorRequest::New { start: at(11) });
+            });
+            let shown = match editor.0() {
+                Some(EditorRequest::New { start }) => start.format("%H:%M").to_string(),
+                _ => String::new(),
+            };
+            rsx! { span { "{shown}" } }
+        }
+
+        #[test]
+        fn a_second_request_does_not_replace_an_open_dialog() {
+            let mut dom = VirtualDom::new(Host);
+            dom.rebuild_in_place();
+            assert!(dioxus_ssr::render(&dom).contains("10:00"));
+        }
+    }
 }
