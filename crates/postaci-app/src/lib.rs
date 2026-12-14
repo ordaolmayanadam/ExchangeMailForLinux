@@ -304,4 +304,81 @@ mod tests {
             assert_eq!(html.matches(r#"class="av-key""#).count(), 3);
         }
     }
+
+    mod week_grid {
+        use crate::calendar::grid::WeekGrid;
+        use crate::pages::Shared;
+        use chrono::{FixedOffset, NaiveDate, TimeZone};
+        use dioxus::prelude::*;
+        use postaci_core::calendar::entry::CalendarEntry;
+        use postaci_core::calendar::month::CalendarRange;
+        use postaci_core::calendar::view_model::{CalendarState, CalendarViewModel};
+        use postaci_core::clock::Clock;
+        use postaci_core::preferences::UserPreferences;
+        use postaci_core::session::MailSession;
+        use postaci_core::settings::AccountSettings;
+        use postaci_ews::fake::FakeEwsServer;
+        use postaci_ews::model::{CalendarEvent, FreeBusyStatus, ItemId, MailboxAddress, ResponseType, Time};
+        use std::rc::Rc;
+        use std::sync::Arc;
+
+        fn at(d: u32, h: u32) -> Time {
+            FixedOffset::east_opt(3 * 3600).unwrap().with_ymd_and_hms(2026, 12, d, h, 0, 0).unwrap()
+        }
+
+        fn event(id: &str, subject: &str, start: Time, end: Time) -> CalendarEvent {
+            CalendarEvent {
+                item_id: ItemId { id: id.into(), change_key: None },
+                subject: subject.into(),
+                start,
+                end,
+                is_all_day: false,
+                location: String::new(),
+                organizer: None,
+                my_response: ResponseType::Organizer,
+                is_meeting: false,
+                is_cancelled: false,
+                is_recurring: false,
+                free_busy: FreeBusyStatus::Busy,
+            }
+        }
+
+        #[component]
+        fn Host(calendar: Shared<CalendarViewModel>, state: Rc<CalendarState>) -> Element {
+            let scroll = use_signal(|| None);
+            rsx! { WeekGrid { calendar, state, scroll } }
+        }
+
+        #[tokio::test]
+        async fn only_editable_timed_blocks_are_draggable() {
+            let own = event("A", "Planlama", at(15, 10), at(15, 11));
+            let invited = CalendarEvent {
+                is_meeting: true,
+                my_response: ResponseType::Accept,
+                organizer: Some(MailboxAddress { name: Some("Elif".into()), address: "elif@x.com".into() }),
+                ..event("R", "Değerlendirme", at(16, 14), at(16, 15))
+            };
+            let all_day = CalendarEvent { is_all_day: true, ..event("F", "Fuar", at(17, 0), at(18, 0)) };
+            let day = |e: &CalendarEvent| e.start.date_naive();
+            let events = [own, invited, all_day].into_iter().map(|e| CalendarEntry { day: day(&e), event: e }).collect();
+            let state = Rc::new(CalendarState {
+                anchor: NaiveDate::from_ymd_opt(2026, 12, 16).unwrap(),
+                range: CalendarRange::Week,
+                events,
+                ..CalendarState::default()
+            });
+            let server = FakeEwsServer::new();
+            let session = MailSession::new(server.client(), AccountSettings::default(), UserPreferences::default(), Clock::fixed(at(16, 10)));
+            let calendar = Shared(Arc::new(CalendarViewModel::new(Arc::new(session))));
+            let mut dom = VirtualDom::new_with_props(Host, HostProps { calendar, state });
+            dom.rebuild_in_place();
+            let html = dioxus_ssr::render(&dom);
+
+            assert_eq!(html.matches(r#"data-drag="1""#).count(), 1);
+            let at = html.find(r#"data-drag="1""#).unwrap();
+            let block = &html[at..at + html[at..].find("</button>").unwrap()];
+            assert!(block.contains("Planlama"), "{block}");
+            assert!(block.contains("blk-edge"), "the own block's end can be dragged");
+        }
+    }
 }
