@@ -5,6 +5,7 @@
 pub mod agenda;
 pub mod detail;
 pub mod dialogs;
+pub mod fields;
 pub mod grid;
 pub mod list;
 pub mod month;

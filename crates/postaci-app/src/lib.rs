@@ -200,4 +200,18 @@ mod tests {
     fn compose_fields_are_8_px_apart() {
         assert_eq!(px(".compose-fields", "gap:"), 8.0);
     }
+
+    #[test]
+    fn a_date_box_is_150_px_and_its_month_opens_under_it() {
+        assert_eq!(px(".datebox", "width:"), 150.0);
+        assert!(rule(".datebox-pop").contains("top:100%"));
+    }
+
+    #[test]
+    fn the_month_steps_across_the_year() {
+        use crate::calendar::month::step_month;
+        assert_eq!(step_month((2026, 12), true), (2027, 1));
+        assert_eq!(step_month((2026, 1), false), (2025, 12));
+        assert_eq!(step_month((2026, 6), true), (2026, 7));
+    }
 }
