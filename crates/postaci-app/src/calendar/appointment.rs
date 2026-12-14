@@ -2,18 +2,22 @@
 //! The fields in Outlook's order and groups: what and who; when (all day, start and end, availability); where and
 //! repeating; reminder, free/busy and description. The form scrolls inside the dialog; the title and buttons stay.
 
+use super::availability::AvailabilityView;
 use super::fields::{DateBox, TimeSelect};
 use super::grid::status_class;
 use crate::bind::use_model;
 use crate::compose::recipient_box::{source_of, RecipientBox};
 use crate::pages::Shared;
-use chrono::{NaiveDateTime, NaiveTime};
+use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 use dioxus::prelude::*;
+use postaci_core::calendar::availability::{self, AvailabilityRow};
 use postaci_core::calendar::entry::CalendarDetail;
+use postaci_core::compose::recipients::RecipientField;
+use postaci_core::format::recipients::parse;
 use postaci_core::calendar::form::{suggested_start, AppointmentForm, SHOW_AS};
 use postaci_core::calendar::format::StatusKind;
 use postaci_core::calendar::view_model::{CalendarState, CalendarViewModel};
-use postaci_core::strings::{text, S};
+use postaci_core::strings::{fmt, text, S};
 use postaci_ews::model::FreeBusyStatus;
 use std::collections::HashMap;
 use std::time::Duration;
@@ -76,6 +80,21 @@ impl Editor {
 /// The page's editor, for the grid and the details inside it; none outside the page.
 pub fn use_editor() -> Option<Editor> {
     try_use_context::<Editor>()
+}
+
+/// The availability under the times: none shown until asked for.
+#[derive(Debug, Clone, Default)]
+struct Availability {
+    /// Each read counts up; an older read arriving late is dropped.
+    generation: u64,
+    loading: bool,
+    /// The day and attendees the latest read is for.
+    asked: Option<(NaiveDate, String)>,
+    /// The day the rows are for.
+    day: Option<NaiveDate>,
+    rows: Option<Vec<AvailabilityRow>>,
+    /// "{day} · 07:00–20:00" once read, or why it could not be.
+    hint: Option<String>,
 }
 
 /// The free/busy choice's name (C# `ShowAsChoice`).
@@ -146,10 +165,86 @@ pub fn AppointmentDialog(calendar: Shared<CalendarViewModel>, request: EditorReq
         }
     };
     let mut save_key = saving.clone();
+
+    // The availability: read for the start day and the attendees; once shown it follows the form.
+    let mut av = use_signal(Availability::default);
+    let load_availability = {
+        let calendar = calendar.0.as_ref().clone();
+        move |into_view: bool| {
+            let f = form.peek().clone();
+            let Some(day) = f.start_date else { return };
+            let asked = (day, f.attendees.clone());
+            let generation = {
+                let mut a = av.write();
+                a.generation += 1;
+                a.loading = true;
+                a.asked = Some(asked.clone());
+                a.generation
+            };
+            let c = calendar.clone();
+            spawn(async move {
+                let (attendees, _) = parse(&asked.1);
+                let me = c.account_email();
+                // The names the attendees were picked with; the directory names the rest and the user.
+                let mut names: HashMap<String, String> = HashMap::new();
+                for pill in RecipientField::from_value(&asked.1).pills {
+                    if let Some(name) = pill.address.name.filter(|n| !n.trim().is_empty() && !n.eq_ignore_ascii_case(&pill.address.address))
+                        && !names.keys().any(|a| a.eq_ignore_ascii_case(&pill.address.address))
+                    {
+                        names.insert(pill.address.address, name);
+                    }
+                }
+                let unnamed: Vec<String> = std::iter::once(me.clone())
+                    .chain(attendees.iter().cloned())
+                    .filter(|a| !names.keys().any(|n| n.eq_ignore_ascii_case(a)))
+                    .collect();
+                let (people, found) = tokio::join!(c.availability(&attendees, day), c.find_names(&unnamed));
+                if av.peek().generation != generation {
+                    return; // a newer read has started
+                }
+                let mut a = av.write();
+                a.loading = false;
+                match people {
+                    Ok(people) => {
+                        for (address, name) in found {
+                            names.entry(address).or_insert(name);
+                        }
+                        a.rows = Some(availability::rows(&people, day, zone, &me, &names));
+                        a.day = Some(day);
+                        a.hint = Some(availability::hint(day));
+                        if into_view {
+                            // It opens at the bottom of the form.
+                            document::eval("setTimeout(() => document.getElementById('appt-av')?.scrollIntoView({block: 'nearest', behavior: 'smooth'}), 0);");
+                        }
+                    }
+                    Err(error) => a.hint = Some(fmt(S::Appointment_AvailabilityFailed, &[&error])),
+                }
+            });
+        }
+    };
+    let mut show_availability = load_availability.clone();
+    let mut follow = load_availability;
+    use_effect(move || {
+        let f = form.read();
+        let a = av.peek();
+        let shown = a.rows.is_some();
+        let asked = a.asked.clone();
+        drop(a);
+        if let (true, Some((day, attendees)), Some(start)) = (shown, asked, f.start_date)
+            && (day != start || attendees != f.attendees)
+        {
+            drop(f);
+            follow(false);
+        }
+    });
+
     let acting = state.is_acting;
     let f = form.read().clone();
     let times = f.time_options();
     let show_as = SHOW_AS[f.show_as.min(SHOW_AS.len() - 1)];
+    let a = av.read().clone();
+    // The band moves with the times without reading again.
+    let band = a.day.and_then(|day| availability::band(f.selected_times(zone), day, zone));
     rsx! {
         div { class: "scrim",
             div { id: "appt", class: "dialog appt", role: "dialog", "aria-modal": "true", "aria-labelledby": "appt-title",
@@ -203,10 +298,19 @@ pub fn AppointmentDialog(calendar: Shared<CalendarViewModel>, request: EditorReq
                         } else { span {} }
                         span { class: "appt-duration", "aria-live": "polite", {f.duration_text()} }
                     }
-                    div { class: "appt-availability",
-                        // Task 9 reads and draws the availability.
-                        button { class: "btn", disabled: true, {text(S::Appointment_ShowAvailability)} }
-                        span { class: "appt-hint", {text(S::Appointment_AvailabilityHint)} }
+                    div { class: "appt-av-section",
+                        div { class: "appt-availability",
+                            button { class: "btn", onclick: move |_| show_availability(true),
+                                onkeydown: move |e: KeyboardEvent| if e.key() == Key::Enter { e.stop_propagation() },
+                                {text(S::Appointment_ShowAvailability)} }
+                            // The ring takes room only while reading, so the hint sits right by the button.
+                            if a.loading { span { class: "spinner", role: "progressbar", "aria-label": text(S::Appointment_ShowAvailability) } }
+                            span { class: "appt-hint", "aria-live": "polite",
+                                {a.hint.clone().unwrap_or_else(|| text(S::Appointment_AvailabilityHint).to_owned())} }
+                        }
+                        if let Some(rows) = a.rows.clone() {
+                            AvailabilityView { rows, band: band.clone() }
+                        }
                     }
 
                     label { class: "field group",

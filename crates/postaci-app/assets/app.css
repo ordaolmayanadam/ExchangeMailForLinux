@@ -456,6 +456,7 @@ button:disabled{opacity:.45}
 .appt .dialog-buttons{padding:16px 24px 0}
 .appt-times{display:grid;grid-template-columns:auto auto auto 1fr;column-gap:12px;row-gap:8px;align-items:center}
 .appt-duration,.appt-hint{font-size:12px;color:var(--muted)}
+.appt-av-section{display:flex;flex-direction:column;gap:8px}
 .appt-availability{display:flex;align-items:center;gap:12px}
 .appt-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .appt-pair .timeselect{width:100%}
@@ -469,6 +470,22 @@ button:disabled{opacity:.45}
 .status-swatch.away{background:var(--status-away)}
 .status-swatch.free{background:var(--status-free)}
 .tab-edge{position:absolute;width:0;height:0;overflow:hidden}
+.av{--av-name:170px;display:flex;flex-direction:column;gap:8px}
+.av-rows{position:relative;padding-top:18px}
+.av-row{display:flex;height:24px;align-items:center}
+.av-row.faint{opacity:.55}
+.av-name{width:170px;flex:none;display:flex;align-items:center;gap:6px;min-width:0;padding-right:8px}
+.av-pic{width:18px;height:18px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:9px;font-weight:600}
+.av-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.av-track{position:relative;flex:1;height:100%;border-bottom:1px solid var(--line)}
+.av-line{position:absolute;top:0;bottom:0;width:1px;background:var(--line)}
+.av-track .blk{position:absolute;top:3px;bottom:3px;border-radius:3px;min-width:2px;padding:0}
+.av-noinfo{position:absolute;left:8px;top:0;bottom:0;display:flex;align-items:center;font-size:12px;color:var(--muted)}
+.av-band{position:absolute;top:0;bottom:0;border-radius:3px;background:color-mix(in srgb,var(--accent) 18%,transparent);box-shadow:inset 0 0 0 1px var(--accent);pointer-events:none}
+.av-band-label{position:absolute;top:0;left:4px;font-size:11px;line-height:16px;white-space:nowrap;color:var(--text)}
+.av-legend{display:flex;gap:16px;padding-left:170px;font-size:12px}
+.av-key{display:flex;align-items:center;gap:6px}
+.av-key .blk{position:static;display:inline-block;width:14px;height:10px;border-radius:2px;padding:0}
 
 /* yazma: düzenleyici */
 .editor{display:flex;flex-direction:column;flex:1;min-height:0;border:1px solid var(--line);border-radius:var(--ir);overflow:hidden;background:var(--message-background)}

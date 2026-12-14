@@ -4,6 +4,7 @@
 
 pub mod agenda;
 pub mod appointment;
+pub mod availability;
 pub mod detail;
 pub mod dialogs;
 pub mod fields;

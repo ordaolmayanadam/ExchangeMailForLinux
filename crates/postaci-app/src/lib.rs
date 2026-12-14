@@ -268,4 +268,40 @@ mod tests {
             }
         }
     }
+
+    mod availability_view {
+        use crate::calendar::availability::AvailabilityView;
+        use dioxus::prelude::*;
+        use postaci_core::calendar::availability::{AvailabilityBlock, AvailabilityRow, Band};
+        use postaci_core::calendar::format::StatusKind;
+        use postaci_core::strings::{text, S};
+
+        fn row(address: &str, label: &str, blocks: Vec<AvailabilityBlock>, error: Option<&str>) -> AvailabilityRow {
+            AvailabilityRow { address: address.into(), label: label.into(), picture_name: label.into(), blocks, error: error.map(str::to_owned) }
+        }
+
+        #[component]
+        fn Host() -> Element {
+            let busy = AvailabilityBlock { left: 25.0, width: 10.0, status: StatusKind::Busy, tooltip: "10:15 – 11:33 · Meşgul".into() };
+            let rows = vec![row("ben@x.com", "Siz", vec![busy], None), row("yok@x.com", "yok@x.com", Vec::new(), Some("bulunamadı"))];
+            let band = Some(Band { left: 23.0, width: 4.0, label: "10:00–10:30".into() });
+            rsx! { AvailabilityView { rows, band } }
+        }
+
+        #[test]
+        fn the_availability_rows_draw_their_blocks_and_band() {
+            let mut dom = VirtualDom::new(Host);
+            dom.rebuild_in_place();
+            let html = dioxus_ssr::render(&dom);
+
+            assert_eq!((html.matches(r#"class="av-row""#).count(), html.matches(r#"class="av-row faint""#).count()), (1, 1));
+            let first = html.find("Siz").expect("the user's row");
+            assert!(first < html.find("yok@x.com").unwrap());
+            assert!(html.contains("left:25%;width:10%"));
+            assert!(html.contains("blk busy"));
+            assert!(html.contains("10:00–10:30"));
+            assert!(html.contains(text(S::Availability_NoInfo)) && html.contains(r#"title="bulunamadı""#));
+            assert_eq!(html.matches(r#"class="av-key""#).count(), 3);
+        }
+    }
 }
