@@ -406,6 +406,7 @@ impl Server<'_> {
     /// calendar) and, as Exchange does, an invitation moves to Deleted Items. A cancellation's RemoveItem takes its
     /// meeting off the calendar.
     fn respond(&mut self, answer: &El) -> El {
+        self.mailbox.answers_sent += 1;
         let reference = answer.get(ns::T, "ReferenceItemId").map(id).unwrap_or_default();
         let invitation = self.mailbox.messages.iter().position(|m| m.id == reference);
         let event_id = match invitation {

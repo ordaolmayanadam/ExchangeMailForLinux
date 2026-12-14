@@ -248,6 +248,7 @@ cargo run -q -p postaci-app --example calendar_probe     # takvim gerçek WebKit
 | Izgara 07:30'dan açılıyor (kaydırma 360 px) | geçti (`the_grid_opens_at_half_past_seven`) |
 | 09:00 toplantısı 432 px'te (9 × 48) | geçti (`a_block_sits_at_its_time`) |
 | Şimdi çizgisi bugünün sütununda | geçti (`the_now_line_is_on_today`) |
+| Hafta → Ay → Hafta: ızgara kaldığı yerde (00:00'a dönmüyor) | geçti (`the_grid_keeps_its_place_after_the_month`) |
 | F6: küçük ay → gündem → ayrıntı → gezinti → küçük ay | geçti; önce devre dışı "Yeni etkinlik" düğmesinde takılıyordu, düzeltildi (`f6_walks_month_agenda_details`) |
 | Escape ayrıntıyı kapatıyor | geçti (`esc_closes_the_details`) |
 | Çevrimiçi toplantıda "Katıl" düğmesi var | geçti (`the_quick_call_offers_join`) |

@@ -87,6 +87,8 @@ pub struct MailState {
     /// The open meeting message's meeting (when, where, whether the time is free, the answer given), or none: none
     /// open, or its meeting could not be read (an invitation's band then offers the answers alone).
     pub invitation: Option<MeetingBand>,
+    /// A meeting band command is under way: its buttons wait (C# `AsyncRelayCommand` runs one at a time).
+    pub is_answering_meeting: bool,
     pub is_loading_list: bool,
     pub is_loading_message: bool,
     pub has_more: bool,

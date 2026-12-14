@@ -108,6 +108,8 @@ struct Work {
     known_inbox_ids: Option<HashSet<String>>,
     polling: bool,
     poll_again: bool,
+    /// A meeting band command (an answer, taking a meeting off the calendar) is under way.
+    answering_meeting: bool,
     /// A check found the list loading: it runs again once the list is there.
     poll_after_load: bool,
     check_error: Option<String>,

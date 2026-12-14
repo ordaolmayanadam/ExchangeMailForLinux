@@ -336,21 +336,20 @@ button:disabled{opacity:.45}
 .wg-hour{height:48px;border-top:1px solid var(--line)}
 .blk{position:absolute;min-width:10px;display:flex;flex-direction:column;align-items:stretch;text-align:left;padding:3px 6px;border-radius:4px;overflow:hidden;color:var(--text);outline:none}
 .blk.line{position:relative;min-height:22px}
-.blk:focus-visible{box-shadow:inset 0 0 0 2px var(--accent)}
-.blk.on{box-shadow:inset 0 0 0 1px var(--text)}
+.blk:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .blk-subject{font-size:12px;font-weight:600;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .blk-subject.wrap{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;overflow-wrap:normal;word-break:normal}
 .blk-when{font-size:12px;line-height:15px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.blk.busy{background:color-mix(in srgb,var(--status-busy) 20%,transparent)}
-.blk.busy.on{background:color-mix(in srgb,var(--status-busy) 40%,transparent)}
-.blk.tentative{background:color-mix(in srgb,var(--status-tentative) 20%,transparent)}
-.blk.tentative.on{background:color-mix(in srgb,var(--status-tentative) 40%,transparent)}
-.blk.away{background:color-mix(in srgb,var(--status-away) 20%,transparent)}
-.blk.away.on{background:color-mix(in srgb,var(--status-away) 40%,transparent)}
-.blk.free{background:color-mix(in srgb,var(--status-free) 20%,transparent)}
-.blk.free.on{background:color-mix(in srgb,var(--status-free) 40%,transparent)}
-.blk.cancelled{background:color-mix(in srgb,var(--status-cancelled) 20%,transparent)}
-.blk.cancelled.on{background:color-mix(in srgb,var(--status-cancelled) 40%,transparent)}
+.blk.busy{background:color-mix(in srgb,var(--status-busy) 20%,transparent);box-shadow:inset 3px 0 0 var(--status-busy)}
+.blk.busy.on{background:color-mix(in srgb,var(--status-busy) 40%,transparent);box-shadow:inset 0 0 0 2px var(--text)}
+.blk.tentative{background:color-mix(in srgb,var(--status-tentative) 20%,transparent);box-shadow:inset 3px 0 0 var(--status-tentative)}
+.blk.tentative.on{background:color-mix(in srgb,var(--status-tentative) 40%,transparent);box-shadow:inset 0 0 0 2px var(--text)}
+.blk.away{background:color-mix(in srgb,var(--status-away) 20%,transparent);box-shadow:inset 3px 0 0 var(--status-away)}
+.blk.away.on{background:color-mix(in srgb,var(--status-away) 40%,transparent);box-shadow:inset 0 0 0 2px var(--text)}
+.blk.free{background:color-mix(in srgb,var(--status-free) 20%,transparent);box-shadow:inset 3px 0 0 var(--status-free)}
+.blk.free.on{background:color-mix(in srgb,var(--status-free) 40%,transparent);box-shadow:inset 0 0 0 2px var(--text)}
+.blk.cancelled{background:color-mix(in srgb,var(--status-cancelled) 20%,transparent);box-shadow:inset 3px 0 0 var(--status-cancelled)}
+.blk.cancelled.on{background:color-mix(in srgb,var(--status-cancelled) 40%,transparent);box-shadow:inset 0 0 0 2px var(--text)}
 .now-line{position:absolute;left:0;right:0;height:2px;background:var(--now-line);pointer-events:none}
 .now-dot{position:absolute;left:-5px;width:10px;height:10px;border-radius:50%;background:var(--now-line);pointer-events:none}
 

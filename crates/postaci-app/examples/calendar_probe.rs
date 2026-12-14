@@ -81,11 +81,15 @@ async fn press(target: &str, key: &str, ctrl: bool) {
 
 /// The data-pane the focus is in.
 async fn focused_pane() -> String {
-    js("const p = document.activeElement && document.activeElement.closest('[data-pane]'); return p ? p.dataset.pane : '';")
-        .await
-        .as_str()
-        .unwrap_or_default()
-        .to_owned()
+    // Asked again when the answer is lost (no string at all) while the page is busy; reading is harmless.
+    for _ in 0..20 {
+        let pane = js("const p = document.activeElement && document.activeElement.closest('[data-pane]'); return p ? p.dataset.pane : '';").await;
+        if let Some(pane) = pane.as_str() {
+            return pane.to_owned();
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    String::new()
 }
 
 async fn run() -> bool {
@@ -107,6 +111,14 @@ async fn run() -> bool {
     all &= report("a_block_sits_at_its_time", placed, &at.to_string());
 
     all &= report("the_now_line_is_on_today", js("return !!document.querySelector('.wg-col.today .now-line') && document.querySelectorAll('.now-line').length === 1;").await == serde_json::Value::Bool(true), "");
+
+    // Week, Month, Week: the grid comes back where it was, not at midnight.
+    js("document.querySelectorAll('.seg [role=radio]')[2].click(); return true;").await;
+    let listed = wait_js("return !!document.querySelector('.al') && !document.getElementById('wg-body');", Duration::from_secs(5)).await;
+    js("document.querySelectorAll('.seg [role=radio]')[1].click(); return true;").await;
+    let back = wait_js("const b = document.getElementById('wg-body'); return !!b && Math.abs(b.scrollTop - 360) <= 1;", Duration::from_secs(5)).await;
+    let now_top = js("const b = document.getElementById('wg-body'); return b ? b.scrollTop : -1;").await;
+    all &= report("the_grid_keeps_its_place_after_the_month", listed && back, &format!("listed {listed}, top {now_top}"));
 
     // F6 from the small month: the agenda, the details, the navigation, and round to the month again.
     js(&format!("{block}.click(); return true;")).await;

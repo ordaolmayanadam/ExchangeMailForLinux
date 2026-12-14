@@ -107,6 +107,8 @@ pub struct DemoMailbox {
     pub events: Vec<DemoEvent>,
     /// Events moved to Deleted Items, which Undo brings back.
     pub deleted_events: Vec<DemoEvent>,
+    /// Meeting answers sent (accept, tentative, decline, remove), for the tests.
+    pub answers_sent: usize,
 }
 
 /// Options of one demo message; the defaults are a read, normal note in a conversation of its own.
@@ -213,6 +215,7 @@ impl DemoMailbox {
             messages: Vec::new(),
             events: Vec::new(),
             deleted_events: Vec::new(),
+            answers_sent: 0,
             auto_replies: vec![(
                 burak.clone(),
                 t(

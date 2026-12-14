@@ -14,8 +14,9 @@ use postaci_core::strings::{text, S};
 #[component]
 pub fn AgendaCard(calendar: Shared<CalendarViewModel>) -> Element {
     let state = use_model(calendar.state());
-    // The grid is scrolled to the morning once, when the page first shows it (C# `_scrolledToMorning`).
-    let scrolled = use_signal(|| false);
+    // Where the grid body is scrolled: none until the page first shows it, which opens it at the morning (C#
+    // `_scrolledToMorning`); kept while the month list stands in its place, as C#'s grid keeps its own.
+    let scroll = use_signal(|| None::<f64>);
     let range_text = state.range_text(first_day_of_week());
     let go = |f: fn(CalendarViewModel) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()>>>| {
         let c = calendar.0.as_ref().clone();
@@ -64,7 +65,7 @@ pub fn AgendaCard(calendar: Shared<CalendarViewModel>) -> Element {
             }
             div { class: "agenda-body",
                 if state.is_grid_mode() {
-                    WeekGrid { calendar: calendar.clone(), state: state.clone(), scrolled }
+                    WeekGrid { calendar: calendar.clone(), state: state.clone(), scroll }
                 } else {
                     AgendaList { calendar: calendar.clone(), state: state.clone() }
                 }

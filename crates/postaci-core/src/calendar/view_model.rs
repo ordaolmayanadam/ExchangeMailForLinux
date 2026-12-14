@@ -52,6 +52,8 @@ pub struct CalendarState {
     pub detail: Option<CalendarDetail>,
     pub is_loading: bool,
     pub is_loading_detail: bool,
+    /// An answer or a delete is under way: their buttons wait (C# `AsyncRelayCommand` runs one at a time).
+    pub is_acting: bool,
     pub error_message: Option<String>,
     pub status_text: String,
     pub undo: Option<UndoOffer>,
@@ -136,10 +138,24 @@ struct Work {
     calendar_folder_id: Option<String>,
     /// Months whose busy days are read or being read.
     months: HashSet<(i32, u32)>,
+    /// The small month is on screen: it follows the agenda, and each month it moves to is read.
+    small_month_shown: bool,
     undo_id: u64,
     undo: Option<(u64, Undo)>,
     undo_close: Option<AbortHandle>,
     password_told: bool,
+    /// An answer or a delete is under way.
+    acting: bool,
+}
+
+/// Holds the page's one action (an answer or a delete) while it runs; dropping it lets the next one start.
+struct Acting(Arc<Inner>);
+
+impl Drop for Acting {
+    fn drop(&mut self) {
+        self.0.work.lock().unwrap_or_else(|e| e.into_inner()).acting = false;
+        self.0.state.update(|s| s.is_acting = false);
+    }
 }
 
 /// What Undo puts back: an event moved to Deleted Items, by its id there.
@@ -256,6 +272,9 @@ impl CalendarViewModel {
             s.shown_month = (anchor.year(), anchor.month());
         });
         self.load().await;
+        if self.work().small_month_shown {
+            self.read_month(anchor.year(), anchor.month()).await;
+        }
     }
 
     pub async fn go_to_today(&self) {
@@ -424,8 +443,17 @@ impl CalendarViewModel {
     /// to two weeks after it, as the small month shows those days too. A month that could not be read is tried
     /// again when shown again.
     pub async fn show_month(&self, year: i32, month: u32) {
-        let Some(first) = NaiveDate::from_ymd_opt(year, month, 1) else { return };
+        if NaiveDate::from_ymd_opt(year, month, 1).is_none() {
+            return;
+        }
         self.inner.state.update(|s| s.shown_month = (year, month));
+        self.work().small_month_shown = true;
+        self.read_month(year, month).await;
+    }
+
+    /// Reads a month's busy days for the small month unless they are read or being read.
+    async fn read_month(&self, year: i32, month: u32) {
+        let Some(first) = NaiveDate::from_ymd_opt(year, month, 1) else { return };
         if !self.work().months.insert((year, month)) {
             return;
         }
@@ -571,6 +599,7 @@ impl CalendarViewModel {
         if !detail.can_delete() {
             return;
         }
+        let Some(_acting) = self.begin_action() else { return };
         let event = detail.event().clone();
         let cancel_meeting = detail.is_organizer() && event.is_meeting && !event.is_cancelled;
         let undoable = !cancel_meeting && !event.is_recurring;
@@ -702,6 +731,7 @@ impl CalendarViewModel {
         if !detail.can_respond() {
             return;
         }
+        let Some(_acting) = self.begin_action() else { return };
         if answered(detail.event().my_response) == Some(response) {
             // Its button stays pressed: the page draws the buttons again from the answer that holds.
             self.inner.state.update(|_| ());
@@ -728,6 +758,19 @@ impl CalendarViewModel {
         }
     }
 
+
+    /// Starts an answer or a delete unless one is under way (a double click sends one), as C#'s `AsyncRelayCommand`.
+    fn begin_action(&self) -> Option<Acting> {
+        {
+            let mut work = self.work();
+            if work.acting {
+                return None;
+            }
+            work.acting = true;
+        }
+        self.inner.state.update(|s| s.is_acting = true);
+        Some(Acting(self.inner.clone()))
+    }
 
     /// Downloads a file of the meeting invitation.
     pub async fn download_attachment(&self, info: &AttachmentInfo) -> Result<AttachmentContent, EwsError> {
@@ -927,6 +970,31 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_double_click_on_an_answer_sends_one_answer() {
+        let server = FakeEwsServer::new();
+        let vm = selected(&server, &[review()], "R").await;
+        let tentative = CalendarEvent { my_response: ResponseType::Tentative, free_busy: postaci_ews::model::FreeBusyStatus::Tentative, ..review() };
+        server
+            .on("GetItem", &appointment(&review(), ""))
+            .on_reply("CreateItem", FakeReply::After(Duration::from_millis(100), Box::new(FakeReply::Status(200, envelope(ANSWERED)))))
+            .on("FindItem", &calendar_view(std::slice::from_ref(&tentative)))
+            .on("GetItem", &appointment(&tentative, ""));
+        tokio::join!(vm.respond(MeetingResponse::Tentative), vm.respond(MeetingResponse::Tentative));
+        assert_eq!(count(&server, "CreateItem"), 1);
+        vm.state().read(|s| assert!(!s.is_acting));
+    }
+
+    #[tokio::test]
+    async fn a_double_click_on_delete_deletes_once_and_shows_no_error() {
+        let server = FakeEwsServer::new();
+        let vm = selected(&server, &[planning(), budget()], "A").await;
+        server.on_reply("MoveItem", FakeReply::After(Duration::from_millis(100), Box::new(FakeReply::Status(200, envelope(&moved("A-DEL")))))).on("FindItem", &calendar_view(&[budget()]));
+        tokio::join!(vm.delete(), vm.delete());
+        assert_eq!(count(&server, "MoveItem"), 1);
+        vm.state().read(|s| assert!(s.error_message.is_none() && !s.is_acting));
+    }
+
+    #[tokio::test]
     async fn a_failed_answer_shows_and_the_buttons_keep_the_answer_that_holds() {
         let server = FakeEwsServer::new();
         let vm = selected(&server, &[review()], "R").await;
@@ -1094,6 +1162,23 @@ mod tests {
         vm.next_month().await; // February is known
         assert_eq!(count(&server, "FindItem"), 4);
         assert_eq!(vm.state().read(|s| s.shown_month), (2027, 2));
+    }
+
+    #[tokio::test]
+    async fn moving_the_agenda_into_another_month_reads_that_months_busy_days() {
+        // C# reads every month the small month shows, and the small month follows the agenda.
+        let server = FakeEwsServer::new();
+        let vm = opened(&server, &[planning()]).await;
+        server.on("FindItem", &calendar_view(&[planning()]));
+        vm.show_month(2026, 12).await;
+        let late = event("J", "Ocak toplantısı", at(2027, 1, 27, 10, 0), at(2027, 1, 27, 11, 0));
+        server.on("FindItem", &calendar_view(&[])); // the week of 11 January
+        server.on("FindItem", &calendar_view(std::slice::from_ref(&late))); // January in the small month
+        vm.go_to_day(d(2027, 1, 13)).await;
+        assert_eq!(view_bounds(&server), ("2026-12-24T21:00:00Z".to_owned(), "2027-02-14T21:00:00Z".to_owned()));
+        assert!(vm.state().read(|s| s.busy_days.contains(&d(2027, 1, 27))));
+        vm.go_to_day(d(2026, 12, 16)).await; // December is known: only its week is read
+        assert_eq!(count(&server, "FindItem"), 5);
     }
 
     #[tokio::test]

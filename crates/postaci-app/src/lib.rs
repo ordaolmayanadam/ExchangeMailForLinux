@@ -145,6 +145,15 @@ mod tests {
     }
 
     #[test]
+    fn blocks_have_a_3_px_strip_of_their_status_and_the_selected_one_a_2_px_frame() {
+        // C# WeekGridView: BorderThickness(3,0,0,0) in the status color; SelectedEventChipStyle a 2 px text-colored frame.
+        for status in ["busy", "tentative", "away", "free", "cancelled"] {
+            assert!(rule(&format!(".blk.{status}")).contains(&format!("box-shadow:inset 3px 0 0 var(--status-{status})")), "{status}");
+            assert!(rule(&format!(".blk.{status}.on")).contains("box-shadow:inset 0 0 0 2px var(--text)"), "{status}");
+        }
+    }
+
+    #[test]
     fn the_now_line_takes_its_palette_color() {
         assert!(rule(".now-line").contains("background:var(--now-line)"));
         assert!(rule(".now-dot").contains("background:var(--now-line)"));

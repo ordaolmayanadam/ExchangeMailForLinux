@@ -1,6 +1,6 @@
 //! The week and day grid (C# `Controls/WeekGridView.cs`): the days' names, the all-day row when a day has such an
 //! event, and the 24 hours (48 px each) with each day's events as blocks placed by the core's layout; today has the
-//! "now" line. The body is scrolled to 07:30 once, when the page first shows the grid.
+//! "now" line. The body opens at 07:30 when the page first shows the grid, and where it was after the month list.
 
 use crate::pages::Shared;
 use chrono::{Datelike, Weekday};
@@ -52,7 +52,7 @@ pub fn use_minute(calendar: &Shared<CalendarViewModel>) -> Signal<u64> {
 }
 
 #[component]
-pub fn WeekGrid(calendar: Shared<CalendarViewModel>, state: Rc<CalendarState>, scrolled: Signal<bool>) -> Element {
+pub fn WeekGrid(calendar: Shared<CalendarViewModel>, state: Rc<CalendarState>, scroll: Signal<Option<f64>>) -> Element {
     let tick = use_minute(&calendar);
     let _ = tick();
     let now = calendar.session().clock.now();
@@ -65,7 +65,7 @@ pub fn WeekGrid(calendar: Shared<CalendarViewModel>, state: Rc<CalendarState>, s
     let all_day: Vec<Vec<usize>> = days.iter().map(|d| all_day_indices(&events, *d, zone)).collect();
     let any_all_day = all_day.iter().any(|d| !d.is_empty());
     let columns = format!("--days:{}", days.len());
-    let mut scrolled = scrolled;
+    let mut scroll = scroll;
     rsx! {
         div { class: "wg", style: "{columns}",
             div { class: "wg-head",
@@ -91,11 +91,10 @@ pub fn WeekGrid(calendar: Shared<CalendarViewModel>, state: Rc<CalendarState>, s
             }
             div { id: "wg-body", class: "wg-body",
                 onmounted: move |_| {
-                    if !*scrolled.peek() {
-                        scrolled.set(true);
-                        document::eval(&format!("const b = document.getElementById('wg-body'); if (b) b.scrollTop = {MORNING_TOP};"));
-                    }
+                    let top = scroll.peek().unwrap_or(MORNING_TOP);
+                    document::eval(&format!("const b = document.getElementById('wg-body'); if (b) b.scrollTop = {top};"));
                 },
+                onscroll: move |e| scroll.set(Some(e.data().scroll_top())),
                 div { class: "wg-body-inner",
                     div { class: "wg-times",
                         for h in 1..24 {

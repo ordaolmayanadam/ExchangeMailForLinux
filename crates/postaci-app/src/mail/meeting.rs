@@ -82,9 +82,9 @@ pub fn MeetingBandView(mail: Shared<MainViewModel>, state: std::rc::Rc<MailState
             if buttons {
                 div { class: "mb-row",
                     div { class: "mb-answers", title: text(S::Mail_MeetingInvitationHint),
-                        button { class: "btn accent", onclick: respond(MeetingResponse::Accept), Icon { name: "check", size: 14 } span { {text(S::Meeting_Accept)} } }
-                        button { class: "btn", onclick: respond(MeetingResponse::Tentative), Icon { name: "help", size: 14 } span { {text(S::Response_Tentative)} } }
-                        button { class: "btn", onclick: respond(MeetingResponse::Decline), Icon { name: "x", size: 14 } span { {text(S::Meeting_Decline)} } }
+                        button { class: "btn accent", disabled: state.is_answering_meeting, onclick: respond(MeetingResponse::Accept), Icon { name: "check", size: 14 } span { {text(S::Meeting_Accept)} } }
+                        button { class: "btn", disabled: state.is_answering_meeting, onclick: respond(MeetingResponse::Tentative), Icon { name: "help", size: 14 } span { {text(S::Response_Tentative)} } }
+                        button { class: "btn", disabled: state.is_answering_meeting, onclick: respond(MeetingResponse::Decline), Icon { name: "x", size: 14 } span { {text(S::Meeting_Decline)} } }
                     }
                     if band.is_some() {
                         button { class: "link", onclick: show.clone(), Icon { name: "calendar-days", size: 14 } span { {text(S::Invite_ShowInCalendar)} } }
@@ -100,7 +100,7 @@ pub fn MeetingBandView(mail: Shared<MainViewModel>, state: std::rc::Rc<MailState
             }
             if state.can_remove_from_calendar() {
                 div { class: "mb-row",
-                    button { class: "btn accent", onclick: move |_| { let m = remove.0.as_ref().clone(); spawn(async move { m.remove_from_calendar().await }); },
+                    button { class: "btn accent", disabled: state.is_answering_meeting, onclick: move |_| { let m = remove.0.as_ref().clone(); spawn(async move { m.remove_from_calendar().await }); },
                         Icon { name: "trash", size: 14 } span { {text(S::Meeting_RemoveFromCalendar)} } }
                     span { class: "grow" }
                     button { class: "link", onclick: show.clone(), Icon { name: "calendar-days", size: 14 } span { {text(S::Invite_ShowInCalendar)} } }

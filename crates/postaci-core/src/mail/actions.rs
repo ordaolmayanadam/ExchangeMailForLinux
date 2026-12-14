@@ -389,8 +389,31 @@ impl MainViewModel {
     }
 }
 
+/// Holds the meeting band's one command while it runs; dropping it lets the next one start.
+struct Answering(MainViewModel);
+
+impl Drop for Answering {
+    fn drop(&mut self) {
+        self.0.work().answering_meeting = false;
+        self.0.inner.state.update(|s| s.is_answering_meeting = false);
+    }
+}
+
 /// The meeting band's commands (C# `MainViewModel.RespondToMeetingAsync`, `RemoveFromCalendarAsync`).
 impl MainViewModel {
+    /// Starts a band command unless one is under way: a double click sends one answer.
+    fn begin_answering(&self) -> Option<Answering> {
+        {
+            let mut work = self.work();
+            if work.answering_meeting {
+                return None;
+            }
+            work.answering_meeting = true;
+        }
+        self.inner.state.update(|s| s.is_answering_meeting = true);
+        Some(Answering(self.clone()))
+    }
+
     /// Answers the open invitation. Exchange moves an answered invitation to Deleted Items: a plain message row
     /// leaves the list; a conversation row (the invitation was one of its messages) is read again instead.
     pub async fn respond_to_meeting(&self, response: MeetingResponse) {
@@ -399,6 +422,7 @@ impl MainViewModel {
             s.is_meeting_request().then_some(()).and(row).zip(s.current.as_ref().map(|c| c.detail.item_id.clone()))
         });
         let Some((row, current)) = open else { return };
+        let Some(_answering) = self.begin_answering() else { return };
         if row.conversation.is_none() {
             let key = row.key();
             let reselect = self.inner.state.read(|s| s.selection.contains(&key));
@@ -426,6 +450,7 @@ impl MainViewModel {
     pub async fn remove_from_calendar(&self) {
         let open = self.inner.state.read(|s| s.can_remove_from_calendar().then(|| s.current.as_ref().map(|c| c.detail.item_id.clone())).flatten());
         let Some(current) = open else { return };
+        let Some(_answering) = self.begin_answering() else { return };
         if let Err(e) = self.client().remove_meeting_from_calendar(&current).await {
             self.report_action_error(&e, describe(&e));
             return;

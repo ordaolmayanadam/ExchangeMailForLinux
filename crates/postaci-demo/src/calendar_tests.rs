@@ -287,6 +287,31 @@ async fn answering_from_a_plain_row_takes_it_off_the_list() {
 }
 
 #[tokio::test]
+async fn a_double_click_on_an_answer_sends_one_answer() {
+    // A conversation row stays in the list while the answer goes, so the row alone does not stop a second answer.
+    let (vm, demo) = opened_mail(true).await;
+    let key = vm.state().read(|s| s.messages.iter().find(|m| m.summary.item_class == "IPM.Schedule.Meeting.Request" || m.summary.subject == "Müşteri ziyareti: hazırlık toplantısı").map(|m| m.key())).unwrap();
+    open_row(&vm, &key).await;
+    until(&vm, |s| s.is_meeting_request()).await;
+
+    tokio::join!(vm.respond_to_meeting(MeetingResponse::Accept), vm.respond_to_meeting(MeetingResponse::Accept));
+
+    assert_eq!(demo.mailbox().answers_sent, 1);
+}
+
+#[tokio::test]
+async fn a_double_click_on_remove_from_calendar_sends_it_once() {
+    let (vm, demo) = opened_mail(false).await;
+    open_row(&vm, &row_of(&vm, "IPM.Schedule.Meeting.Canceled")).await;
+    until(&vm, |s| s.invitation.is_some()).await;
+
+    tokio::join!(vm.remove_from_calendar(), vm.remove_from_calendar());
+
+    assert_eq!(demo.mailbox().answers_sent, 1);
+    vm.state().read(|s| assert!(s.error_message.is_none()));
+}
+
+#[tokio::test]
 async fn answering_from_a_conversation_row_reloads_the_list() {
     let (vm, demo) = opened_mail(true).await;
     let key = vm.state().read(|s| s.messages.iter().find(|m| m.summary.item_class == "IPM.Schedule.Meeting.Request" || m.summary.subject == "Müşteri ziyareti: hazırlık toplantısı").map(|m| m.key())).unwrap();

@@ -82,16 +82,16 @@ pub fn DetailPane(calendar: Shared<CalendarViewModel>) -> Element {
                 }
                 if detail.can_respond() {
                     span { class: "cd-answer-label", {text(S::Calendar_YourResponse)} }
-                    button { class: "btn ghost answer", "aria-pressed": "{detail.is_accepted()}", onclick: respond(MeetingResponse::Accept),
+                    button { class: "btn ghost answer", "aria-pressed": "{detail.is_accepted()}", disabled: state.is_acting, onclick: respond(MeetingResponse::Accept),
                         Icon { name: "check", size: 14 } span { {text(S::Meeting_Accept)} } }
-                    button { class: "btn ghost answer", "aria-pressed": "{detail.is_tentative()}", onclick: respond(MeetingResponse::Tentative),
+                    button { class: "btn ghost answer", "aria-pressed": "{detail.is_tentative()}", disabled: state.is_acting, onclick: respond(MeetingResponse::Tentative),
                         Icon { name: "help", size: 14 } span { {text(S::Response_Tentative)} } }
-                    button { class: "btn ghost answer", "aria-pressed": "{detail.is_declined()}", onclick: respond(MeetingResponse::Decline),
+                    button { class: "btn ghost answer", "aria-pressed": "{detail.is_declined()}", disabled: state.is_acting, onclick: respond(MeetingResponse::Decline),
                         Icon { name: "x", size: 14 } span { {text(S::Meeting_Decline)} } }
                 }
                 if detail.show_toolbar_separator() { span { class: "bar-sep" } }
                 if detail.can_delete() {
-                    button { class: "btn ghost", onclick: move |_| { let c = delete.clone(); spawn(async move { c.delete().await }); },
+                    button { class: "btn ghost", disabled: state.is_acting, onclick: move |_| { let c = delete.clone(); spawn(async move { c.delete().await }); },
                         Icon { name: "trash", size: 16 } span { {text(S::Calendar_DeleteOrCancel)} } }
                 }
                 }
