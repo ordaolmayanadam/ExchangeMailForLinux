@@ -120,6 +120,11 @@ pub fn hour_lines() -> Vec<f64> {
     (FIRST_HOUR + 1..LAST_HOUR).map(|h| f64::from(h - FIRST_HOUR) / f64::from(LAST_HOUR - FIRST_HOUR) * 100.0).collect()
 }
 
+/// The hour labels above the rows, every two hours from 07 (C# `AvailabilityView.Show`): text and place in percent.
+pub fn hour_labels() -> Vec<(String, f64)> {
+    (FIRST_HOUR..=LAST_HOUR).step_by(2).map(|h| (format!("{h:02}"), f64::from(h - FIRST_HOUR) / f64::from(LAST_HOUR - FIRST_HOUR) * 100.0)).collect()
+}
+
 /// The hint once loaded: "14 Aralık 2026 Pazartesi · 07:00–20:00".
 pub fn hint(day: NaiveDate) -> String {
     format!("{} · {:02}:00–{:02}:00", long_day(day), FIRST_HOUR, LAST_HOUR)
@@ -145,6 +150,14 @@ mod tests {
 
     fn close(a: f64, b: f64) -> bool {
         (a - b).abs() < 1e-9
+    }
+
+    #[test]
+    fn the_hour_labels_are_every_two_hours() {
+        let labels = hour_labels();
+        let texts: Vec<&str> = labels.iter().map(|(t, _)| t.as_str()).collect();
+        assert_eq!(texts, ["07", "09", "11", "13", "15", "17", "19"]);
+        assert!(close(labels[0].1, 0.0) && close(labels[1].1, 2.0 / 13.0 * 100.0));
     }
 
     #[test]

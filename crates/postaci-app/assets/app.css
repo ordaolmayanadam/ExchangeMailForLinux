@@ -476,6 +476,10 @@ button:disabled{opacity:.45}
 .tab-edge{position:absolute;width:0;height:0;overflow:hidden}
 .avl{--avl-name:170px;display:flex;flex-direction:column;gap:8px}
 .avl-rows{position:relative;padding-top:18px}
+.avl-hours{position:relative;height:16px;margin-left:var(--avl-name);font-size:12px;line-height:16px;color:var(--muted)}
+.avl-hour{position:absolute;top:0;transform:translateX(-50%)}
+.avl-hour:first-child{transform:none}
+.avl-hour:last-child{transform:translateX(-100%)}
 .avl-row{display:flex;height:24px;align-items:center}
 .avl-row.faint{opacity:.55}
 .avl-name{width:170px;flex:none;display:flex;align-items:center;gap:6px;min-width:0;padding-right:8px}

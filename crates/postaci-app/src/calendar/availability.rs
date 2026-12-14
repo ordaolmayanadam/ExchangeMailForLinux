@@ -5,7 +5,7 @@
 
 use super::grid::status_class;
 use dioxus::prelude::*;
-use postaci_core::calendar::availability::{hour_lines, status_text, AvailabilityRow, Band, LEGEND};
+use postaci_core::calendar::availability::{hour_labels, hour_lines, status_text, AvailabilityRow, Band, LEGEND};
 use postaci_core::calendar::format::StatusKind;
 use postaci_core::format::avatar::{color_index, initials};
 use postaci_core::strings::{text, S};
@@ -21,6 +21,11 @@ pub fn AvailabilityView(rows: Vec<AvailabilityRow>, band: Option<Band>) -> Eleme
     rsx! {
         div { id: "appt-av", class: "avl",
             div { class: "avl-rows",
+                div { class: "avl-hours", "aria-hidden": "true",
+                    for (label, x) in hour_labels() {
+                        span { key: "{label}", class: "avl-hour", style: "left:{x}%", "{label}" }
+                    }
+                }
                 for row in rows {
                     div { key: "{row.address}", class: if row.error.is_some() { "avl-row faint" } else { "avl-row" },
                         div { class: "avl-name", title: row.error.clone().unwrap_or_else(|| row.address.clone()),

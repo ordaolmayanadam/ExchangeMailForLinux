@@ -302,6 +302,9 @@ mod tests {
             assert!(html.contains("10:00–10:30"));
             assert!(html.contains(text(S::Availability_NoInfo)) && html.contains(r#"title="bulunamadı""#));
             assert_eq!(html.matches(r#"class="avl-key""#).count(), 3);
+            // The hours above the rows, every two from 07 (as in Windows).
+            assert_eq!(html.matches(r#"class="avl-hour""#).count(), 7);
+            assert!(html.contains(">07</span>") && html.contains(">19</span>"));
         }
     }
 
