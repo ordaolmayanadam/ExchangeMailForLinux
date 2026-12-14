@@ -91,6 +91,15 @@ pub fn time_of_day(t: NaiveDateTime) -> String {
     short_time(culture(), t)
 }
 
+/// The short date alone ("d"): "14.12.2026", as a date picker shows its day.
+pub fn short_day(d: NaiveDate) -> String {
+    short_day_in(culture(), d)
+}
+
+pub fn short_day_in(c: Culture, d: NaiveDate) -> String {
+    short_date(c, d)
+}
+
 /// The short date and time ("g"): "30.11.2026 20:05".
 pub fn date_time(t: NaiveDateTime) -> String {
     date_time_in(culture(), t)
@@ -332,6 +341,18 @@ mod tests {
         assert_eq!(date_time(t), "30.11.2026 20:05");
         assert_eq!(date_time_in(Culture::EnGb, t), "30/11/2026 20:05");
         assert_eq!(date_time_in(Culture::EnUs, t), "11/30/2026 8:05 PM");
+    }
+
+    #[test]
+    fn the_date_box_shows_the_short_date() {
+        let d = NaiveDate::from_ymd_opt(2026, 12, 4).unwrap();
+        assert_eq!(short_day_in(Culture::Tr, d), "4.12.2026");
+        assert_eq!(short_day_in(Culture::EnGb, d), "04/12/2026");
+        assert_eq!(short_day_in(Culture::EnUs, d), "12/4/2026");
+        // What it shows reads back.
+        for c in [Culture::Tr, Culture::EnGb, Culture::EnUs] {
+            assert_eq!(parse_day_in(c, &short_day_in(c, d)), Some(d));
+        }
     }
 
     #[test]

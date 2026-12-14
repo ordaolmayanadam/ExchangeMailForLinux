@@ -195,7 +195,9 @@ fn Chip(
     let d = drag();
     let moving = d.filter(|d| d.dragging);
     let mut class = format!("blk {}{}{}", status_class(entry.status()), if on { " on" } else { "" }, if height.is_none() { " line" } else { "" });
-    let mut style = format!("{style};opacity:{}", if moving.is_some() { 0.75 } else { entry.opacity(&now) });
+    // The web view keeps properties a new style leaves out (Dioxus sets them one by one): at rest the block says it
+    // is not moved, or a dropped block would keep its offset.
+    let mut style = format!("{style};opacity:{};transform:none;z-index:auto", if moving.is_some() { 0.75 } else { entry.opacity(&now) });
     if let Some(m) = moving {
         if m.resize {
             let minutes = resize_minutes(m.dy, &entry.event, day, zone);
@@ -219,6 +221,10 @@ fn Chip(
     let press = {
         let dom_id = dom_id.clone();
         move |e: PointerEvent| {
+            // A new press: whatever the last drag left, the click after this one is a click.
+            if *dragged.peek() {
+                dragged.set(false);
+            }
             if !draggable || acting || drag.peek().is_some() || e.trigger_button() != Some(MouseButton::Primary) {
                 return;
             }

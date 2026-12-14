@@ -123,13 +123,25 @@ fn wrap_focus(last: bool) {
     document::eval(&TAB_WRAP.replace("__AT__", if last { "f.length - 1" } else { "0" }));
 }
 
+/// `show_availability` and `error` open it as it would look after "Uygunluğu göster" or a failed save (the preview's
+/// looks); the app opens it plain.
 #[component]
-pub fn AppointmentDialog(calendar: Shared<CalendarViewModel>, request: EditorRequest, on_close: EventHandler<()>) -> Element {
+pub fn AppointmentDialog(
+    calendar: Shared<CalendarViewModel>,
+    request: EditorRequest,
+    on_close: EventHandler<()>,
+    #[props(default)] show_availability: bool,
+    #[props(default)] error: Option<String>,
+) -> Element {
     let state = use_model(calendar.state());
     let zone = calendar.session().clock.now().timezone();
-    let mut form = use_signal(|| match &request {
-        EditorRequest::New { start } => AppointmentForm::new(*start, None),
-        EditorRequest::Edit(detail) => AppointmentForm::for_edit(detail, zone),
+    let mut form = use_signal(|| {
+        let mut f = match &request {
+            EditorRequest::New { start } => AppointmentForm::new(*start, None),
+            EditorRequest::Edit(detail) => AppointmentForm::for_edit(detail, zone),
+        };
+        f.error = error.clone();
+        f
     });
     let source = use_hook(|| source_of(calendar.0.as_ref().clone()));
     let mut saving = {
@@ -222,6 +234,12 @@ pub fn AppointmentDialog(calendar: Shared<CalendarViewModel>, request: EditorReq
             });
         }
     };
+    let mut open_availability = load_availability.clone();
+    use_hook(move || {
+        if show_availability {
+            open_availability(false);
+        }
+    });
     let mut show_availability = load_availability.clone();
     let mut follow = load_availability;
     use_effect(move || {
@@ -372,7 +390,10 @@ pub fn AppointmentDialog(calendar: Shared<CalendarViewModel>, request: EditorReq
                             oninput: move |e| form.write().body = e.value() }
                     }
                     if let Some(error) = &f.error {
-                        div { class: "bar error", role: "alert", "{error}" }
+                        // At the foot of the form, as in Windows; brought into view when it comes.
+                        div { class: "bar error", role: "alert",
+                            onmounted: move |e| async move { let _ = e.scroll_to(ScrollBehavior::Smooth).await; },
+                            "{error}" }
                     }
                 }
                 div { class: "dialog-buttons",

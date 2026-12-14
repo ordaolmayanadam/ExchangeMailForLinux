@@ -5,7 +5,7 @@ use super::month::MonthGrid;
 use crate::icons::Icon;
 use chrono::{Datelike, Local, NaiveDate, NaiveTime};
 use dioxus::prelude::*;
-use postaci_core::format::mail_format::{day_month_year, parse_day};
+use postaci_core::format::mail_format::{parse_day, short_day};
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
@@ -34,7 +34,8 @@ pub fn DateBox(value: Option<NaiveDate>, label: String, disabled: bool, placehol
         }
         open.set(on);
     };
-    let text = typed.read().clone().unwrap_or_else(|| value.map(day_month_year).unwrap_or_default());
+    // The short date, as the Windows date picker shows it: the long one does not fit 150 px in English.
+    let text = typed.read().clone().unwrap_or_else(|| value.map(short_day).unwrap_or_default());
     let (year, month) = shown();
     rsx! {
         div { class: "datebox",

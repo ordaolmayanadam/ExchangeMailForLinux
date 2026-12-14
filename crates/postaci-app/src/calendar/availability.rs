@@ -12,49 +12,49 @@ use postaci_core::strings::{text, S};
 
 /// A place on the timeline, in percent of the part right of the names.
 fn across(percent: f64) -> String {
-    format!("calc(var(--av-name) + (100% - var(--av-name)) * {percent} / 100)")
+    format!("calc(var(--avl-name) + (100% - var(--avl-name)) * {percent} / 100)")
 }
 
 #[component]
 pub fn AvailabilityView(rows: Vec<AvailabilityRow>, band: Option<Band>) -> Element {
     let lines = hour_lines();
     rsx! {
-        div { id: "appt-av", class: "av",
-            div { class: "av-rows",
+        div { id: "appt-av", class: "avl",
+            div { class: "avl-rows",
                 for row in rows {
-                    div { key: "{row.address}", class: if row.error.is_some() { "av-row faint" } else { "av-row" },
-                        div { class: "av-name", title: row.error.clone().unwrap_or_else(|| row.address.clone()),
-                            span { class: "av-pic", "aria-hidden": "true",
+                    div { key: "{row.address}", class: if row.error.is_some() { "avl-row faint" } else { "avl-row" },
+                        div { class: "avl-name", title: row.error.clone().unwrap_or_else(|| row.address.clone()),
+                            span { class: "avl-pic", "aria-hidden": "true",
                                 style: {
                                     let n = color_index(&row.address.to_lowercase());
                                     format!("background:var(--avatar-fill-{n});color:var(--avatar-text-{n})")
                                 },
                                 {initials(&row.picture_name)}
                             }
-                            span { class: "av-label", "{row.label}" }
+                            span { class: "avl-label", "{row.label}" }
                         }
-                        div { class: "av-track",
+                        div { class: "avl-track",
                             for (i, x) in lines.iter().enumerate() {
-                                span { key: "{i}", class: "av-line", style: "left:{x}%" }
+                                span { key: "{i}", class: "avl-line", style: "left:{x}%" }
                             }
                             for (i, b) in row.blocks.iter().enumerate() {
                                 span { key: "{i}", class: "blk {status_class(b.status)}", style: "left:{b.left}%;width:{b.width}%", title: "{b.tooltip}" }
                             }
                             if row.error.is_some() {
-                                span { class: "av-noinfo", {text(S::Availability_NoInfo)} }
+                                span { class: "avl-noinfo", {text(S::Availability_NoInfo)} }
                             }
                         }
                     }
                 }
                 if let Some(band) = band {
-                    div { class: "av-band", style: "left:{across(band.left)};width:calc((100% - var(--av-name)) * {band.width} / 100)",
-                        span { class: "av-band-label", "{band.label}" }
+                    div { class: "avl-band", style: "left:{across(band.left)};width:calc((100% - var(--avl-name)) * {band.width} / 100)",
+                        span { class: "avl-band-label", "{band.label}" }
                     }
                 }
             }
-            div { class: "av-legend",
+            div { class: "avl-legend",
                 for status in LEGEND {
-                    span { key: "{status:?}", class: "av-key",
+                    span { key: "{status:?}", class: "avl-key",
                         span { class: "blk {status_class(StatusKind::of(status, false))}" }
                         {status_text(status)}
                     }

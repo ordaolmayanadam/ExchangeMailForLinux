@@ -294,14 +294,14 @@ mod tests {
             dom.rebuild_in_place();
             let html = dioxus_ssr::render(&dom);
 
-            assert_eq!((html.matches(r#"class="av-row""#).count(), html.matches(r#"class="av-row faint""#).count()), (1, 1));
+            assert_eq!((html.matches(r#"class="avl-row""#).count(), html.matches(r#"class="avl-row faint""#).count()), (1, 1));
             let first = html.find("Siz").expect("the user's row");
             assert!(first < html.find("yok@x.com").unwrap());
             assert!(html.contains("left:25%;width:10%"));
             assert!(html.contains("blk busy"));
             assert!(html.contains("10:00–10:30"));
             assert!(html.contains(text(S::Availability_NoInfo)) && html.contains(r#"title="bulunamadı""#));
-            assert_eq!(html.matches(r#"class="av-key""#).count(), 3);
+            assert_eq!(html.matches(r#"class="avl-key""#).count(), 3);
         }
     }
 
@@ -375,10 +375,12 @@ mod tests {
             let html = dioxus_ssr::render(&dom);
 
             assert_eq!(html.matches(r#"data-drag="1""#).count(), 1);
-            let at = html.find(r#"data-drag="1""#).unwrap();
+            let at = html[..html.find(r#"data-drag="1""#).unwrap()].rfind("<button").unwrap();
             let block = &html[at..at + html[at..].find("</button>").unwrap()];
             assert!(block.contains("Planlama"), "{block}");
             assert!(block.contains("blk-edge"), "the own block's end can be dragged");
+            // The web view keeps style properties a new style leaves out: a block at rest says it is not moved.
+            assert!(block.contains("transform:none;z-index:auto"), "{block}");
         }
     }
 }
