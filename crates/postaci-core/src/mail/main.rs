@@ -16,7 +16,7 @@ use crate::model::Model;
 use crate::preferences::MarkAsReadMode;
 use crate::session::MailSession;
 use crate::strings::{count, fmt, text, S};
-use postaci_ews::model::{WellKnownFolder, AttachmentContent, ConversationSummary, ItemId, MailDetail, MailSummary, ThreadMessage, Time};
+use postaci_ews::model::{WellKnownFolder, AttachmentContent, ConversationSummary, ItemId, MailDetail, MailSummary, MailboxAddress, ThreadMessage, Time};
 use postaci_ews::{EwsClient, EwsError};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -308,6 +308,16 @@ impl MainViewModel {
     /// A new message.
     pub fn new_mail(&self) -> ComposeViewModel {
         self.request_compose(ComposeViewModel::new(self.inner.session.clone(), ComposeTarget::New))
+    }
+
+    /// A new message to `person`, with `files` attached (E-posta and Dosya gönder on a person card or a contact).
+    pub fn new_mail_to(&self, person: &MailboxAddress, files: Vec<(String, Vec<u8>)>) -> ComposeViewModel {
+        let compose = ComposeViewModel::new(self.inner.session.clone(), ComposeTarget::New);
+        compose.set_to(&format!("{}; ", crate::compose::recipients::format_recipient(person)));
+        for (name, content) in files {
+            compose.add_attachment(&name, content);
+        }
+        self.request_compose(compose)
     }
 
     /// A reply to the open message; none when no message is open.
@@ -1249,6 +1259,18 @@ mod tests {
     /// The last request of `op`.
     fn last_request(server: &FakeEwsServer, op: &str) -> postaci_ews::xml::El {
         server.requests().into_iter().rfind(|r| r.name == op).unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_new_message_to_a_person_with_files() {
+        let server = FakeEwsServer::new();
+        let vm = page(&server, never_marks());
+        let person = postaci_ews::model::MailboxAddress { name: Some("Elif Kaya".into()), address: "elif@sirket.com".into() };
+        let compose = vm.new_mail_to(&person, vec![("teklif.pdf".to_owned(), vec![1, 2, 3])]);
+        compose.state().read(|s| {
+            assert!(s.to.contains("elif@sirket.com"), "{}", s.to);
+            assert_eq!(s.attachments.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["teklif.pdf"]);
+        });
     }
 
     /// The `n`th request of `op`, from 0.

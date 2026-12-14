@@ -2,6 +2,7 @@
 //! `ContactText`, `ContactDialog`): their rules, without the interface.
 
 pub mod card;
+pub mod form;
 pub mod item;
 pub mod view_model;
 pub mod text;
