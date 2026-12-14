@@ -12,7 +12,7 @@ use crate::diagnostics;
 use crate::error_text::{describe, kind};
 use crate::format::culture;
 use crate::format::mail_format::{file_size, header_date, short_time};
-use crate::format::recipients::{last_token, parse, parse_named};
+use crate::format::recipients::{parse, parse_named};
 use crate::message_html::{extract_body_html, references_content_id};
 use crate::model::Model;
 use crate::session::MailSession;
@@ -971,19 +971,12 @@ impl ComposeViewModel {
     /// People for the name being typed last in a recipient field, from the directory; nothing for fewer than two
     /// letters, a typed address or when the server cannot answer.
     pub async fn suggest_recipients(&self, field_text: &str) -> Vec<MailboxAddress> {
-        let token = last_token(field_text);
-        if token.chars().count() < 2 || token.contains('@') {
-            return Vec::new();
-        }
-        self.client().resolve_names(token).await.unwrap_or_default()
+        recipients::suggest(self.client(), field_text).await
     }
 
     /// The directory's name for a recipient typed as an address, or none: the pill then keeps the address.
     pub async fn find_name(&self, address: &str) -> Option<String> {
-        let found = self.client().resolve_names(address).await.ok()?;
-        let name = found.into_iter().find(|f| same(&f.address, address))?.name?;
-        let name = name.trim();
-        (!name.is_empty() && !same(name, address)).then(|| name.to_owned())
+        recipients::find_name(self.client(), address).await
     }
 }
 

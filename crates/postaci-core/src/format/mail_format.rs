@@ -91,6 +91,15 @@ pub fn time_of_day(t: NaiveDateTime) -> String {
     short_time(culture(), t)
 }
 
+/// The short date and time ("g"): "30.11.2026 20:05".
+pub fn date_time(t: NaiveDateTime) -> String {
+    date_time_in(culture(), t)
+}
+
+pub(crate) fn date_time_in(c: Culture, t: NaiveDateTime) -> String {
+    format!("{} {}", short_date(c, t.date()), short_time(c, t))
+}
+
 /// The month and year ("Y") in the current culture: "Aralık 2026".
 pub fn month_year(year: i32, month: u32) -> String {
     year_month(culture(), year, month)
@@ -288,6 +297,14 @@ mod tests {
         assert_eq!(long_date_in(Culture::EnGb, Some(&d), &zone), "Monday, 30 November 2026 20:05");
         assert_eq!(long_date_in(Culture::EnUs, Some(&d), &zone), "Monday, November 30, 2026 8:05 PM");
         assert_eq!(long_date(None, &zone), "");
+    }
+
+    #[test]
+    fn the_general_date_is_the_short_date_and_time() {
+        let t = NaiveDate::from_ymd_opt(2026, 11, 30).unwrap().and_hms_opt(20, 5, 0).unwrap();
+        assert_eq!(date_time(t), "30.11.2026 20:05");
+        assert_eq!(date_time_in(Culture::EnGb, t), "30/11/2026 20:05");
+        assert_eq!(date_time_in(Culture::EnUs, t), "11/30/2026 8:05 PM");
     }
 
     #[test]
