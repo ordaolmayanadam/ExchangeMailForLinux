@@ -1,56 +1,71 @@
-//! To, Cc or Bcc as pills (C# `RecipientBox`): an address becomes a pill when picked from the suggestions, ended
-//! with ";" or Enter. A pill shows the person's initials on their color, one outside the organization a globe
-//! instead; a pill with a MailTips warning (or text that is no address) is filled like the warnings bar. The field's
-//! text in the view model stays the truth ("Ad <adres>; adres; still typing").
+//! Recipients as pills (C# `RecipientBox`): To, Cc and Bcc of a new message, and a meeting's attendees. An address
+//! becomes a pill when picked from the suggestions, ended with ";" or Enter. A pill shows the person's initials on
+//! their color, one outside the organization a globe instead; a pill with a MailTips warning (or text that is no
+//! address) is filled like the warnings bar. The field's text stays the truth ("Ad <adres>; adres; still typing"):
+//! the box is given it and hands every change back.
 
-use crate::bind::use_model;
 use crate::icons::Icon;
 use crate::pages::Shared;
 use dioxus::prelude::*;
-use postaci_core::compose::recipients::RecipientField;
+use postaci_core::calendar::view_model::CalendarViewModel;
+use postaci_core::compose::recipients::{RecipientField, RecipientMark};
 use postaci_core::compose::view_model::ComposeViewModel;
 use postaci_core::format::avatar::{color_index, initials};
 use postaci_core::strings::{text, S};
 use postaci_ews::model::MailboxAddress;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// How long typing pauses before the directory is asked (C# `RecipientBox.SuggestDelay`).
 const SUGGEST_DELAY: Duration = Duration::from_millis(300);
 
-/// Which of the message's recipient fields a box edits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RecipientKind {
-    To,
-    Cc,
-    Bcc,
+/// Where a box's suggestions and names come from: the directory, through the page it is on.
+pub trait RecipientSource: 'static {
+    /// People for the name being typed last.
+    fn suggest(&self, typed: String) -> Pin<Box<dyn Future<Output = Vec<MailboxAddress>>>>;
+    /// The directory's name for an address typed bare.
+    fn find_name(&self, address: String) -> Pin<Box<dyn Future<Output = Option<String>>>>;
 }
 
-impl RecipientKind {
-    fn name(self) -> &'static str {
-        match self {
-            RecipientKind::To => "to",
-            RecipientKind::Cc => "cc",
-            RecipientKind::Bcc => "bcc",
-        }
+impl RecipientSource for Shared<ComposeViewModel> {
+    fn suggest(&self, typed: String) -> Pin<Box<dyn Future<Output = Vec<MailboxAddress>>>> {
+        let compose = self.0.clone();
+        Box::pin(async move { compose.suggest_recipients(&typed).await })
+    }
+
+    fn find_name(&self, address: String) -> Pin<Box<dyn Future<Output = Option<String>>>> {
+        let compose = self.0.clone();
+        Box::pin(async move { compose.find_name(&address).await })
     }
 }
 
-fn write(compose: &ComposeViewModel, kind: RecipientKind, value: &str) {
-    match kind {
-        RecipientKind::To => compose.set_to(value),
-        RecipientKind::Cc => compose.set_cc(value),
-        RecipientKind::Bcc => compose.set_bcc(value),
+impl RecipientSource for CalendarViewModel {
+    fn suggest(&self, typed: String) -> Pin<Box<dyn Future<Output = Vec<MailboxAddress>>>> {
+        let calendar = self.clone();
+        Box::pin(async move { calendar.suggest_attendees(&typed).await })
     }
+
+    fn find_name(&self, address: String) -> Pin<Box<dyn Future<Output = Option<String>>>> {
+        let calendar = self.clone();
+        Box::pin(async move { calendar.find_name(&address).await })
+    }
+}
+
+/// A box's source, kept by the page so the box sees the same one each time it is drawn.
+pub fn source_of(source: impl RecipientSource) -> Shared<dyn RecipientSource> {
+    Shared(Arc::new(source) as Arc<dyn RecipientSource>)
 }
 
 /// The box's state, shared by its handlers.
 #[derive(Clone, Copy)]
 struct Recipients {
-    compose: CopyValue<Shared<ComposeViewModel>>,
-    kind: RecipientKind,
+    source: CopyValue<Shared<dyn RecipientSource>>,
+    on_change: EventHandler<String>,
     field: Signal<RecipientField>,
-    /// What this box last wrote: anything else in the view model came from outside (a draft loaded).
+    /// What this box last handed back: any other value given came from outside (a draft loaded).
     written: Signal<String>,
     /// Addresses whose name was asked from the directory.
     named: Signal<HashSet<String>>,
@@ -60,17 +75,17 @@ struct Recipients {
 }
 
 impl Recipients {
-    fn compose(self) -> Shared<ComposeViewModel> {
-        self.compose.read().clone()
+    fn source(self) -> Shared<dyn RecipientSource> {
+        self.source.read().clone()
     }
 
     fn save(mut self) {
         let value = self.field.peek().value();
         self.written.set(value.clone());
-        write(&self.compose().0, self.kind, &value);
+        self.on_change.call(value);
     }
 
-    /// Every change goes to the view model; pills typed as bare addresses get the directory's name, once.
+    /// Every change is handed back; pills typed as bare addresses get the directory's name, once.
     fn changed(mut self) {
         self.save();
         let unnamed: Vec<String> = self
@@ -84,10 +99,10 @@ impl Recipients {
             .collect();
         for address in unnamed {
             self.named.write().insert(address.clone());
-            let compose = self.compose();
+            let source = self.source();
             let mut field = self.field;
             spawn(async move {
-                let Some(name) = compose.0.find_name(&address).await else { return };
+                let Some(name) = source.0.find_name(address.clone()).await else { return };
                 // A pill removed meanwhile is not there to name.
                 if field.write().set_name(&address, &name) {
                     self.save();
@@ -113,13 +128,13 @@ impl Recipients {
         self.asked_at += 1;
         let asked = *self.asked_at.peek();
         let typed = self.field.peek().typing.clone();
-        let compose = self.compose();
+        let source = self.source();
         spawn(async move {
             tokio::time::sleep(SUGGEST_DELAY).await;
             if *self.asked_at.peek() != asked {
                 return;
             }
-            let found = compose.0.suggest_recipients(&typed).await;
+            let found = source.0.suggest(typed).await;
             if *self.asked_at.peek() != asked {
                 return;
             }
@@ -130,20 +145,19 @@ impl Recipients {
     }
 }
 
+/// `value` is the field's text, `on_change` gets each change; `marks` are the MailTips marks by address (none for
+/// attendees); `id` names the input ("to", "attendees").
 #[component]
 pub fn RecipientBox(
-    compose: Shared<ComposeViewModel>,
-    kind: RecipientKind,
+    source: Shared<dyn RecipientSource>,
+    value: String,
+    on_change: EventHandler<String>,
+    marks: HashMap<String, RecipientMark>,
+    id: String,
     label: String,
     placeholder: Option<String>,
     trailing: Option<Element>,
 ) -> Element {
-    let state = use_model(compose.0.state());
-    let value = match kind {
-        RecipientKind::To => state.to.clone(),
-        RecipientKind::Cc => state.cc.clone(),
-        RecipientKind::Bcc => state.bcc.clone(),
-    };
     let mut field = use_signal(|| RecipientField::from_value(&value));
     let mut written = use_signal(|| value.clone());
     use_effect(use_reactive!(|value| {
@@ -153,10 +167,10 @@ pub fn RecipientBox(
         }
     }));
 
-    let compose = use_hook(|| CopyValue::new(compose.clone()));
+    let source = use_hook(|| CopyValue::new(source.clone()));
     let b = Recipients {
-        compose,
-        kind,
+        source,
+        on_change,
         field,
         written,
         named: use_signal(HashSet::new),
@@ -167,9 +181,9 @@ pub fn RecipientBox(
     let (suggestions, mut active) = (b.suggestions, b.active);
 
     let mut shown = field.read().clone();
-    shown.apply_marks(&state.recipient_marks);
-    let input_id = format!("recipients-{}", kind.name());
-    let list_id = format!("suggestions-{}", kind.name());
+    shown.apply_marks(&marks);
+    let input_id = format!("recipients-{id}");
+    let list_id = format!("suggestions-{id}");
     let open = !suggestions.read().is_empty();
     let hint = placeholder.filter(|_| shown.pills.is_empty()).unwrap_or_default();
     let focus_input = {

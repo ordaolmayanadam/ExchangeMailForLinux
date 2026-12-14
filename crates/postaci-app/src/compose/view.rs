@@ -5,7 +5,7 @@
 use crate::bind::{next_event, use_model};
 use crate::compose::dialogs::{Choice, ChoiceDialog};
 use crate::compose::editor::{Editor, EditorEvent, EditorHandle};
-use crate::compose::recipient_box::{RecipientBox, RecipientKind};
+use crate::compose::recipient_box::{source_of, RecipientBox};
 use crate::icons::Icon;
 use crate::mail::attachments::FileIcon;
 use crate::mail::ConfirmDialog;
@@ -110,6 +110,7 @@ fn connect_questions(compose: &ComposeViewModel, handle: &EditorHandle, mut ques
 #[component]
 pub fn ComposeView(compose: Shared<ComposeViewModel>, handle: EditorHandle, saved_html: Signal<String>, on_sent: EventHandler<()>) -> Element {
     let state = use_model(compose.0.state());
+    let source = use_hook(|| source_of(compose.clone()));
     let mut question = use_signal(|| Option::<Question>::None);
     let mut dragging = use_signal(|| false);
     // The drop area shows while drags pass over the window and goes once they stop: no dragleave can be trusted to
@@ -314,13 +315,18 @@ pub fn ComposeView(compose: Shared<ComposeViewModel>, handle: EditorHandle, save
                     "aria-label": text(S::Compose_LoadingOriginal) }
             }
             div { class: "compose-fields",
-                RecipientBox { compose: compose.clone(), kind: RecipientKind::To, label: text(S::Compose_To),
-                    placeholder: Some(text(S::Compose_RecipientsPlaceholder).to_owned()), trailing: copies }
+                RecipientBox { source: source.clone(), value: state.to.clone(), marks: state.recipient_marks.clone(), id: "to",
+                    on_change: { let c = compose.clone(); move |v: String| c.0.set_to(&v) },
+                    label: text(S::Compose_To), placeholder: Some(text(S::Compose_RecipientsPlaceholder).to_owned()), trailing: copies }
                 if state.show_cc {
-                    RecipientBox { compose: compose.clone(), kind: RecipientKind::Cc, label: text(S::Compose_Cc) }
+                    RecipientBox { source: source.clone(), value: state.cc.clone(), marks: state.recipient_marks.clone(), id: "cc",
+                        on_change: { let c = compose.clone(); move |v: String| c.0.set_cc(&v) },
+                        label: text(S::Compose_Cc) }
                 }
                 if state.show_bcc {
-                    RecipientBox { compose: compose.clone(), kind: RecipientKind::Bcc, label: text(S::Compose_Bcc) }
+                    RecipientBox { source: source.clone(), value: state.bcc.clone(), marks: state.recipient_marks.clone(), id: "bcc",
+                        on_change: { let c = compose.clone(); move |v: String| c.0.set_bcc(&v) },
+                        label: text(S::Compose_Bcc) }
                 }
                 // What Exchange says about the recipients: information only, sending is not blocked.
                 if !tips.is_empty() {

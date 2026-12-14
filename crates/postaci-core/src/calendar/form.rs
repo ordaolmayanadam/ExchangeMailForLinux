@@ -139,7 +139,7 @@ impl AppointmentForm {
         } else {
             EditorKind::Event
         };
-        let off_step = |t: NaiveTime| t.minute() % STEP_MINUTES != 0 || t.second() != 0;
+        let off_step = |t: NaiveTime| !t.minute().is_multiple_of(STEP_MINUTES) || t.second() != 0;
         let mut extra_times: Vec<NaiveTime> = [start.time(), end.time()].into_iter().filter(|t| off_step(*t)).collect();
         extra_times.dedup();
         AppointmentForm {
