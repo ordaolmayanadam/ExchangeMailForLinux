@@ -607,7 +607,8 @@ button:disabled{opacity:.45}
 .cl-source{align-self:stretch}
 .cl-source button{flex:1}
 .cl-hint{margin:-4px 0 0 2px;font-size:12px;color:var(--muted)}
-.cl-list{flex:1;min-height:0;overflow:auto;padding:0 8px 8px;outline:none}
+.cl-scroll{flex:1;min-height:0;overflow:auto;padding:0 8px 8px}
+.cl-list{outline:none}
 .cl-letter{margin:10px 12px 2px 8px;font-size:12px;font-weight:600;color:var(--accent-text)}
 .cl-row{display:flex;align-items:center;gap:12px;padding:6px 8px;border-radius:8px}
 .cl-row:hover{background:var(--hover)}

@@ -400,7 +400,9 @@ if (card) {{
     card.style.left = left + 'px'; card.style.top = top + 'px'; card.style.visibility = 'visible';
   }};
   place();
-  new ResizeObserver(place).observe(card);
+  if (card.__placer) card.__placer.disconnect();
+  card.__placer = new ResizeObserver(place);
+  card.__placer.observe(card);
   card.focus();
 }}"
     )
@@ -454,5 +456,21 @@ pub fn CardLayer(session: Shared<MailSession>, photos: Option<Shared<DirectoryPh
                     spawn(async move { card.load(a).await });
                 } } }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::place_js;
+
+    /// The card follows one name only: opening it from another name (focus tabbed out of the card, another name
+    /// pressed) stops the size watcher that kept it under the first, else both move it as its parts load.
+    #[test]
+    fn a_new_placement_stops_the_last_one() {
+        let js = place_js("card-from");
+        let stop = js.find("card.__placer.disconnect()").expect("the last watcher is stopped");
+        let start = js.find("new ResizeObserver(place)").unwrap();
+        assert!(stop < start);
+        assert!(js.contains("card.__placer = new ResizeObserver(place)"));
     }
 }

@@ -172,7 +172,9 @@ async fn writing() -> bool {
     type_into("#ctd-given", PROBE_NAME.0).await;
     type_into("#ctd-surname", PROBE_NAME.1).await;
     type_into("#ctd-email", "sinama.kisisi@ornek.example").await;
-    let saved = click_button("#contact-dialog .dialog-buttons", text(S::Common_Save)).await;
+    // A lost answer to the click is asked again; by then the dialog may have saved and closed.
+    let saved = click_button("#contact-dialog .dialog-buttons", text(S::Common_Save)).await
+        || js("return !document.getElementById('contact-dialog');").await == serde_json::Value::Bool(true);
     let probe = format!("{} {}", PROBE_NAME.0, PROBE_NAME.1);
     let row = row_of(&probe);
     // The focus is back in the list, so its keys (Ctrl+Z, arrows) work without a click.

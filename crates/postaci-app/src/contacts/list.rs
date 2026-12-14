@@ -23,16 +23,20 @@ pub fn row_id(index: usize) -> String {
 #[component]
 pub fn ContactList(contacts: Shared<ContactsViewModel>, state: Rc<ContactsState>, photos: Option<Shared<DirectoryPhotos>>) -> Element {
     let groups = state.groups();
-    let active = state.selected.map(row_id).unwrap_or_default();
+    // Left out while nothing is selected (an empty id names no row).
+    let active = state.selected.map(row_id);
     rsx! {
-        div { id: "contact-list", class: "cl-list", role: "listbox", tabindex: "0", "aria-label": text(S::Contacts_ListPane),
-            "aria-activedescendant": "{active}",
-            for group in groups {
-                if group.has_key() {
-                    div { key: "letter-{group.key}", class: "cl-letter", role: "presentation", "{group.key}" }
-                }
-                for index in group.items {
-                    ContactRow { key: "{index}", contacts: contacts.clone(), state: state.clone(), index, photos: photos.clone() }
+        // The scrolling area: the listbox with only its rows and letters, then "Daha fazla yükle" under it.
+        div { class: "cl-scroll",
+            div { id: "contact-list", class: "cl-list", role: "listbox", tabindex: "0", "aria-label": text(S::Contacts_ListPane),
+                "aria-activedescendant": active,
+                for group in groups {
+                    if group.has_key() {
+                        div { key: "letter-{group.key}", class: "cl-letter", role: "presentation", "{group.key}" }
+                    }
+                    for index in group.items {
+                        ContactRow { key: "{index}", contacts: contacts.clone(), state: state.clone(), index, photos: photos.clone() }
+                    }
                 }
             }
             if state.has_more {

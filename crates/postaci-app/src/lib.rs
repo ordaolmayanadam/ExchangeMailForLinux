@@ -786,6 +786,50 @@ mod tests {
             &html[start..at + html[at..].find('>').unwrap()]
         }
 
+        /// Where the element that opens at `at` ends (just after its closing tag).
+        fn element_end(html: &str, at: usize) -> usize {
+            let mut depth = 0;
+            let mut i = at;
+            loop {
+                let open = html[i..].find("<div").map(|p| p + i);
+                let close = html[i..].find("</div>").map(|p| p + i).expect("a closing tag");
+                match open {
+                    Some(o) if o < close => {
+                        depth += 1;
+                        i = o + 4;
+                    }
+                    _ => {
+                        depth -= 1;
+                        i = close + 6;
+                        if depth == 0 {
+                            return i;
+                        }
+                    }
+                }
+            }
+        }
+
+        #[tokio::test]
+        async fn the_listbox_holds_only_its_rows() {
+            let html = render(|s| {
+                s.contacts = mine();
+                s.by_letter = true;
+                s.has_more = true;
+            });
+            // Nothing selected: no empty active row.
+            assert!(!tag(&html, "contact-list").contains("aria-activedescendant"), "{}", tag(&html, "contact-list"));
+            // "Daha fazla yükle" is a button under the list, not an item of it.
+            let list = html.find(r#"id="contact-list""#).unwrap();
+            let list = html[..list].rfind('<').unwrap();
+            let more = html.find(r#"class="more-row""#).expect("the load-more row");
+            assert!(more > element_end(&html, list));
+            let html = render(|s| {
+                s.contacts = mine();
+                s.selected = Some(2);
+            });
+            assert!(tag(&html, "contact-list").contains(r#"aria-activedescendant="contact-2""#));
+        }
+
         #[tokio::test]
         async fn letters_head_your_contacts() {
             let html = render(|s| {
