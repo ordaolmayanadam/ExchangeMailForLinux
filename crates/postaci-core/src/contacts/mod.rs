@@ -3,4 +3,5 @@
 
 pub mod card;
 pub mod item;
+pub mod view_model;
 pub mod text;
