@@ -5,25 +5,29 @@ use super::entry::{CalendarDetail, CalendarEntry};
 use super::format::{busy_days, TimeStatus};
 use super::link::{find_meeting_link, parse_hosts};
 use super::month::{first_day_of_week, range_of, CalendarRange};
-use super::{day_start, local};
+use super::{at_local, day_start, local};
 use crate::clock::Zone;
 use crate::diagnostics;
 use crate::error_text::{describe, kind};
-use crate::format::mail_format::{day_range, long_day, month_year};
+use crate::compose::recipients;
+use crate::format::mail_format::{date_time, day_range, long_day, month_year, time_of_day};
 use crate::mail::main::{Confirmation, ConfirmFn};
 use crate::mail::undo::{UndoOffer, UNDO_LASTS};
 use crate::model::Model;
 use crate::session::MailSession;
 use crate::strings::{count, fmt, text, S};
-use chrono::{DateTime, Datelike, Days, Months, NaiveDate, Weekday};
-use postaci_ews::model::{AttachmentContent, AttachmentInfo, CalendarEvent, CalendarEventDetail, MailboxEvent, MeetingResponse, ResponseType, Time};
+use chrono::{DateTime, Datelike, Days, Months, NaiveDate, NaiveDateTime, Weekday};
+use postaci_ews::model::{
+    AttachmentContent, AttachmentInfo, AttendeeAvailability, CalendarEvent, CalendarEventDetail, MailboxAddress, MailboxEvent, MeetingResponse,
+    NewAppointment, ResponseType, Time,
+};
 use postaci_ews::EwsError;
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::sync::broadcast;
-use tokio::task::AbortHandle;
+use tokio::task::{AbortHandle, JoinSet};
 
 /// What a change to an occurrence of a recurring event applies to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -144,11 +148,13 @@ struct Work {
     undo: Option<(u64, Undo)>,
     undo_close: Option<AbortHandle>,
     password_told: bool,
-    /// An answer or a delete is under way.
+    /// An answer, a delete or a write is under way.
     acting: bool,
+    /// An event is being dragged in the grid.
+    dragging: bool,
 }
 
-/// Holds the page's one action (an answer or a delete) while it runs; dropping it lets the next one start.
+/// Holds the page's one action (an answer, a delete or a write) while it runs; dropping it lets the next one start.
 struct Acting(Arc<Inner>);
 
 impl Drop for Acting {
@@ -521,7 +527,7 @@ impl CalendarViewModel {
     }
 
     async fn check_once(&self) {
-        if self.inner.state.read(|s| s.is_loading) {
+        if self.work().dragging || self.inner.state.read(|s| s.is_loading) {
             return;
         }
         let range = self.inner.state.read(|s| (s.anchor, s.range));
@@ -532,8 +538,12 @@ impl CalendarViewModel {
             Err(EwsError::PasswordRefused) => return self.password_refused(),
             Err(e) => return diagnostics::log("Calendar background refresh", kind(&e)),
         };
-        // The user moved on (another week, a reload) meanwhile: theirs wins.
-        if self.work().load_gen != generation || self.inner.state.read(|s| s.is_loading || (s.anchor, s.range) != range) {
+        // The user moved on (another week, a reload) or started dragging meanwhile: theirs wins.
+        let moved_on = {
+            let w = self.work();
+            w.load_gen != generation || w.dragging
+        };
+        if moved_on || self.inner.state.read(|s| s.is_loading || (s.anchor, s.range) != range) {
             return;
         }
         if self.inner.state.read(|s| s.events.iter().map(|e| &e.event).eq(events.iter())) {
@@ -758,6 +768,214 @@ impl CalendarViewModel {
         }
     }
 
+    /// Creates an event or meeting from the editor (C# `CreateAsync`) and shows its day. False when it failed or
+    /// another write is under way.
+    pub async fn create(&self, appointment: NewAppointment) -> bool {
+        let Some(_acting) = self.begin_action() else { return false };
+        match self.inner.session.client.create_appointment(&appointment).await {
+            Ok(_) => {
+                self.move_to(local(&appointment.start, self.zone()).date()).await;
+                // After reloading, which shows the event count there.
+                let invited = !appointment.required_attendees.is_empty() || !appointment.optional_attendees.is_empty();
+                self.show_status(text(if invited { S::Calendar_MeetingCreated } else { S::Calendar_EventCreated }).to_owned());
+                true
+            }
+            Err(e) => {
+                self.write_failed("calendar.create", e, S::Calendar_CreateFailed);
+                false
+            }
+        }
+    }
+
+    /// The details the editor opens on (C# `EditAsync`): for an occurrence of a recurring event, that occurrence or
+    /// the whole series, as asked. None when the event can't be changed or the question was cancelled.
+    pub async fn begin_edit(&self) -> Option<CalendarDetail> {
+        let detail = self.inner.state.read(|s| s.detail.clone())?;
+        if !detail.can_edit() {
+            return None;
+        }
+        let ask_scope = self.inner.ask_scope.lock().unwrap().clone();
+        if let (true, Some(ask)) = (detail.event().is_recurring, ask_scope) {
+            let scope = ask(text(S::Calendar_RecurringEditTitle).to_owned(), text(S::Calendar_RecurringEditQuestion).to_owned()).await?;
+            if scope == RecurrenceScope::Series {
+                return match self.inner.session.client.get_recurring_master(&detail.event().item_id).await {
+                    Ok(master) => Some(self.detail_of(master, true)),
+                    Err(e) => {
+                        self.write_failed("calendar.series", e, S::Calendar_SeriesLoadFailed);
+                        None
+                    }
+                };
+            }
+        }
+        Some(detail)
+    }
+
+    /// Saves the editor's changes (C# `UpdateAsync`), to the series when `original` is one. Attendees of a meeting
+    /// receive the update; what did not change is not written, so the changed occurrences of a series keep their times.
+    pub async fn update(&self, original: &CalendarDetail, changes: NewAppointment, body_changed: bool, attendees_changed: bool, times_changed: bool) -> bool {
+        let Some(_acting) = self.begin_action() else { return false };
+        let notify = original.event().is_meeting || !changes.required_attendees.is_empty();
+        let client = &self.inner.session.client;
+        match client.update_appointment(&original.event().item_id, &changes, body_changed, attendees_changed, times_changed, notify).await {
+            Ok(()) => {
+                let read = self.work().detail_gen;
+                self.load().await;
+                // The load reads the selected event's details again when the list shows it changed; a change the list
+                // does not show (the body, the attendees) needs them read here.
+                let selected = self.inner.state.read(|s| s.selected.clone());
+                if let Some(id) = selected
+                    && self.work().detail_gen == read
+                {
+                    self.load_detail(&id).await;
+                }
+                self.show_status(text(if notify { S::Calendar_MeetingUpdated } else { S::Calendar_EventUpdated }).to_owned());
+                true
+            }
+            Err(e) => {
+                self.write_failed("calendar.update", e, S::Calendar_UpdateFailed);
+                false
+            }
+        }
+    }
+
+    /// Moves an event to a new local start, keeping its length (dragged in the grid; C# `MoveAsync`). A meeting is
+    /// asked about first, as its attendees get the update; declining puts the block back.
+    pub async fn move_event(&self, id: &str, new_start: NaiveDateTime) {
+        let Some(e) = self.editable(id) else { return };
+        let start = at_local(new_start, self.zone());
+        if start == e.start {
+            return;
+        }
+        let question = fmt(S::Calendar_MoveMeetingQuestion, &[&date_time(new_start)]);
+        let Some(_acting) = self.ask_to_change(&e, S::Calendar_MoveMeetingTitle, question).await else { return };
+        let result = self.inner.session.client.move_appointment(&e.item_id, start, start + (e.end - e.start), e.is_meeting).await;
+        self.changed(result, "calendar.move", S::Calendar_MoveFailed, S::Calendar_EventMoved).await;
+    }
+
+    /// Gives an event a new local end, keeping its start (its lower edge dragged in the grid; C# `ResizeAsync`).
+    pub async fn resize_event(&self, id: &str, new_end: NaiveDateTime) {
+        let Some(e) = self.editable(id) else { return };
+        let end = at_local(new_end, self.zone());
+        if end == e.end || end <= e.start {
+            return;
+        }
+        let question = fmt(S::Calendar_ResizeMeetingQuestion, &[&time_of_day(new_end)]);
+        let Some(_acting) = self.ask_to_change(&e, S::Calendar_ResizeMeetingTitle, question).await else { return };
+        let result = self.inner.session.client.move_appointment(&e.item_id, e.start, end, e.is_meeting).await;
+        self.changed(result, "calendar.resize", S::Calendar_ResizeFailed, S::Calendar_EventResized).await;
+    }
+
+    /// The listed event by id when it can be changed.
+    fn editable(&self, id: &str) -> Option<CalendarEvent> {
+        self.inner.state.read(|s| s.events.iter().find(|e| e.event.item_id.id == id && e.can_edit()).map(|e| e.event.clone()))
+    }
+
+    /// Starts a move or resize: a meeting is asked about, with the update to send on the button. When it doesn't go
+    /// ahead (declined, or another write under way) the grid redraws, which puts the dragged block back.
+    async fn ask_to_change(&self, e: &CalendarEvent, title: S, question: String) -> Option<Acting> {
+        let acting = self.begin_action();
+        let confirm = self.inner.confirm.lock().unwrap().clone();
+        let go = match (&acting, e.is_meeting, confirm) {
+            (None, _, _) => false,
+            (Some(_), true, Some(confirm)) => {
+                confirm(Confirmation { title: text(title).to_owned(), question, confirm: text(S::Appointment_SendUpdate).to_owned() }).await
+            }
+            _ => true,
+        };
+        if !go {
+            self.inner.state.update(|s| s.redraws += 1);
+            return None;
+        }
+        acting
+    }
+
+    /// After a move or resize: the range is read again, and the status or the error says how it went.
+    async fn changed(&self, result: Result<(), EwsError>, operation: &str, failed: S, done: S) {
+        let ok = result.is_ok();
+        if let Err(e) = result {
+            self.write_failed(operation, e, failed);
+        }
+        self.load().await;
+        if ok {
+            self.show_status(text(done).to_owned());
+        }
+    }
+
+    /// A write failed: the password question, or the error bar.
+    fn write_failed(&self, operation: &str, e: EwsError, message: S) {
+        diagnostics::log(operation, kind(&e));
+        match e {
+            EwsError::PasswordRefused => self.password_refused(),
+            _ => self.show_error(fmt(message, &[&describe(&e)])),
+        }
+    }
+
+    /// Free/busy of the user and the attendees on `day` (C# `GetAvailabilityAsync`): the user first, each address
+    /// once whatever its case. The error is the text to show.
+    pub async fn availability(&self, attendees: &[String], day: NaiveDate) -> Result<Vec<AttendeeAvailability>, String> {
+        let me = self.account_email();
+        let mut addresses: Vec<String> = Vec::new();
+        for a in std::iter::once(me.as_str()).chain(attendees.iter().map(String::as_str)).map(str::trim) {
+            if !a.is_empty() && !addresses.iter().any(|x| x.eq_ignore_ascii_case(a)) {
+                addresses.push(a.to_owned());
+            }
+        }
+        let zone = self.zone();
+        let (start, end) = (day_start(day, zone), day_start(day + Days::new(1), zone));
+        self.inner.session.client.get_availability(&addresses, start, end).await.map_err(|e| {
+            diagnostics::log("calendar.availability", kind(&e));
+            if matches!(e, EwsError::PasswordRefused) {
+                self.password_refused();
+            }
+            describe(&e)
+        })
+    }
+
+    /// Names from the directory for the addresses (attendees typed as plain addresses, and the user), for the
+    /// availability rows, all asked at once; an address without a name there is left out (its row keeps the address).
+    pub async fn find_names(&self, addresses: &[String]) -> HashMap<String, String> {
+        let mut asked: Vec<&String> = Vec::new();
+        for a in addresses {
+            if !asked.iter().any(|x| x.eq_ignore_ascii_case(a)) {
+                asked.push(a);
+            }
+        }
+        let mut running = JoinSet::new();
+        for address in asked {
+            let (client, address) = (self.inner.session.client.clone(), address.clone());
+            running.spawn(async move {
+                let name = recipients::find_name(&client, &address).await;
+                (address, name)
+            });
+        }
+        let mut names = HashMap::new();
+        while let Some(found) = running.join_next().await {
+            if let Ok((address, Some(name))) = found {
+                names.insert(address, name);
+            }
+        }
+        names
+    }
+
+    /// People for the attendee name being typed, from the directory.
+    pub async fn suggest_attendees(&self, field_text: &str) -> Vec<MailboxAddress> {
+        recipients::suggest(&self.inner.session.client, field_text).await
+    }
+
+    /// The directory's name for an attendee typed as an address.
+    pub async fn find_name(&self, address: &str) -> Option<String> {
+        recipients::find_name(&self.inner.session.client, address).await
+    }
+
+    /// The signed-in user's address.
+    pub fn account_email(&self) -> String {
+        self.inner.session.account.email.trim().to_owned()
+    }
+
+    /// An event is being dragged in the grid: changes made elsewhere wait until it is dropped (C# `IsBusy`).
+    pub fn set_dragging(&self, dragging: bool) {
+        self.work().dragging = dragging;
+    }
 
     /// Starts an answer or a delete unless one is under way (a double click sends one), as C#'s `AsyncRelayCommand`.
     fn begin_action(&self) -> Option<Acting> {
@@ -1353,5 +1571,69 @@ mod tests {
             assert!(detail.has_join_url());
             assert_eq!(detail.join_url(), Some("https://jitsi.kuzeylojistik.example/rota-planlama"));
         });
+    }
+
+    // Writing to the calendar (Stage 4b).
+
+    const UPDATED: &str = r#"<m:UpdateItemResponse><m:ResponseMessages><m:UpdateItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items /></m:UpdateItemResponseMessage></m:ResponseMessages></m:UpdateItemResponse>"#;
+    const CREATED: &str = r#"<m:CreateItemResponse><m:ResponseMessages><m:CreateItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:CalendarItem><t:ItemId Id="NEW" ChangeKey="ck" /></t:CalendarItem></m:Items></m:CreateItemResponseMessage></m:ResponseMessages></m:CreateItemResponse>"#;
+
+    fn names_in(request: &postaci_ews::xml::El) -> Vec<String> {
+        request.descendants().into_iter().map(|e| e.local().to_owned()).collect()
+    }
+
+    #[tokio::test]
+    async fn an_update_writes_only_what_changed() {
+        let server = FakeEwsServer::new();
+        let vm = selected(&server, &[planning()], "A").await;
+        let original = vm.state().read(|s| s.detail.clone()).unwrap();
+        server.on("UpdateItem", UPDATED);
+        let changes = NewAppointment {
+            subject: "Planlama (yeni)".into(),
+            start: original.event().start,
+            end: original.event().end,
+            ..NewAppointment::default()
+        };
+
+        assert!(vm.update(&original, changes, false, false, false).await);
+
+        let names = names_in(&server.request("UpdateItem"));
+        assert!(names.iter().any(|n| n == "Subject"));
+        for absent in ["Body", "RequiredAttendees", "Start", "End", "IsAllDayEvent"] {
+            assert!(!names.iter().any(|n| n == absent), "{absent}");
+        }
+        assert_eq!(vm.state().read(|s| s.status_text.clone()), text(S::Calendar_EventUpdated));
+    }
+
+    #[tokio::test]
+    async fn a_write_waits_for_the_one_under_way() {
+        let server = FakeEwsServer::new();
+        let vm = opened(&server, &[planning()]).await;
+        server.on_reply("CreateItem", FakeReply::After(Duration::from_millis(100), Box::new(FakeReply::Status(200, envelope(CREATED)))));
+        server.on("FindItem", &calendar_view(&[planning()]));
+        let new = NewAppointment { subject: "Kahve".into(), start: at(2026, 12, 17, 9, 0), end: at(2026, 12, 17, 9, 30), ..NewAppointment::default() };
+
+        let (first, second) = tokio::join!(vm.create(new.clone()), vm.create(new));
+
+        assert!(first != second);
+        assert_eq!(count(&server, "CreateItem"), 1);
+    }
+
+    #[tokio::test]
+    async fn availability_asks_for_the_user_first_once() {
+        let server = FakeEwsServer::new();
+        let vm = calendar(&server);
+        server.on(
+            "GetUserAvailabilityRequest",
+            r#"<m:GetUserAvailabilityResponse><m:FreeBusyResponseArray /></m:GetUserAvailabilityResponse>"#,
+        );
+
+        let people = vm.availability(&["Ben@sirket.com".into(), "elif@sirket.com".into()], d(2026, 12, 17)).await;
+
+        assert!(people.is_ok());
+        let request = server.request("GetUserAvailabilityRequest");
+        let addresses: Vec<String> =
+            request.descendants().into_iter().filter(|e| e.local() == "Address").map(|e| e.value()).collect();
+        assert_eq!(addresses, ["ben@sirket.com", "elif@sirket.com"]);
     }
 }

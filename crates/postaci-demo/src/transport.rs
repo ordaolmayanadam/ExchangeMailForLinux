@@ -8,7 +8,7 @@ use async_trait::async_trait;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use bytes::Bytes;
-use chrono::{DateTime, Local, TimeZone, Utc};
+use chrono::{DateTime, Datelike, Days, Local, NaiveDate, NaiveDateTime, TimeZone, Utc};
 use postaci_ews::transport::{HttpRequest, HttpResponse, StreamingResponse, Transport, TransportError};
 use postaci_ews::xml::{m, ns, parse, t, to_xml, El};
 use postaci_ews::{ClientOptions, EwsClient};
@@ -32,6 +32,8 @@ pub struct DemoOptions {
     pub offline_after: Option<Duration>,
     /// A new message arrives this often (the oldest of the arrived ones goes).
     pub incoming_every: Option<Duration>,
+    /// Every answer comes this much later, as over a network (the window tests' slow server).
+    pub latency: Duration,
 }
 
 /// The demo mailbox behind EWS. Clones share the mailbox.
@@ -67,12 +69,13 @@ impl DemoTransport {
         EwsClient::new(EWS_URL.parse().unwrap(), self.transport(options), ClientOptions::default())
     }
 
-    /// The transport as the client sees it, with `--demo-offline`'s outage.
+    /// The transport as the client sees it, with `--demo-offline`'s outage and the latency.
     pub fn transport(&self, options: &DemoOptions) -> Arc<dyn Transport> {
-        match options.offline_after {
+        let inner: Arc<dyn Transport> = match options.offline_after {
             Some(after) => Arc::new(Outage { inner: self.clone(), down_from: Instant::now() + after }),
             None => Arc::new(self.clone()),
-        }
+        };
+        if options.latency.is_zero() { inner } else { Arc::new(Slow { inner, latency: options.latency }) }
     }
 
     /// Starts `--demo-incoming`'s arrivals; none without it. Aborting the task stops them.
@@ -175,6 +178,25 @@ impl Transport for Outage {
     }
 }
 
+/// Answers come `latency` later.
+struct Slow {
+    inner: Arc<dyn Transport>,
+    latency: Duration,
+}
+
+#[async_trait]
+impl Transport for Slow {
+    async fn post(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
+        tokio::time::sleep(self.latency).await;
+        self.inner.post(request).await
+    }
+
+    async fn post_streaming(&self, request: HttpRequest) -> Result<StreamingResponse, TransportError> {
+        tokio::time::sleep(self.latency).await;
+        self.inner.post_streaming(request).await
+    }
+}
+
 /// Answers one operation from the mailbox.
 struct Server<'a> {
     mailbox: &'a mut DemoMailbox,
@@ -239,6 +261,10 @@ impl Server<'_> {
                 if let Some(answer) = first.filter(|a| matches!(a.local(), "AcceptItem" | "TentativelyAcceptItem" | "DeclineItem" | "RemoveItem")) {
                     return response(&name, vec![self.respond(answer)]);
                 }
+                if let Some(item) = first.filter(|i| i.is(ns::T, "CalendarItem")) {
+                    let id = self.create_events(item);
+                    return response(&name, vec![success(&name).child(m("Items").child(t("CalendarItem").child(item_id(&id))))]);
+                }
                 let answer = self.create_item(op);
                 response(&name, vec![answer])
             }
@@ -250,6 +276,7 @@ impl Server<'_> {
             "DeleteAttachment" => response(&name, ids("AttachmentIds").iter().map(|a| self.delete_attachment(a)).collect()),
             "GetMailTips" => self.mail_tips(op),
             "ResolveNames" => response(&name, vec![self.resolve_names(op)]),
+            "GetUserAvailabilityRequest" => self.availability(op),
             "GetUserOofSettingsRequest" => m("GetUserOofSettingsResponse").child(response_message("ResponseMessage")).child(
                 t("OofSettings")
                     .child(t("OofState").text("Disabled"))
@@ -373,8 +400,8 @@ impl Server<'_> {
             .child(item_id(&e.id))
             .child(t("Subject").text(e.subject.clone()))
             .child(t("Body").attr("BodyType", "HTML").text(e.body_html.clone()))
-            .child(t("ReminderIsSet").text((!e.is_all_day).to_string()))
-            .child(t("ReminderMinutesBeforeStart").text("15"))
+            .child(t("ReminderIsSet").text(e.reminder_minutes.is_some().to_string()))
+            .opt(e.reminder_minutes.map(|m| t("ReminderMinutesBeforeStart").text(m.to_string())))
             .child(t("Start").text(utc(&e.start)))
             .child(t("End").text(utc(&e.end)))
             .child(t("IsAllDayEvent").text(e.is_all_day.to_string()))
@@ -440,7 +467,168 @@ impl Server<'_> {
             message.is_read = read;
         }
         self.update_draft(&item, change);
+        if let Some(at) = self.mailbox.events.iter().position(|e| e.id == item) {
+            self.mailbox.events[at] = self.changed(&self.mailbox.events[at], change);
+        } else if let Some(master) = self.series_master(&item) {
+            // The series' new start and end move every occurrence by the same time and give it the new length.
+            let updated = self.changed(&master, change);
+            let (shift, length) = (updated.start - master.start, updated.end - updated.start);
+            let times = has_times(change);
+            for e in self.mailbox.events.iter_mut().filter(|e| e.series_id == master.series_id) {
+                e.subject = updated.subject.clone();
+                e.location = updated.location.clone();
+                if times {
+                    e.start += shift;
+                    e.end = e.start + length;
+                }
+            }
+        }
         success("UpdateItem").child(m("Items").child(t("Message").child(item_id(&item))))
+    }
+
+    /// The event with what an UpdateItem change sets: subject, location, times, all day, body, required attendees,
+    /// reminder and "show as"; a deleted location or attendee list empties it.
+    fn changed(&self, e: &DemoEvent, change: &El) -> DemoEvent {
+        let all = change.descendants();
+        let value = |name: &str| all.iter().find(|x| x.is(ns::T, name)).map(|x| x.value());
+        let deleted = |uri: &str| {
+            all.iter().filter(|x| x.is(ns::T, "DeleteItemField")).any(|d| d.get(ns::T, "FieldURI").and_then(|f| f.attr_value("FieldURI")) == Some(uri))
+        };
+        let time = |name: &str, current| value(name).and_then(|v| DateTime::parse_from_rfc3339(&v).ok()).map_or(current, |t| t.with_timezone(e.start.offset()));
+        let mut next = e.clone();
+        next.subject = value("Subject").unwrap_or(next.subject);
+        next.location = if deleted("calendar:Location") { String::new() } else { value("Location").unwrap_or(next.location) };
+        next.start = time("Start", e.start);
+        next.end = time("End", e.end);
+        if let Some(all_day) = value("IsAllDayEvent") {
+            next.is_all_day = all_day == "true";
+        }
+        if let Some(body) = value("Body") {
+            next.body_html = body;
+        }
+        if deleted("calendar:RequiredAttendees") {
+            next.attendees.clear();
+        } else if let Some(list) = all.iter().find(|x| x.is(ns::T, "RequiredAttendees")) {
+            next.attendees = self.known_people(list);
+        }
+        if value("ReminderIsSet").as_deref() == Some("false") {
+            next.reminder_minutes = None;
+        } else if let Some(minutes) = value("ReminderMinutesBeforeStart").and_then(|m| m.parse().ok()) {
+            next.reminder_minutes = Some(minutes);
+        }
+        if let Some(status) = value("LegacyFreeBusyStatus") {
+            next.free_busy = free_busy_name(&status);
+        }
+        next
+    }
+
+    /// The demo's people an element's addresses name, in order; addresses outside the demo are left out (C#).
+    fn known_people(&self, list: &El) -> Vec<DemoPerson> {
+        list.descendants()
+            .into_iter()
+            .filter(|e| e.is(ns::T, "EmailAddress"))
+            .filter_map(|a| self.mailbox.people.iter().find(|p| p.address.eq_ignore_ascii_case(&a.value())).cloned())
+            .collect()
+    }
+
+    /// Adds a new appointment to the calendar; a recurring one as its occurrences (up to 100, in the next 90 days when
+    /// it has no end), which share a series. Returns the first one's id (C# `CreateEvents`).
+    fn create_events(&mut self, item: &El) -> String {
+        let value = |name: &str| item.get(ns::T, name).map(El::value);
+        let offset = *self.mailbox.now.offset();
+        let time = |name: &str| value(name).and_then(|v| DateTime::parse_from_rfc3339(&v).ok()).map(|t| t.with_timezone(&offset));
+        let (Some(start), Some(end)) = (time("Start"), time("End")) else { return self.mailbox.new_id("event") };
+        let first_day = start.date_naive();
+        let mut days = vec![first_day];
+        let mut series = None;
+        if let Some(recurrence) = item.get(ns::T, "Recurrence") {
+            series = Some(self.mailbox.new_id("series"));
+            let rule = recurrence.elements().next();
+            let rule_value = |name: &str| rule.and_then(|r| r.get(ns::T, name)).map(El::value);
+            let until = recurrence
+                .descendants()
+                .into_iter()
+                .find(|e| e.is(ns::T, "EndDate"))
+                .and_then(|e| NaiveDate::parse_from_str(&e.value(), "%Y-%m-%d").ok())
+                .unwrap_or(first_day + Days::new(90));
+            let weekdays = rule_value("DaysOfWeek").unwrap_or_default();
+            let day_of_month: Option<u32> = rule_value("DayOfMonth").and_then(|d| d.parse().ok());
+            let month = rule_value("Month");
+            let repeats = |d: &NaiveDate| match rule.map(El::local) {
+                Some("DailyRecurrence") => true,
+                Some("WeeklyRecurrence") => weekdays.split(' ').any(|w| w == d.format("%A").to_string()),
+                Some("AbsoluteMonthlyRecurrence") => Some(d.day()) == day_of_month,
+                _ => Some(d.day()) == day_of_month && month.as_deref() == Some(d.format("%B").to_string().as_str()),
+            };
+            days = first_day.iter_days().take_while(|d| *d <= until).filter(repeats).take(100).collect();
+        }
+        let attendees = item.get(ns::T, "RequiredAttendees").map(|l| self.known_people(l)).unwrap_or_default();
+        let reminder_minutes =
+            if value("ReminderIsSet").as_deref() == Some("true") { value("ReminderMinutesBeforeStart").and_then(|m| m.parse().ok()) } else { None };
+        let mut first = None;
+        for day in days {
+            let occurrence = start + chrono::Duration::days((day - first_day).num_days());
+            let id = self.mailbox.new_id("event");
+            first.get_or_insert_with(|| id.clone());
+            self.mailbox.events.push(DemoEvent {
+                id,
+                subject: value("Subject").unwrap_or_default(),
+                start: occurrence,
+                end: occurrence + (end - start),
+                location: value("Location").unwrap_or_default(),
+                organizer: self.mailbox.me.clone(),
+                attendees: attendees.clone(),
+                is_all_day: value("IsAllDayEvent").as_deref() == Some("true"),
+                free_busy: free_busy_name(&value("LegacyFreeBusyStatus").unwrap_or_default()),
+                my_response: "Organizer",
+                body_html: value("Body").unwrap_or_default(),
+                series_id: series.clone(),
+                is_cancelled: false,
+                reminder_minutes,
+            });
+        }
+        self.mailbox.events.sort_by_key(|e| e.start);
+        first.unwrap_or_else(|| self.mailbox.new_id("event"))
+    }
+
+    /// Each person's timed events in the window (C# `Availability`); an address outside the demo is not found, as
+    /// Exchange answers for a stranger.
+    fn availability(&self, op: &El) -> El {
+        let all = op.descendants();
+        let time = |name: &str| {
+            all.iter()
+                .find(|e| e.is(ns::T, name))
+                .and_then(|e| NaiveDateTime::parse_from_str(&e.value(), "%Y-%m-%dT%H:%M:%S").ok())
+                .map(|t| t.and_utc().fixed_offset())
+        };
+        let (Some(start), Some(end)) = (time("StartTime"), time("EndTime")) else {
+            return error("GetUserAvailability", "ErrorInvalidRequest", "The availability window needs a start and an end.");
+        };
+        let wall_clock = |t: &DateTime<chrono::FixedOffset>| t.with_timezone(&Utc).format("%Y-%m-%dT%H:%M:%S").to_string();
+        let responses = all.iter().filter(|e| e.is(ns::T, "MailboxData")).map(|data| {
+            let address = data.get(ns::T, "Email").and_then(|e| e.get(ns::T, "Address")).map(El::value).unwrap_or_default();
+            let Some(person) = self.mailbox.people.iter().find(|p| p.address.eq_ignore_ascii_case(&address)) else {
+                return m("FreeBusyResponse").child(
+                    m("ResponseMessage")
+                        .attr("ResponseClass", "Error")
+                        .child(m("MessageText").text("The e-mail address cannot be found."))
+                        .child(m("ResponseCode").text("ErrorMailRecipientNotFound")),
+                );
+            };
+            let busy = self
+                .mailbox
+                .events
+                .iter()
+                .filter(|e| !e.is_all_day && e.start < end && e.end > start && (e.organizer == *person || e.attendees.contains(person)))
+                .map(|e| {
+                    t("CalendarEvent")
+                        .child(t("StartTime").text(wall_clock(&e.start)))
+                        .child(t("EndTime").text(wall_clock(&e.end)))
+                        .child(t("BusyType").text(e.free_busy))
+                });
+            m("FreeBusyResponse").child(response_message("ResponseMessage")).child(m("FreeBusyView").child(t("CalendarEventArray").children(busy)))
+        });
+        m("GetUserAvailabilityResponse").child(m("FreeBusyResponseArray").children(responses))
     }
 
     fn delete_item(&mut self, item: &str, hard: bool) -> El {
@@ -895,6 +1083,23 @@ fn message_matches(query: Option<&str>, msg: &DemoMessage) -> bool {
     })
 }
 
+/// Whether an UpdateItem change sets the start or the end.
+fn has_times(change: &El) -> bool {
+    change.descendants().into_iter().any(|e| e.is(ns::T, "Start") || e.is(ns::T, "End"))
+}
+
+/// The demo's name for a "show as" status; anything else is busy.
+fn free_busy_name(status: &str) -> &'static str {
+    match status {
+        "Free" => "Free",
+        "Tentative" => "Tentative",
+        "OOF" => "OOF",
+        "WorkingElsewhere" => "WorkingElsewhere",
+        "NoData" => "NoData",
+        _ => "Busy",
+    }
+}
+
 fn id(e: &El) -> String {
     e.attr_value("Id").unwrap_or_default().to_owned()
 }
@@ -1180,9 +1385,18 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_slow_mailbox_answers_after_its_latency() {
+        let transport = demo(Lang::Tr);
+        let client = transport.client_with(&DemoOptions { latency: Duration::from_millis(300), ..DemoOptions::default() });
+        let started = Instant::now();
+        assert!(client.find_items("inbox", 0, 5, None).await.is_ok());
+        assert!(started.elapsed() >= Duration::from_millis(300));
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn the_outage_cuts_the_mailbox_off_after_a_while() {
         let transport = demo(Lang::Tr);
-        let client = transport.client_with(&DemoOptions { offline_after: Some(Duration::from_secs(8)), incoming_every: None });
+        let client = transport.client_with(&DemoOptions { offline_after: Some(Duration::from_secs(8)), ..DemoOptions::default() });
         assert!(client.find_items("inbox", 0, 5, None).await.is_ok());
         tokio::time::sleep(Duration::from_secs(9)).await;
         assert!(matches!(client.find_items("inbox", 0, 5, None).await, Err(EwsError::Unreachable(_))));
@@ -1192,7 +1406,7 @@ mod tests {
     async fn mail_arrives_as_often_as_asked() {
         let transport = demo(Lang::Tr);
         let before = transport.mailbox().messages.len();
-        let arrivals = transport.start(&DemoOptions { offline_after: None, incoming_every: Some(Duration::from_secs(30)) });
+        let arrivals = transport.start(&DemoOptions { incoming_every: Some(Duration::from_secs(30)), ..DemoOptions::default() });
         tokio::time::sleep(Duration::from_secs(95)).await;
         assert_eq!(transport.mailbox().messages.len(), before + 3);
         drop(arrivals);

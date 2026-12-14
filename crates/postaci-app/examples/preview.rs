@@ -12,6 +12,7 @@ use postaci_app::pages::Shared;
 use postaci_app::theme::ThemeRoot;
 use postaci_app::compose::editor::EditorHandle;
 use postaci_app::compose::view::ComposeView;
+use postaci_app::calendar::appointment::{AppointmentDialog, EditorRequest};
 use postaci_app::calendar::CalendarPage;
 use postaci_app::mail::MailPage;
 use postaci_core::calendar::month::CalendarRange;
@@ -36,6 +37,8 @@ struct Root {
     mail: Option<Shared<MainViewModel>>,
     compose: Option<Shared<ComposeViewModel>>,
     calendar: Option<Shared<CalendarViewModel>>,
+    /// The event dialog over the calendar page, with its look.
+    appointment: Option<(EditorRequest, bool, Option<String>)>,
 }
 
 #[allow(non_snake_case)]
@@ -55,7 +58,10 @@ fn Preview(root: Root) -> Element {
         ThemeRoot { palette: default_palette().clone(), dark: root.dark,
             div { class: "tb", span { class: "logo" } span { class: "name", "Postacı" } }
             if let Some(calendar) = root.calendar.clone() {
-                div { class: "shell", div { class: "page-area", div { class: "page-host", CalendarPage { calendar } } } }
+                div { class: "shell", div { class: "page-area", div { class: "page-host", CalendarPage { calendar: calendar.clone() } } } }
+                if let Some((request, show_availability, error)) = root.appointment.clone() {
+                    AppointmentDialog { calendar, request, on_close: |_| {}, show_availability, error }
+                }
             } else if let Some(mail) = root.mail.clone() {
                 div { class: "shell", div { class: "page-area", div { class: "page-host", MailPage { mail } } } }
             } else {
@@ -101,10 +107,25 @@ async fn main() {
         let theme = if dark { AppTheme::Dark } else { AppTheme::Light };
         mail.session().preferences.update(|p| p.theme = theme);
     }
-    let calendar = if page == "calendar" { Some(Shared(Arc::new(calendar_page(args.get(3).map(String::as_str), dark).await))) } else { None };
+    let calendar = match page.as_str() {
+        "calendar" => Some(Shared(Arc::new(calendar_page(args.get(3).map(String::as_str), dark).await))),
+        "appointment" => Some(Shared(Arc::new(calendar_page(None, dark).await))),
+        _ => None,
+    };
+    let appointment = match (&calendar, page.as_str()) {
+        (Some(calendar), "appointment") => Some(appointment(calendar, args.get(3).map(String::as_str)).await),
+        _ => None,
+    };
     let compose = if page == "compose" { Some(Shared(Arc::new(compose_window(args.get(3).map(String::as_str), dark).await))) } else { None };
-    let mut dom = VirtualDom::new_with_props(Preview, Root { page, dark, login: Shared(Arc::new(login)), mail, compose, calendar });
+    let mut dom = VirtualDom::new_with_props(Preview, Root { page, dark, login: Shared(Arc::new(login)), mail, compose, calendar, appointment });
     dom.rebuild_in_place();
+    // The availability is read by a task of the dialog's: let it run and draw.
+    for _ in 0..20 {
+        if tokio::time::timeout(std::time::Duration::from_millis(100), dom.wait_for_work()).await.is_err() {
+            break;
+        }
+        dom.render_immediate(&mut dioxus::dioxus_core::NoOpMutations);
+    }
     let body = dioxus_ssr::render(&dom);
     let html = format!(
         "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>{}{}</style></head><body><div id=\"main\">{body}</div></body></html>",
@@ -118,7 +139,7 @@ async fn main() {
 /// The demo mailbox signed in, its inbox loaded and a message open; `state` sets up another look of the page.
 async fn mail_page(state: Option<&str>) -> MainViewModel {
     let demo = DemoTransport::new(DemoMailbox::new(postaci_core::strings::language(), chrono::Local::now()));
-    let options = DemoOptions { offline_after: None, incoming_every: None };
+    let options = DemoOptions::default();
     let me = demo.mailbox().me.address.clone();
     let account = AccountSettings { email: me, ews_url: EWS_URL.into(), ..AccountSettings::default() };
     let session = MailSession::new(demo.client_with(&options), account, Default::default(), Clock::system());
@@ -257,5 +278,35 @@ async fn settle(mail: &MainViewModel) {
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
             return;
         }
+    }
+}
+
+/// What the event dialog opens on for the preview: a new event; the series of the weekly wrap-up (its band and locked
+/// dates); the campaign meeting with its attendees' availability; or a new event with a failed save.
+async fn appointment(calendar: &Shared<CalendarViewModel>, state: Option<&str>) -> (EditorRequest, bool, Option<String>) {
+    let today = calendar.session().clock.now().date_naive();
+    let new = EditorRequest::New { start: today.and_hms_opt(10, 0, 0).unwrap() };
+    let pick = |subjects: [&str; 2]| calendar.state().read(|s| s.events.iter().find(|e| subjects.contains(&e.event.subject.as_str())).map(|e| e.event.item_id.id.clone()));
+    let edit = |id: Option<String>| async move {
+        calendar.select(id.as_deref()).await;
+        for _ in 0..100 {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            if calendar.state().read(|s| s.detail.is_some() && !s.is_loading_detail) {
+                break;
+            }
+        }
+        calendar.begin_edit().await.map(|d| EditorRequest::Edit(Box::new(d)))
+    };
+    match state {
+        Some("edit-series") => {
+            calendar.set_ask_scope(Arc::new(|_, _| Box::pin(async { Some(postaci_core::calendar::view_model::RecurrenceScope::Series) })));
+            (edit(pick(["Haftalık özet", "Weekly wrap-up"])).await.unwrap_or(new), false, None)
+        }
+        Some("availability") => (edit(pick(["Kampanya planlaması", "Campaign planning"])).await.unwrap_or(new), true, None),
+        Some("error") => {
+            let error = postaci_core::strings::fmt(postaci_core::strings::S::Calendar_CreateFailed, &[&"HTTP 503"]);
+            (new, false, Some(error))
+        }
+        _ => (new, false, None),
     }
 }

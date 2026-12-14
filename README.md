@@ -19,8 +19,9 @@ Uygulama henüz kullanıma hazır değil.
 | 1 | EWS istemci katmanı (`crates/postaci-ews`) | Bitti, gerçek sunucuda denendi |
 | 2 | Kabuk, oturum açma, posta okuma (`postaci-core`, `postaci-app`, `--demo`) | Bitti; gerçek sunucu denetimi bekliyor |
 | 3 | Yazma penceresi: yeni ileti, yanıt, iletme, taslak, ekler, alıcı uyarıları | Bitti; gerçek sunucu denetimi bekliyor. Yazdır Aşama 7'de |
-| 4a | Takvim: hafta, gün ve ay görünümü, ayrıntı, yanıt, silme; okuma bölmesinde toplantı şeridi | 4a bitti; gerçek sunucu denetimi bekliyor. 4b: etkinlik oluşturma ve değiştirme |
-| 4b–8 | Etkinlik oluşturma ve değiştirme, kişiler, ayarlar, masaüstü uyumu, paketleme | |
+| 4a | Takvim: hafta, gün ve ay görünümü, ayrıntı, yanıt, silme; okuma bölmesinde toplantı şeridi | 4a bitti; gerçek sunucu denetimi bekliyor |
+| 4b | Takvime yazmak: etkinlik diyaloğu, yeni etkinlik, düzenleme, sürükleyerek taşıma, uygunluk | 4b bitti; gerçek sunucu denetimi bekliyor |
+| 5–8 | Kişiler, ayarlar, masaüstü uyumu, paketleme | |
 
 ## Depo yapısı
 

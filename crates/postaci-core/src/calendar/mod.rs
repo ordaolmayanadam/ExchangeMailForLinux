@@ -1,8 +1,11 @@
 //! The calendar page (C# `CalendarViewModel` and its helpers): its texts, the hour grid's layout, the small month,
 //! the events and their details, and the meeting band of the mail page.
 
+pub mod availability;
 pub mod band;
+pub mod drag;
 pub mod entry;
+pub mod form;
 pub mod format;
 pub mod layout;
 pub mod link;
@@ -33,4 +36,14 @@ pub fn day_start(day: NaiveDate, zone: Zone) -> Time {
 /// `t` on the local clock.
 pub fn local(t: &Time, zone: Zone) -> NaiveDateTime {
     t.with_timezone(&zone).naive_local()
+}
+
+/// The moment a local date and time names (the earlier one where a clock change makes it twice, an hour later where a
+/// change skips it).
+pub fn at_local(t: NaiveDateTime, zone: Zone) -> Time {
+    zone.from_local_datetime(&t)
+        .earliest()
+        .or_else(|| zone.from_local_datetime(&(t + chrono::Duration::hours(1))).earliest())
+        .map(|t| t.fixed_offset())
+        .unwrap_or_else(|| chrono::Utc.from_utc_datetime(&t).fixed_offset())
 }

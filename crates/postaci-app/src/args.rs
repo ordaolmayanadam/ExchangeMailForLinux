@@ -19,6 +19,8 @@ pub struct Args {
     pub demo_large: bool,
     /// `--measure`: prints start-up, scrolling and memory numbers (see [`crate::measure`]).
     pub measure: bool,
+    /// Every demo answer comes this much later; set by the window tests to have a slow server, not on the command line.
+    pub demo_latency: Duration,
 }
 
 /// How long after start `--demo-offline` cuts the mailbox off.
@@ -42,6 +44,7 @@ impl Args {
             demo_incoming: value("--demo-incoming").and_then(|s| s.parse::<u64>().ok()).filter(|s| *s > 0).map(Duration::from_secs),
             demo_large: demo && has("--demo-large"),
             measure: has("--measure"),
+            demo_latency: Duration::ZERO,
         }
     }
 

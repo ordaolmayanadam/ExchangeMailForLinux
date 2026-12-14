@@ -225,7 +225,7 @@ Kullanıcı uygulamayı WSL'de açar ve kendi parolasıyla oturum açar (`cargo 
 
 ## Aşama 4a: Takvim
 
-Gezinti şeridinin takvim düğmesi (Ctrl+2) takvim sayfasını açar: solda küçük ay, ortada gündem kartı (Gün, Hafta, Ay), seçili etkinlik varsa sağda ayrıntı bölmesi. Hafta ve gün, 48 px saatli bir ızgaradır ve 07:30'dan açılır; ay bir listedir. Ayrıntı bölmesinde yanıt (Kabul et, Belki, Reddet), çevrimiçi toplantıya katılma, silme ya da iptal, davetin ekleri ve davet metni (ileti çerçevesiyle aynı korumayla) vardır. Kendi etkinliğini silmek soru sormaz ve geri alınabilir; toplantıyı iptal etmek sorar; yinelenen bir etkinlikte önce "bu tekrar mı, dizinin tamamı mı" sorulur. Posta tarafında okuma bölmesi davet, iptal ve yanıt iletileri için toplantı şeridini gösterir; "Takvimde göster" takvimi o güne açıp etkinliği seçer. Etkinlik oluşturma ve değiştirme Aşama 4b'de, hatırlatıcılar Aşama 7'de.
+Gezinti şeridinin takvim düğmesi (Ctrl+2) takvim sayfasını açar: solda küçük ay, ortada gündem kartı (Gün, Hafta, Ay), seçili etkinlik varsa sağda ayrıntı bölmesi. Hafta ve gün, 48 px saatli bir ızgaradır ve 07:30'dan açılır; ay bir listedir. Ayrıntı bölmesinde yanıt (Kabul et, Belki, Reddet), çevrimiçi toplantıya katılma, silme ya da iptal, davetin ekleri ve davet metni (ileti çerçevesiyle aynı korumayla) vardır. Kendi etkinliğini silmek soru sormaz ve geri alınabilir; toplantıyı iptal etmek sorar; yinelenen bir etkinlikte önce "bu tekrar mı, dizinin tamamı mı" sorulur. Posta tarafında okuma bölmesi davet, iptal ve yanıt iletileri için toplantı şeridini gösterir; "Takvimde göster" takvimi o güne açıp etkinliği seçer. Etkinlik oluşturma ve değiştirme Aşama 4b'de (aşağıda), hatırlatıcılar Aşama 7'de.
 
 Kısayollar: F5 yeniler, Escape ayrıntıyı kapatır, Ctrl+Z son silmeyi geri alır (yazı alanında değilken), F6 küçük ay → gündem → ayrıntı → gezinti arasında dolaşır.
 
@@ -273,3 +273,52 @@ Kullanıcı uygulamayı WSL'de açar ve kendi parolasıyla oturum açar (`cargo 
 | Deneme etkinliği siliniyor ve Ctrl+Z ile geri geliyor | bekliyor |
 | Davetin şeridinden "Takvimde göster" etkinliği seçiyor | bekliyor |
 | Sunucu sürümü | bekliyor |
+
+## Aşama 4b: Takvime yazmak
+
+Etkinlik diyaloğu (`app/calendar/appointment.rs`) yeni etkinlik ve düzenleme içindir. Alanlar Windows'taki sırayla: konu, katılımcılar (yazma penceresinin alıcı kutusu), tüm gün, başlangıç ve bitiş (tarih kutusu ve 15 dakikalık saat listesi, süre), "Uygunluğu göster", konum, yineleme (yalnız yeni etkinlikte), anımsatıcı, durum, açıklama. Katılımcısız bir etkinlik "Kaydet", toplantı "Gönder", değişen toplantı "Güncellemeyi gönder" der. Yinelenen bir etkinliği düzenlemek önce "bu tekrar mı, tüm seri mi" diye sorar; serinin düzenleyicisinde tarihler kilitlidir. "Uygunluğu göster", seçili gündeki 07:00–20:00 arasını sizin ve katılımcıların meşgul bloklarıyla, önerilen saati tüm satırları kesen bir bantla çizer; gün ya da katılımcılar değişince yeniden okur, saat değişince yalnız bandı kaydırır.
+
+Izgarada kendi saatli etkinliğinizi sürükleyerek başka saate ya da güne taşıyabilir, alt kenarından tutarak bitişini değiştirebilirsiniz (15 dakikalık adımlarla; 4 px'ten kısa sürükleme tıklamadır). Toplantıyı taşımak önce sorar, düğmede "Güncellemeyi gönder" yazar; vazgeçerseniz blok yerine döner. Sürüklerken arka plandaki yenileme bekler. Boş bir saate çift tıklamak o yarım saatte yeni etkinlik açar; bloğa çift tıklamak onu düzenler.
+
+Kısayollar: Ctrl+N yeni etkinlik (takvim sayfasında), diyalogda Enter kaydeder (açıklamada yeni satırdır), Escape kapatır. Tab diyaloğun içinde döner.
+
+```bash
+cargo run -q -p postaci-app --example preview -- appointment light /tmp/e.html          # light|dark; yeni etkinlik
+cargo run -q -p postaci-app --example preview -- appointment dark /tmp/e.html availability   # new|edit-series|availability|error
+cargo run -q -p postaci-app --example calendar_probe     # 4a'nın denetimlerine ek olarak yazma denetimleri
+```
+
+### Gerçek pencere denetimi (`--demo`, WSLg)
+
+2026-12-14, WSLg, `calendar_probe` ile; art arda üç koşuda 20/20, çıkış 0. Ekran görüntüsü yalnızca demo önizlemelerinden alındı.
+
+| Adım | Sonuç |
+|---|---|
+| Ctrl+N "Yeni etkinlik"i açıyor, odak konuda | geçti (`ctrl_n_opens_a_new_event`) |
+| Konu yazılıp Kaydet: diyalog kapanıyor, blok ızgarada | geçti (`a_new_event_shows_in_the_grid`) |
+| Düzenle ile konu değişiyor | geçti (`edit_changes_the_event`) |
+| Seriyi düzenlemek kapsamı soruyor; "Tüm seri" → "Seriyi düzenle", tarihler kilitli | geçti (`editing_a_series_asks_the_scope`) |
+| Katılımcıyla "Uygunluğu göster": ilk satır "Siz", en az bir blok | geçti (`availability_opens_with_you_first`) |
+| Blok 48 px aşağı sürükleniyor: bir saat sonraya taşınıyor ve yeni yerinde duruyor | geçti; önce bırakılan blok 48 px kaymış kalıyordu (Dioxus `style`'daki eski özellikleri silmiyor), düzeltildi (`dragging_moves_an_event`) |
+| Toplantıyı sürüklemek "Güncellemeyi gönder" ile soruyor; İptal bloğu yerine koyuyor | geçti (`moving_a_meeting_asks_first`) |
+| Boş 14:00'e çift tıklamak 14:00'te yeni etkinlik açıyor | geçti (`a_double_click_on_an_empty_hour_opens_a_new_event`) |
+| Sınamanın etkinliği sonunda siliniyor | geçti (`the_probe_event_is_deleted`); önce sürüklemeden sonra gelmeyen tıklama bir sonraki tıklamayı yutuyordu, düzeltildi |
+| Bitişi alt kenardan sürüklemek | pencerede denenmedi; çekirdek ve demo testli (`resizing_an_event_keeps_its_start_and_sets_the_new_end`, `drag.rs`) |
+
+### Görsel denetim
+
+Diyalog önizlemeleri (yeni etkinlik, seri düzenleme, uygunluk açık, hata şeridi; açık ve koyu; yeni etkinlik ve uygunluk İngilizce) 800×600'de `AppointmentDialog.xaml` ve `AvailabilityView` ile karşılaştırıldı. Uygunluk çizelgesi önce avatarın `.av` sınıfıyla çakışıp daralıyordu, sınıflar `avl-` oldu. Tarih kutusu uzun tarihi İngilizcede 150 px'e sığdıramıyordu; Windows'taki tarih seçici gibi kısa tarihi gösteriyor.
+
+### Aşama 4b gerçek sunucu denetimi
+
+Kullanıcı uygulamayı WSL'de kendi parolasıyla açar. Yalnızca bu denetim için oluşturulan etkinlikler ve kullanıcının kendine gönderdiği davet kullanılır; sonunda hepsi silinir. Ekran görüntüsü alınmaz; her satıra yalnızca geçti/kaldı, sayılar, süreler ve sunucu sürümü yazılır. Bir adım kalırsa önce kırmızı bir testle gösterilip düzeltilir.
+
+| Adım | Sonuç |
+|---|---|
+| Yeni etkinlik oluşturuluyor ve Outlook'ta ya da telefonda doğru saatte görünüyor | bekliyor |
+| Düzenleniyor (konu, saat); değişiklik Outlook'ta görünüyor | bekliyor |
+| Sürüklenerek taşınıyor ve bitişi değiştiriliyor | bekliyor |
+| Kullanıcının kendisini katılımcı yaptığı toplantı "Gönder" ile oluşturuluyor; davet geliyor | bekliyor |
+| İş günleri serisi (son tarih iki hafta sonra) oluşturuluyor; bir tekrar ve tüm seri ayrı ayrı düzenleniyor | bekliyor |
+| Uygunluk çizelgesi kullanıcının kendi meşgul bloklarını gösteriyor | bekliyor |
+| Bütün deneme etkinlikleri siliniyor; yalnız sayılar, süreler ve sunucu sürümü not ediliyor | bekliyor |

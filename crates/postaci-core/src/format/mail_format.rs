@@ -91,6 +91,24 @@ pub fn time_of_day(t: NaiveDateTime) -> String {
     short_time(culture(), t)
 }
 
+/// The short date alone ("d"): "14.12.2026", as a date picker shows its day.
+pub fn short_day(d: NaiveDate) -> String {
+    short_day_in(culture(), d)
+}
+
+pub fn short_day_in(c: Culture, d: NaiveDate) -> String {
+    short_date(c, d)
+}
+
+/// The short date and time ("g"): "30.11.2026 20:05".
+pub fn date_time(t: NaiveDateTime) -> String {
+    date_time_in(culture(), t)
+}
+
+pub(crate) fn date_time_in(c: Culture, t: NaiveDateTime) -> String {
+    format!("{} {}", short_date(c, t.date()), short_time(c, t))
+}
+
 /// The month and year ("Y") in the current culture: "Aralık 2026".
 pub fn month_year(year: i32, month: u32) -> String {
     year_month(culture(), year, month)
@@ -136,6 +154,33 @@ pub(crate) fn day_month_in(c: Culture, d: NaiveDate) -> String {
 /// [`day_month`] with the year: "3 Mart 2026" or "March 3, 2026".
 pub fn day_month_year(d: NaiveDate) -> String {
     day_month_year_in(culture(), d)
+}
+
+/// A day typed into a date box: the short date ("14.12.2026") or the date with the month's name ("14 Aralık 2026"),
+/// in the current culture's order; none for anything else or a day that does not exist.
+pub fn parse_day(text: &str) -> Option<NaiveDate> {
+    parse_day_in(culture(), text)
+}
+
+pub(crate) fn parse_day_in(c: Culture, text: &str) -> Option<NaiveDate> {
+    let text = text.trim();
+    let parts: Vec<&str> = text.split(['.', '/', '-']).collect();
+    if parts.len() == 3 && parts.iter().all(|p| !p.is_empty() && p.chars().all(|ch| ch.is_ascii_digit())) {
+        let n: Vec<u32> = parts.iter().map(|p| p.parse().ok()).collect::<Option<_>>()?;
+        let (day, month) = if c.day_first() { (n[0], n[1]) } else { (n[1], n[0]) };
+        return NaiveDate::from_ymd_opt(i32::try_from(n[2]).ok()?, month, day);
+    }
+    // "14 Aralık 2026", "14 December 2026" or "December 14, 2026".
+    let words: Vec<String> = text.replace(',', " ").split_whitespace().map(str::to_lowercase).collect();
+    if words.len() != 3 {
+        return None;
+    }
+    let month_of = |w: &str| (1..=12).find(|m| c.month_name(*m).to_lowercase() == w);
+    let (day, month) = match month_of(&words[1]) {
+        Some(m) => (&words[0], m),
+        None => (&words[1], month_of(&words[0])?),
+    };
+    NaiveDate::from_ymd_opt(words[2].parse().ok()?, month, day.parse().ok()?)
 }
 
 pub(crate) fn day_month_year_in(c: Culture, d: NaiveDate) -> String {
@@ -288,6 +333,42 @@ mod tests {
         assert_eq!(long_date_in(Culture::EnGb, Some(&d), &zone), "Monday, 30 November 2026 20:05");
         assert_eq!(long_date_in(Culture::EnUs, Some(&d), &zone), "Monday, November 30, 2026 8:05 PM");
         assert_eq!(long_date(None, &zone), "");
+    }
+
+    #[test]
+    fn the_general_date_is_the_short_date_and_time() {
+        let t = NaiveDate::from_ymd_opt(2026, 11, 30).unwrap().and_hms_opt(20, 5, 0).unwrap();
+        assert_eq!(date_time(t), "30.11.2026 20:05");
+        assert_eq!(date_time_in(Culture::EnGb, t), "30/11/2026 20:05");
+        assert_eq!(date_time_in(Culture::EnUs, t), "11/30/2026 8:05 PM");
+    }
+
+    #[test]
+    fn the_date_box_shows_the_short_date() {
+        let d = NaiveDate::from_ymd_opt(2026, 12, 4).unwrap();
+        assert_eq!(short_day_in(Culture::Tr, d), "4.12.2026");
+        assert_eq!(short_day_in(Culture::EnGb, d), "04/12/2026");
+        assert_eq!(short_day_in(Culture::EnUs, d), "12/4/2026");
+        // What it shows reads back.
+        for c in [Culture::Tr, Culture::EnGb, Culture::EnUs] {
+            assert_eq!(parse_day_in(c, &short_day_in(c, d)), Some(d));
+        }
+    }
+
+    #[test]
+    fn typed_days_are_read_in_both_forms() {
+        let day = NaiveDate::from_ymd_opt(2026, 12, 14).unwrap();
+        assert_eq!(parse_day("14.12.2026"), Some(day));
+        assert_eq!(parse_day(" 14 Aralık 2026 "), Some(day));
+        assert_eq!(parse_day("14 aralık 2026"), Some(day));
+        assert_eq!(parse_day(""), None);
+        assert_eq!(parse_day("31.02.2026"), None);
+        assert_eq!(parse_day("yarın"), None);
+        // Each culture reads back what it shows.
+        for c in [Culture::Tr, Culture::EnGb, Culture::EnUs] {
+            assert_eq!(parse_day_in(c, &short_date(c, day)), Some(day));
+            assert_eq!(parse_day_in(c, &day_month_year_in(c, day)), Some(day));
+        }
     }
 
     #[test]

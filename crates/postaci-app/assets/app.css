@@ -305,6 +305,15 @@ button:disabled{opacity:.45}
 .mm-day.today .mm-num{background:var(--accent);color:var(--on-accent);font-weight:600}
 .mm-dot{position:absolute;bottom:4px;left:50%;margin-left:-2px;width:4px;height:4px;border-radius:50%;background:var(--unread)}
 .mm-day.today .mm-dot{background:var(--on-accent)}
+.datebox{position:relative;width:150px;display:flex;align-items:center}
+.datebox .datebox-input{width:100%;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--field);color:var(--text);padding:0 30px 0 10px;font:inherit}
+.datebox .datebox-input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.datebox-input:disabled,.datebox-btn:disabled,.timeselect:disabled{opacity:.6}
+.datebox-btn{position:absolute;right:4px;width:26px;height:26px;border-radius:6px;display:grid;place-items:center;color:var(--muted)}
+.datebox-btn:hover:not(:disabled){background:var(--hover)}
+.datebox-pop{position:absolute;top:100%;left:0;margin-top:4px;z-index:61;width:280px;padding:8px;border-radius:10px;background:var(--panel-solid);border:1px solid var(--panel-edge);box-shadow:0 12px 32px -12px color-mix(in srgb,var(--text) 35%,transparent)}
+.timeselect{height:34px;border-radius:8px;border:1px solid var(--line);background:var(--field);color:var(--text);padding:0 8px;font:inherit}
+.timeselect:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 .agenda{min-width:0}
 .ag-top{padding:12px 12px 4px;display:flex;flex-direction:column;gap:8px;flex:none}
 .ag-head{display:flex;align-items:center;gap:8px;min-height:28px}
@@ -337,6 +346,10 @@ button:disabled{opacity:.45}
 .blk{position:absolute;min-width:10px;display:flex;flex-direction:column;align-items:stretch;text-align:left;padding:3px 6px;border-radius:4px;overflow:hidden;color:var(--text);outline:none}
 .blk.line{position:relative;min-height:22px}
 .blk:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.blk[data-drag]{touch-action:none;user-select:none}
+.blk-edge{position:absolute;left:0;right:0;bottom:0;cursor:ns-resize}
+.blk.moving{cursor:move}
+.blk.resizing,.blk.resizing .blk-edge{cursor:ns-resize}
 .blk-subject{font-size:12px;font-weight:600;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .blk-subject.wrap{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;overflow-wrap:normal;word-break:normal}
 .blk-when{font-size:12px;line-height:15px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -440,6 +453,47 @@ button:disabled{opacity:.45}
 .dialog p{margin:0 0 20px;color:var(--text)}
 .dialog-buttons{display:flex;gap:8px;justify-content:flex-end}
 .dialog-buttons .btn{min-width:120px}
+.dialog.appt{width:648px;max-width:min(720px,calc(100% - 48px));max-height:calc(100% - 48px);padding:24px 0;display:flex;flex-direction:column}
+.appt h2{padding:0 24px;margin-bottom:16px}
+.appt-body{flex:1;min-height:0;overflow-y:auto;padding:0 24px;display:flex;flex-direction:column;gap:12px}
+.appt-body .group{margin-top:12px}
+.appt .dialog-buttons{padding:16px 24px 0}
+.appt-times{display:grid;grid-template-columns:auto auto auto 1fr;column-gap:12px;row-gap:8px;align-items:center}
+.appt-duration,.appt-hint{font-size:12px;color:var(--muted)}
+.appt-av-section{display:flex;flex-direction:column;gap:8px}
+.appt-availability{display:flex;align-items:center;gap:12px}
+.appt-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.appt-pair .timeselect{width:100%}
+.appt-showas{display:flex;align-items:center;gap:10px}
+.appt-description{height:110px;resize:none;border-radius:8px;border:1px solid var(--line);background:var(--field);color:var(--text);padding:8px 10px;font:inherit}
+.appt-description:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.bar.info{background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--text)}
+.status-swatch{width:10px;height:10px;border-radius:2px;flex:none}
+.status-swatch.busy{background:var(--status-busy)}
+.status-swatch.tentative{background:var(--status-tentative)}
+.status-swatch.away{background:var(--status-away)}
+.status-swatch.free{background:var(--status-free)}
+.tab-edge{position:absolute;width:0;height:0;overflow:hidden}
+.avl{--avl-name:170px;display:flex;flex-direction:column;gap:8px}
+.avl-rows{position:relative;padding-top:18px}
+.avl-hours{position:relative;height:16px;margin-left:var(--avl-name);font-size:12px;line-height:16px;color:var(--muted)}
+.avl-hour{position:absolute;top:0;transform:translateX(-50%)}
+.avl-hour:first-child{transform:none}
+.avl-hour:last-child{transform:translateX(-100%)}
+.avl-row{display:flex;height:24px;align-items:center}
+.avl-row.faint{opacity:.55}
+.avl-name{width:170px;flex:none;display:flex;align-items:center;gap:6px;min-width:0;padding-right:8px}
+.avl-pic{width:18px;height:18px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:9px;font-weight:600}
+.avl-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.avl-track{position:relative;flex:1;height:100%;border-bottom:1px solid var(--line)}
+.avl-line{position:absolute;top:0;bottom:0;width:1px;background:var(--line)}
+.avl-track .blk{position:absolute;top:3px;bottom:3px;border-radius:3px;min-width:2px;padding:0}
+.avl-noinfo{position:absolute;left:8px;top:0;bottom:0;display:flex;align-items:center;font-size:12px;color:var(--muted)}
+.avl-band{position:absolute;top:0;bottom:0;border-radius:3px;background:color-mix(in srgb,var(--accent) 18%,transparent);box-shadow:inset 0 0 0 1px var(--accent);pointer-events:none}
+.avl-band-label{position:absolute;top:0;left:4px;font-size:11px;line-height:16px;white-space:nowrap;color:var(--text)}
+.avl-legend{display:flex;gap:16px;padding-left:170px;font-size:12px}
+.avl-key{display:flex;align-items:center;gap:6px}
+.avl-key .blk{position:static;display:inline-block;width:14px;height:10px;border-radius:2px;padding:0}
 
 /* yazma: düzenleyici */
 .editor{display:flex;flex-direction:column;flex:1;min-height:0;border:1px solid var(--line);border-radius:var(--ir);overflow:hidden;background:var(--message-background)}

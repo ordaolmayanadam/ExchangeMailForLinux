@@ -3,9 +3,28 @@
 //! Text that is no address yet stays text.
 
 use super::mail_tips::LARGE_AUDIENCE;
-use crate::format::recipients::{parse, parse_named, split_tokens};
+use crate::format::recipients::{last_token, parse, parse_named, split_tokens};
 use postaci_ews::model::{MailboxAddress, RecipientMailTips};
+use postaci_ews::EwsClient;
 use std::collections::{HashMap, HashSet};
+
+/// People for the name being typed last in a recipient field, from the directory; nothing for fewer than two
+/// letters, a typed address or when the server cannot answer.
+pub async fn suggest(client: &EwsClient, field_text: &str) -> Vec<MailboxAddress> {
+    let token = last_token(field_text);
+    if token.chars().count() < 2 || token.contains('@') {
+        return Vec::new();
+    }
+    client.resolve_names(token).await.unwrap_or_default()
+}
+
+/// The directory's name for a recipient typed as an address, or none: the pill then keeps the address.
+pub async fn find_name(client: &EwsClient, address: &str) -> Option<String> {
+    let found = client.resolve_names(address).await.ok()?;
+    let name = found.into_iter().find(|f| same(&f.address, address))?.name?;
+    let name = name.trim();
+    (!name.is_empty() && !same(name, address)).then(|| name.to_owned())
+}
 
 /// How a recipient pill is drawn: plain, marked by a warning, or as outside the organization.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

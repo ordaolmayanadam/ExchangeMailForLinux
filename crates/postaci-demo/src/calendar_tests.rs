@@ -343,3 +343,324 @@ async fn show_in_calendar_tells_the_app_the_meeting_and_its_start() {
         other => panic!("{other:?}"),
     }
 }
+
+// Writing to the demo calendar straight through EWS (C# `DemoEwsHandler.CreateEvents`, `UpdateItem`, `Availability`).
+
+use chrono::{Datelike, Timelike, Weekday};
+type Span = chrono::Duration;
+use postaci_ews::model::{FreeBusyStatus, NewAppointment, RecurrenceKind, RecurrencePattern, Time};
+
+fn demo_now() -> Time {
+    Local.with_ymd_and_hms(2026, 10, 28, 10, 0, 0).unwrap().fixed_offset()
+}
+
+fn appointment(subject: &str, start: Time, minutes: i64) -> NewAppointment {
+    NewAppointment {
+        subject: subject.into(),
+        start,
+        end: start + Span::minutes(minutes),
+        html_body: "<p>Not</p>".into(),
+        reminder_minutes: Some(15),
+        free_busy: FreeBusyStatus::Busy,
+        ..NewAppointment::default()
+    }
+}
+
+fn address_of(demo: &DemoTransport, name: &str) -> String {
+    demo.mailbox().people.iter().find(|p| p.name == name).map(|p| p.address.clone()).unwrap()
+}
+
+fn series_of(demo: &DemoTransport, subject: &str) -> Vec<crate::mailbox::DemoEvent> {
+    let mut events: Vec<_> = demo.mailbox().events.iter().filter(|e| e.subject == subject).cloned().collect();
+    events.sort_by_key(|e| e.start);
+    events
+}
+
+#[tokio::test]
+async fn a_new_event_is_in_the_calendar() {
+    let (_, demo) = calendar();
+    let elif = address_of(&demo, "Elif Yıldız");
+    let mut new = appointment("Sınama etkinliği", demo_now() + Span::days(1), 30);
+    new.location = "Toplantı Odası 2".into();
+    new.required_attendees = vec![elif.to_uppercase()];
+    new.reminder_minutes = Some(30);
+    new.free_busy = FreeBusyStatus::Tentative;
+
+    let id = demo.client().create_appointment(&new).await.unwrap();
+
+    let mailbox = demo.mailbox();
+    let e = mailbox.events.iter().find(|e| e.id == id.id).expect("created");
+    assert_eq!((e.subject.as_str(), e.location.as_str()), ("Sınama etkinliği", "Toplantı Odası 2"));
+    assert_eq!((e.start, e.end), (new.start, new.end));
+    assert_eq!((e.my_response, e.free_busy, e.reminder_minutes), ("Organizer", "Tentative", Some(30)));
+    assert_eq!(e.organizer, mailbox.me);
+    assert_eq!(e.attendees.iter().map(|p| p.address.as_str()).collect::<Vec<_>>(), [elif.as_str()]);
+    assert!(e.series_id.is_none() && !e.is_all_day);
+    assert!(e.body_html.contains("Not"));
+}
+
+#[tokio::test]
+async fn a_weekday_series_skips_the_weekend() {
+    let (_, demo) = calendar();
+    let monday = Local.with_ymd_and_hms(2026, 11, 2, 8, 0, 0).unwrap().fixed_offset();
+    let mut new = appointment("Günlük kısa toplantı", monday, 15);
+    new.recurrence = Some(RecurrencePattern { kind: RecurrenceKind::Weekdays, until: Some(monday.date_naive() + Span::days(10)) });
+
+    let id = demo.client().create_appointment(&new).await.unwrap();
+
+    let occurrences = series_of(&demo, "Günlük kısa toplantı");
+    assert_eq!(occurrences.len(), 9);
+    assert_eq!(occurrences[0].id, id.id);
+    assert!(occurrences.iter().all(|e| e.series_id.is_some() && e.series_id == occurrences[0].series_id));
+    assert!(occurrences.iter().all(|e| !matches!(e.start.weekday(), Weekday::Sat | Weekday::Sun)));
+    assert!(occurrences.iter().all(|e| e.end - e.start == Span::minutes(15) && e.start.time() == monday.time()));
+}
+
+#[tokio::test]
+async fn updating_an_occurrence_changes_only_it() {
+    let (_, demo) = calendar();
+    let before = series_of(&demo, "Haftalık özet");
+    let first = &before[0];
+    let mut change = appointment("Haftalık değerlendirme", first.start + Span::hours(1), 30);
+    change.location = String::new();
+
+    demo.client().update_appointment(&ItemId { id: first.id.clone(), change_key: None }, &change, false, false, true, false).await.unwrap();
+
+    let mailbox = demo.mailbox();
+    let changed = mailbox.events.iter().find(|e| e.id == first.id).unwrap();
+    assert_eq!((changed.subject.as_str(), changed.location.as_str()), ("Haftalık değerlendirme", ""));
+    assert_eq!((changed.start, changed.end), (change.start, change.end));
+    let second = mailbox.events.iter().find(|e| e.id == before[1].id).unwrap();
+    assert_eq!(*second, before[1]);
+}
+
+#[tokio::test]
+async fn updating_the_series_moves_every_occurrence() {
+    let (_, demo) = calendar();
+    let before = series_of(&demo, "Haftalık özet");
+    let client = demo.client();
+    let master = client.get_recurring_master(&ItemId { id: before[1].id.clone(), change_key: None }).await.unwrap();
+    assert_eq!(master.event.start, before[0].start);
+    let change = appointment("Haftalık değerlendirme", master.event.start + Span::hours(1), 60);
+
+    client.update_appointment(&master.event.item_id, &change, false, false, true, false).await.unwrap();
+
+    let after = series_of(&demo, "Haftalık değerlendirme");
+    assert_eq!(after.len(), before.len());
+    for (old, new) in before.iter().zip(&after) {
+        assert_eq!(new.id, old.id);
+        assert_eq!(new.start, old.start + Span::hours(1));
+        assert_eq!(new.end - new.start, Span::hours(1));
+    }
+}
+
+#[tokio::test]
+async fn moving_sets_the_new_times() {
+    let (_, demo) = calendar();
+    let event = series_of(&demo, "Kampanya planlaması").remove(0);
+    let (start, end) = (event.start + Span::days(1), event.end + Span::days(1) + Span::minutes(30));
+
+    demo.client().move_appointment(&ItemId { id: event.id.clone(), change_key: None }, start, end, false).await.unwrap();
+
+    let moved = series_of(&demo, "Kampanya planlaması").remove(0);
+    assert_eq!((moved.start, moved.end), (start, end));
+    assert_eq!(moved.subject, event.subject);
+}
+
+#[tokio::test]
+async fn availability_has_the_peoples_meetings_and_an_error_for_a_stranger() {
+    let (_, demo) = calendar();
+    let me = demo.mailbox().me.address.clone();
+    let elif = address_of(&demo, "Elif Yıldız");
+    let (start, end) = (demo_now() - Span::days(7), demo_now() + Span::days(14));
+    let expected = |address: &str| {
+        demo.mailbox()
+            .events
+            .iter()
+            .filter(|e| !e.is_all_day && e.free_busy != "Free" && e.start < end && e.end > start)
+            .filter(|e| e.organizer.address == address || e.attendees.iter().any(|p| p.address == address))
+            .count()
+    };
+    let (mine, hers) = (expected(&me), expected(&elif));
+    assert!(mine > 0 && hers > 0);
+
+    let people = demo.client().get_availability(&[me.clone(), elif.clone(), "yok@baska.example".into()], start, end).await.unwrap();
+
+    assert_eq!(people.iter().map(|p| p.address.as_str()).collect::<Vec<_>>(), [me.as_str(), elif.as_str(), "yok@baska.example"]);
+    assert_eq!((people[0].busy.len(), people[1].busy.len()), (mine, hers));
+    assert!(people[0].error.is_none() && people[1].error.is_none());
+    assert!(people[2].busy.is_empty());
+    assert!(people[2].error.is_some());
+}
+
+// Editing, moving and creating through the calendar page (C# `CalendarEditingTests`, `CalendarSyncTests`,
+// `DeleteUndoTests.Moving_a_meeting_asks_with_send_update_on_the_button`).
+
+use postaci_core::calendar::view_model::{RecurrenceScope, ScopeFn};
+
+/// Answers the occurrence-or-series question with `scope`.
+fn answer_scope(scope: Option<RecurrenceScope>) -> ScopeFn {
+    Arc::new(move |_, _| Box::pin(async move { scope }))
+}
+
+fn entry_id(vm: &CalendarViewModel, subject: &str) -> String {
+    vm.state().read(|s| s.events.iter().rfind(|e| e.event.subject == subject).map(|e| e.event.item_id.id.clone())).expect(subject)
+}
+
+fn entry_times(vm: &CalendarViewModel, subject: &str) -> (Time, Time) {
+    vm.state().read(|s| s.events.iter().find(|e| e.event.subject == subject).map(|e| (e.event.start, e.event.end))).expect(subject)
+}
+
+#[tokio::test]
+async fn editing_the_series_of_an_occurrence_changes_every_occurrence() {
+    let (vm, demo) = calendar();
+    vm.set_ask_scope(answer_scope(Some(RecurrenceScope::Series)));
+    vm.initialize().await;
+    let id = entry_id(&vm, "Haftalık özet");
+    vm.select(Some(&id)).await;
+    assert!(vm.state().read(|s| s.detail.as_ref().is_some_and(|d| d.event().is_recurring)));
+
+    let edited = vm.begin_edit().await.expect("the editor opens");
+
+    // The editor gets the series, which starts with its first occurrence.
+    assert!(edited.is_series());
+    assert_eq!(edited.event().start, series_of(&demo, "Haftalık özet")[0].start);
+    let later = edited.event().start + Span::hours(1);
+    let changes = NewAppointment {
+        subject: "Haftalık değerlendirme".into(),
+        location: edited.event().location.clone(),
+        start: later,
+        end: later + (edited.event().end - edited.event().start),
+        ..NewAppointment::default()
+    };
+    assert!(vm.update(&edited, changes, false, false, true).await);
+
+    let series = series_of(&demo, "Haftalık değerlendirme");
+    assert_eq!(series.len(), 2);
+    assert!(series.iter().all(|e| e.start.hour() == 16 && e.end - e.start == Span::hours(1)));
+}
+
+#[tokio::test]
+async fn choosing_the_occurrence_edits_only_that_occurrence() {
+    let (vm, _demo) = calendar();
+    vm.set_ask_scope(answer_scope(Some(RecurrenceScope::Occurrence)));
+    vm.initialize().await;
+    let id = entry_id(&vm, "Haftalık özet");
+    vm.select(Some(&id)).await;
+
+    let edited = vm.begin_edit().await.expect("the editor opens");
+
+    assert!(!edited.is_series());
+    assert_eq!(edited.event().item_id.id, id);
+}
+
+#[tokio::test]
+async fn cancelling_the_choice_opens_no_editor_and_deletes_nothing() {
+    let (vm, demo) = calendar();
+    vm.set_ask_scope(answer_scope(None));
+    vm.initialize().await;
+    open(&vm, "Haftalık özet").await;
+    let count = demo.mailbox().events.len();
+
+    assert!(vm.begin_edit().await.is_none());
+    vm.delete().await;
+
+    assert_eq!(demo.mailbox().events.len(), count);
+}
+
+#[tokio::test]
+async fn resizing_an_event_keeps_its_start_and_sets_the_new_end() {
+    let (vm, demo) = calendar();
+    vm.initialize().await;
+    let id = entry_id(&vm, "Kampanya planlaması");
+    let (start, end) = entry_times(&vm, "Kampanya planlaması");
+    let new_end = end.with_timezone(&Local).naive_local() + Span::minutes(30);
+
+    vm.resize_event(&id, new_end).await;
+
+    vm.state().read(|s| {
+        assert_eq!(s.error_message, None);
+        assert_eq!(s.status_text, text(S::Calendar_EventResized));
+    });
+    let mailbox = demo.mailbox();
+    let changed = mailbox.events.iter().find(|e| e.id == id).unwrap();
+    assert_eq!(changed.start, start);
+    assert_eq!(changed.end.with_timezone(&Local).naive_local(), new_end);
+}
+
+#[tokio::test]
+async fn moving_a_meeting_asks_with_send_update_on_the_button() {
+    let (vm, demo) = calendar();
+    let asked = Asked::default();
+    vm.set_confirm(record(&asked, false));
+    vm.initialize().await;
+    let id = entry_id(&vm, "Kampanya planlaması");
+    let (start, end) = entry_times(&vm, "Kampanya planlaması");
+    let redraws = vm.state().read(|s| s.redraws);
+
+    vm.move_event(&id, start.with_timezone(&Local).naive_local() + Span::hours(1)).await;
+    vm.resize_event(&id, end.with_timezone(&Local).naive_local() + Span::minutes(30)).await;
+
+    let send = text(S::Appointment_SendUpdate).to_owned();
+    assert_eq!(
+        *asked.lock().unwrap(),
+        [(text(S::Calendar_MoveMeetingTitle).to_owned(), send.clone()), (text(S::Calendar_ResizeMeetingTitle).to_owned(), send)]
+    );
+    // Each block goes back where it was.
+    assert_eq!(vm.state().read(|s| s.redraws), redraws + 2);
+    let mailbox = demo.mailbox();
+    let e = mailbox.events.iter().find(|e| e.id == id).unwrap();
+    assert_eq!((e.start, e.end), (start, end));
+}
+
+#[tokio::test]
+async fn a_new_weekday_series_shows_its_occurrences_as_one_series() {
+    let (vm, demo) = calendar();
+    vm.initialize().await;
+    let monday = Local.with_ymd_and_hms(2026, 11, 2, 8, 0, 0).unwrap().fixed_offset();
+    let mut new = appointment("Günlük kısa toplantı", monday, 15);
+    new.recurrence = Some(RecurrencePattern { kind: RecurrenceKind::Weekdays, until: Some(monday.date_naive() + Span::days(10)) });
+
+    assert!(vm.create(new).await);
+
+    // Two working weeks: Monday to Friday, then Monday to Thursday (the last day).
+    assert_eq!(series_of(&demo, "Günlük kısa toplantı").len(), 9);
+    let shown = vm.state().read(|s| s.events.iter().filter(|e| e.event.subject == "Günlük kısa toplantı" && e.event.is_recurring).count());
+    assert_eq!(shown, 5);
+}
+
+#[tokio::test]
+async fn changes_wait_while_an_event_is_being_dragged() {
+    let (vm, demo) = calendar();
+    vm.initialize().await;
+    vm.set_dragging(true);
+    let removed = {
+        let mut mailbox = demo.mailbox();
+        let shown = vm.state().read(|s| s.events.iter().map(|e| e.event.item_id.id.clone()).collect::<Vec<_>>());
+        let at = mailbox.events.iter().position(|e| shown.contains(&e.id)).unwrap();
+        mailbox.events.remove(at).id
+    };
+    let listed = |vm: &CalendarViewModel| vm.state().read(|s| s.events.iter().any(|e| e.event.item_id.id == removed));
+
+    vm.background_refresh().await;
+    assert!(listed(&vm));
+
+    vm.set_dragging(false);
+    vm.background_refresh().await;
+    assert!(!listed(&vm));
+}
+
+#[tokio::test]
+async fn creating_an_event_in_another_week_goes_to_it() {
+    let (vm, _demo) = calendar();
+    vm.initialize().await;
+    let start = Local.with_ymd_and_hms(2026, 11, 20, 10, 0, 0).unwrap().fixed_offset();
+
+    assert!(vm.create(appointment("Yıl sonu planı", start, 60)).await);
+
+    vm.state().read(|s| {
+        assert_eq!(s.anchor, start.date_naive());
+        assert!(s.events.iter().any(|e| e.event.subject == "Yıl sonu planı"));
+        assert_eq!(s.status_text, text(S::Calendar_EventCreated));
+    });
+}
