@@ -88,7 +88,7 @@ Ctrl+3 (Kişiler), Kişiler sayfasında Ctrl+N, F6/Shift+F6, Ctrl+Z, Esc (kartı
 
 ### Demo
 
-`--demo` kişileri dolu gelir: harf başlıklarını gösterecek kadar (en az birkaç harfte iki kişi, bir "#" kişi, bir dağıtım listesi), bir sayfadan fazlası ("Daha fazla yükle" görünsün). Rehber araması demo kişilerinden ve demo şirket rehberinden sonuç döner; rehber kayıtlarında unvan, departman, ofis, telefon, yönetici zinciri (en az üç basamak) ve bağlı çalışanlar vardır; bir kişinin otomatik yanıtı açıktır; bir dağıtım listesinin üyeleri vardır; bugünkü durum demo takviminden gelir. Ekleme, düzenleme, silme ve geri alma demoda çalışır. Demo dışı bir adres "rehberde yok" kartını gösterir.
+`--demo` kişileri dolu gelir, C# demosundaki gibi: kullanıcı dışındaki demo çalışanları ve iki kuruluş dışı kişi (Kemal Aksoy / Ethan Reed, Nazlı Erdem / Grace Collins), ada göre sıralı; harf başlıkları bunlarla görünür. Sayfa boyutu 100 olduğundan demoda "Daha fazla yükle" çıkmaz; o, çekirdekte sahte sunucuyla sınanır. Rehber araması demo kişilerinden ve demo şirket rehberinden sonuç döner; rehber kayıtlarında unvan, departman, ofis, telefon, yönetici zinciri (en az üç basamak) ve bağlı çalışanlar vardır; bir kişinin otomatik yanıtı açıktır; bir dağıtım listesinin üyeleri vardır; bugünkü durum demo takviminden gelir. Ekleme, düzenleme, silme ve geri alma demoda çalışır. Demo dışı bir adres "rehberde yok" kartını gösterir.
 
 ## Kapsam dışı
 
