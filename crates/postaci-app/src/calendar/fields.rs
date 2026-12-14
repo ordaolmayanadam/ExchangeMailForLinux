@@ -64,9 +64,14 @@ pub fn DateBox(value: Option<NaiveDate>, label: String, disabled: bool, placehol
             if open() {
                 div { class: "menu-scrim", onclick: move |_| show(false) }
                 div { class: "datebox-pop",
-                    onkeydown: move |e: KeyboardEvent| if e.key() == Key::Escape {
-                        e.stop_propagation();
-                        show(false);
+                    onkeydown: move |e: KeyboardEvent| match e.key() {
+                        Key::Escape => {
+                            e.stop_propagation();
+                            show(false);
+                        }
+                        // Enter on a day picks it (its click) and goes no further.
+                        Key::Enter => e.stop_propagation(),
+                        _ => {}
                     },
                     MonthGrid { year, month, today, selected: value, busy: Rc::new(BTreeSet::new()),
                         on_pick: move |day| {

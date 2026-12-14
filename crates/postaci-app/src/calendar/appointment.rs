@@ -1,0 +1,283 @@
+//! The event dialog (C# `AppointmentDialog`): a new event or meeting, or an event, meeting or series being changed.
+//! The fields in Outlook's order and groups: what and who; when (all day, start and end, availability); where and
+//! repeating; reminder, free/busy and description. The form scrolls inside the dialog; the title and buttons stay.
+
+use super::fields::{DateBox, TimeSelect};
+use super::grid::status_class;
+use crate::bind::use_model;
+use crate::compose::recipient_box::{source_of, RecipientBox};
+use crate::pages::Shared;
+use chrono::{NaiveDateTime, NaiveTime};
+use dioxus::prelude::*;
+use postaci_core::calendar::entry::CalendarDetail;
+use postaci_core::calendar::form::{suggested_start, AppointmentForm, SHOW_AS};
+use postaci_core::calendar::format::StatusKind;
+use postaci_core::calendar::view_model::{CalendarState, CalendarViewModel};
+use postaci_core::strings::{text, S};
+use postaci_ews::model::FreeBusyStatus;
+use std::collections::HashMap;
+use std::time::Duration;
+
+/// What the dialog opens on.
+#[derive(Debug, Clone, PartialEq)]
+pub enum EditorRequest {
+    /// A new event, suggested to start here (rounded up to the half hour).
+    New { start: NaiveDateTime },
+    Edit(Box<CalendarDetail>),
+}
+
+/// The calendar page's dialog: setting it opens the dialog on that request.
+#[derive(Clone, Copy)]
+pub struct Editor(pub Signal<Option<EditorRequest>>);
+
+impl Editor {
+    pub fn open(mut self, request: EditorRequest) {
+        self.0.set(Some(request));
+    }
+
+    /// "Yeni etkinlik" and Ctrl+N: now on the agenda's day when it is today, else 09:00 that day.
+    pub fn open_new(self, calendar: &CalendarViewModel) {
+        let now = calendar.session().clock.now().naive_local();
+        let anchor = calendar.state().read(|s| s.anchor);
+        self.open(EditorRequest::New { start: suggested_start(anchor, now) });
+    }
+
+    /// Edit on the details: the event, or for a recurring one this occurrence or the series, as asked.
+    pub async fn edit_selected(self, calendar: CalendarViewModel) {
+        if let Some(detail) = calendar.begin_edit().await {
+            self.open(EditorRequest::Edit(Box::new(detail)));
+        }
+    }
+
+    /// A double click on a block (C# `EditWhenLoadedAsync`): selects it and opens the editor once its details are in,
+    /// waiting at most 5 seconds; another selection meanwhile gives up, and an event that can't be changed stays
+    /// selected only.
+    pub async fn edit_when_loaded(self, calendar: CalendarViewModel, id: String) {
+        calendar.select(Some(&id)).await;
+        let loaded = |s: &CalendarState| s.selected.as_deref() != Some(id.as_str()) || (!s.is_loading_detail && s.detail.as_ref().is_some_and(|d| d.event().item_id.id == id));
+        let mut changes = calendar.state().subscribe();
+        let wait = async {
+            while !calendar.state().read(loaded) {
+                if changes.changed().await.is_err() {
+                    break;
+                }
+            }
+        };
+        if tokio::time::timeout(Duration::from_secs(5), wait).await.is_err() {
+            return;
+        }
+        let ready = calendar.state().read(|s| s.selected.as_deref() == Some(id.as_str()) && s.detail.as_ref().is_some_and(|d| d.event().item_id.id == id));
+        if ready {
+            self.edit_selected(calendar).await;
+        }
+    }
+}
+
+/// The page's editor, for the grid and the details inside it; none outside the page.
+pub fn use_editor() -> Option<Editor> {
+    try_use_context::<Editor>()
+}
+
+/// The free/busy choice's name (C# `ShowAsChoice`).
+fn show_as_text(status: FreeBusyStatus) -> &'static str {
+    text(match status {
+        FreeBusyStatus::Free => S::FreeBusy_Free,
+        FreeBusyStatus::Tentative => S::Response_Tentative,
+        FreeBusyStatus::OOF => S::FreeBusy_Away,
+        _ => S::FreeBusy_Busy,
+    })
+}
+
+const REMINDER_TEXTS: [S; 6] = [
+    S::Appointment_ReminderNone,
+    S::Appointment_Reminder5,
+    S::Appointment_Reminder15,
+    S::Appointment_Reminder30,
+    S::Appointment_Reminder60,
+    S::Appointment_Reminder1440,
+];
+
+/// Keeps Tab inside the dialog: focusing the edge before the first field goes to the last, and the other way round.
+const TAB_WRAP: &str = "const d = document.getElementById('appt'); if (d) { const f = [...d.querySelectorAll('input,select,textarea,button')].filter(e => !e.disabled && e.tabIndex >= 0 && e.offsetParent !== null); const t = f[__AT__]; if (t) t.focus(); }";
+
+fn wrap_focus(last: bool) {
+    document::eval(&TAB_WRAP.replace("__AT__", if last { "f.length - 1" } else { "0" }));
+}
+
+#[component]
+pub fn AppointmentDialog(calendar: Shared<CalendarViewModel>, request: EditorRequest, on_close: EventHandler<()>) -> Element {
+    let state = use_model(calendar.state());
+    let zone = calendar.session().clock.now().timezone();
+    let mut form = use_signal(|| match &request {
+        EditorRequest::New { start } => AppointmentForm::new(*start, None),
+        EditorRequest::Edit(detail) => AppointmentForm::for_edit(detail, zone),
+    });
+    let source = use_hook(|| source_of(calendar.0.as_ref().clone()));
+    let mut saving = {
+        let calendar = calendar.clone();
+        let request = request.clone();
+        move || {
+            form.write().error = None;
+            let f = form.peek().clone();
+            let built = match f.build(zone) {
+                Ok(built) => built,
+                Err(error) => {
+                    form.write().error = Some(error);
+                    return;
+                }
+            };
+            let c = calendar.0.as_ref().clone();
+            let request = request.clone();
+            spawn(async move {
+                let saved = match &request {
+                    EditorRequest::New { .. } => c.create(built).await,
+                    EditorRequest::Edit(original) => {
+                        let times = f.times_changed(&built);
+                        c.update(original, built, f.body_changed(), f.attendees_changed(), times).await
+                    }
+                };
+                if saved {
+                    on_close.call(());
+                } else if let Some(error) = c.state().read(|s| s.error_message.clone()) {
+                    // Also on the page behind; said here, where the work is.
+                    form.write().error = Some(error);
+                }
+            });
+        }
+    };
+    let mut save_key = saving.clone();
+    let acting = state.is_acting;
+    let f = form.read().clone();
+    let times = f.time_options();
+    let show_as = SHOW_AS[f.show_as.min(SHOW_AS.len() - 1)];
+    rsx! {
+        div { class: "scrim",
+            div { id: "appt", class: "dialog appt", role: "dialog", "aria-modal": "true", "aria-labelledby": "appt-title",
+                // Nothing reaches the page while the dialog is open (F6, Ctrl+Z, Ctrl+N, F5).
+                onkeydown: move |e: KeyboardEvent| {
+                    e.stop_propagation();
+                    match e.key() {
+                        Key::Escape => on_close.call(()),
+                        Key::Enter if !acting => {
+                            e.prevent_default();
+                            save_key();
+                        }
+                        _ => {}
+                    }
+                },
+                div { tabindex: "0", class: "tab-edge", onfocus: move |_| wrap_focus(true) }
+                h2 { id: "appt-title", {f.title()} }
+                div { class: "appt-body",
+                    if f.shows_series_hint() {
+                        div { class: "bar info", role: "status", {text(S::Appointment_SeriesHint)} }
+                    }
+                    label { class: "field",
+                        span { class: "field-label", {text(S::Common_Subject)} }
+                        input { id: "appt-subject", r#type: "text", value: "{f.subject}", autocomplete: "off",
+                            onmounted: move |e| async move { let _ = e.set_focus(true).await; },
+                            oninput: move |e| form.write().subject = e.value() }
+                    }
+                    RecipientBox { source: source.clone(), value: f.attendees.clone(), marks: HashMap::new(), id: "attendees",
+                        on_change: move |v: String| form.write().attendees = v,
+                        label: text(S::Appointment_Attendees), placeholder: Some(text(S::Compose_RecipientsPlaceholder).to_owned()) }
+
+                    label { class: "check group",
+                        input { r#type: "checkbox", checked: f.all_day, onchange: move |e| form.write().all_day = e.checked() }
+                        span { {text(S::Calendar_AllDay)} }
+                    }
+                    div { class: "appt-times",
+                        span { {text(S::Common_Start)} }
+                        DateBox { value: f.start_date, label: text(S::Appointment_StartDate), disabled: f.dates_locked(), placeholder: None,
+                            on_change: move |d| form.write().start_date = d }
+                        if f.shows_times() {
+                            TimeSelect { value: f.start_time, options: times.clone(), label: text(S::Appointment_StartTime),
+                                on_change: move |t: NaiveTime| form.write().start_time = t }
+                        } else { span {} }
+                        span {}
+                        span { {text(S::Common_End)} }
+                        DateBox { value: f.end_date, label: text(S::Appointment_EndDate), disabled: f.dates_locked(), placeholder: None,
+                            on_change: move |d| form.write().end_date = d }
+                        if f.shows_times() {
+                            TimeSelect { value: f.end_time, options: times.clone(), label: text(S::Appointment_EndTime),
+                                on_change: move |t: NaiveTime| form.write().end_time = t }
+                        } else { span {} }
+                        span { class: "appt-duration", "aria-live": "polite", {f.duration_text()} }
+                    }
+                    div { class: "appt-availability",
+                        // Task 9 reads and draws the availability.
+                        button { class: "btn", disabled: true, {text(S::Appointment_ShowAvailability)} }
+                        span { class: "appt-hint", {text(S::Appointment_AvailabilityHint)} }
+                    }
+
+                    label { class: "field group",
+                        span { class: "field-label", {text(S::Appointment_Location)} }
+                        input { r#type: "text", value: "{f.location}", placeholder: text(S::Appointment_LocationPlaceholder), autocomplete: "off",
+                            oninput: move |e| form.write().location = e.value() }
+                    }
+                    if f.shows_repeat() {
+                        div { class: "appt-pair",
+                            label { class: "field",
+                                span { class: "field-label", {text(S::Appointment_Repeat)} }
+                                select { class: "timeselect",
+                                    onchange: move |e| if let Ok(i) = e.value().parse::<usize>() { form.write().repeat = i },
+                                    for (i, name) in f.repeat_options().into_iter().enumerate() {
+                                        option { key: "{i}", value: "{i}", selected: i == f.repeat, "{name}" }
+                                    }
+                                }
+                            }
+                            if f.shows_repeat_until() {
+                                div { class: "field",
+                                    span { class: "field-label", {text(S::Appointment_RepeatUntil)} }
+                                    DateBox { value: f.repeat_until, label: text(S::Appointment_RepeatUntil), disabled: false,
+                                        placeholder: Some(text(S::Appointment_RepeatUntilPlaceholder).to_owned()),
+                                        on_change: move |d| form.write().repeat_until = d }
+                                }
+                            }
+                        }
+                    }
+
+                    div { class: "appt-pair group",
+                        label { class: "field",
+                            span { class: "field-label", {text(S::Appointment_Reminder)} }
+                            select { class: "timeselect",
+                                onchange: move |e| if let Ok(i) = e.value().parse::<usize>() { form.write().reminder = i },
+                                for (i, s) in REMINDER_TEXTS.iter().enumerate() {
+                                    option { key: "{i}", value: "{i}", selected: i == f.reminder, {text(*s)} }
+                                }
+                            }
+                        }
+                        label { class: "field",
+                            span { class: "field-label", {text(S::Appointment_ShowAs)} }
+                            div { class: "appt-showas",
+                                // The chosen status's color, as its events get in the week view.
+                                span { class: "status-swatch {status_class(StatusKind::of(show_as, false))}", "aria-hidden": "true" }
+                                select { class: "timeselect",
+                                    onchange: move |e| if let Ok(i) = e.value().parse::<usize>() { form.write().show_as = i },
+                                    for (i, s) in SHOW_AS.iter().enumerate() {
+                                        option { key: "{i}", value: "{i}", selected: i == f.show_as, {show_as_text(*s)} }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    label { class: "field",
+                        span { class: "field-label", {text(S::Appointment_Description)} }
+                        // Enter is a new line here, not Save.
+                        textarea { class: "appt-description", value: "{f.body}",
+                            onkeydown: move |e: KeyboardEvent| if e.key() == Key::Enter { e.stop_propagation() },
+                            oninput: move |e| form.write().body = e.value() }
+                    }
+                    if let Some(error) = &f.error {
+                        div { class: "bar error", role: "alert", "{error}" }
+                    }
+                }
+                div { class: "dialog-buttons",
+                    button { class: "btn accent", disabled: acting, onclick: move |_| saving(), {f.primary_label()} }
+                    button { class: "btn", onclick: move |_| on_close.call(()),
+                        onkeydown: move |e: KeyboardEvent| if e.key() == Key::Enter { e.stop_propagation() }, {text(S::Common_Cancel)} }
+                }
+                div { tabindex: "0", class: "tab-edge", onfocus: move |_| wrap_focus(false) }
+            }
+        }
+    }
+}

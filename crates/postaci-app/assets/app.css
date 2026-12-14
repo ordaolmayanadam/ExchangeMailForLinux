@@ -306,8 +306,8 @@ button:disabled{opacity:.45}
 .mm-dot{position:absolute;bottom:4px;left:50%;margin-left:-2px;width:4px;height:4px;border-radius:50%;background:var(--unread)}
 .mm-day.today .mm-dot{background:var(--on-accent)}
 .datebox{position:relative;width:150px;display:flex;align-items:center}
-.datebox-input{width:100%;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--field);color:var(--text);padding:0 30px 0 10px;font:inherit}
-.datebox-input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.datebox .datebox-input{width:100%;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--field);color:var(--text);padding:0 30px 0 10px;font:inherit}
+.datebox .datebox-input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 .datebox-input:disabled,.datebox-btn:disabled,.timeselect:disabled{opacity:.6}
 .datebox-btn{position:absolute;right:4px;width:26px;height:26px;border-radius:6px;display:grid;place-items:center;color:var(--muted)}
 .datebox-btn:hover:not(:disabled){background:var(--hover)}
@@ -449,6 +449,26 @@ button:disabled{opacity:.45}
 .dialog p{margin:0 0 20px;color:var(--text)}
 .dialog-buttons{display:flex;gap:8px;justify-content:flex-end}
 .dialog-buttons .btn{min-width:120px}
+.dialog.appt{width:648px;max-width:min(720px,calc(100% - 48px));max-height:calc(100% - 48px);padding:24px 0;display:flex;flex-direction:column}
+.appt h2{padding:0 24px;margin-bottom:16px}
+.appt-body{flex:1;min-height:0;overflow-y:auto;padding:0 24px;display:flex;flex-direction:column;gap:12px}
+.appt-body .group{margin-top:12px}
+.appt .dialog-buttons{padding:16px 24px 0}
+.appt-times{display:grid;grid-template-columns:auto auto auto 1fr;column-gap:12px;row-gap:8px;align-items:center}
+.appt-duration,.appt-hint{font-size:12px;color:var(--muted)}
+.appt-availability{display:flex;align-items:center;gap:12px}
+.appt-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.appt-pair .timeselect{width:100%}
+.appt-showas{display:flex;align-items:center;gap:10px}
+.appt-description{height:110px;resize:none;border-radius:8px;border:1px solid var(--line);background:var(--field);color:var(--text);padding:8px 10px;font:inherit}
+.appt-description:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.bar.info{background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--text)}
+.status-swatch{width:10px;height:10px;border-radius:2px;flex:none}
+.status-swatch.busy{background:var(--status-busy)}
+.status-swatch.tentative{background:var(--status-tentative)}
+.status-swatch.away{background:var(--status-away)}
+.status-swatch.free{background:var(--status-free)}
+.tab-edge{position:absolute;width:0;height:0;overflow:hidden}
 
 /* yazma: düzenleyici */
 .editor{display:flex;flex-direction:column;flex:1;min-height:0;border:1px solid var(--line);border-radius:var(--ir);overflow:hidden;background:var(--message-background)}

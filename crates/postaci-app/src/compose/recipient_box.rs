@@ -255,13 +255,16 @@ pub fn RecipientBox(
                                 e.stop_propagation();
                                 b.close();
                             }
+                            // An Enter that makes a pill goes no further (a dialog's Enter is its primary button).
                             Key::Enter => {
                                 if count > 0 {
                                     e.prevent_default();
+                                    e.stop_propagation();
                                     let chosen = suggestions.peek()[(*active.peek()).min(count - 1)].clone();
                                     b.pick(chosen);
                                 } else if field.write().commit() {
                                     e.prevent_default();
+                                    e.stop_propagation();
                                     b.changed();
                                 }
                             }

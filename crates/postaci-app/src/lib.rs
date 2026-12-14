@@ -214,4 +214,58 @@ mod tests {
         assert_eq!(step_month((2026, 1), false), (2025, 12));
         assert_eq!(step_month((2026, 6), true), (2026, 7));
     }
+
+    mod appointment_dialog {
+        use crate::calendar::appointment::{AppointmentDialog, EditorRequest};
+        use crate::pages::Shared;
+        use chrono::{NaiveDate, TimeZone};
+        use dioxus::prelude::*;
+        use postaci_core::calendar::view_model::CalendarViewModel;
+        use postaci_core::clock::Clock;
+        use postaci_core::preferences::UserPreferences;
+        use postaci_core::session::MailSession;
+        use postaci_core::settings::AccountSettings;
+        use postaci_core::strings::{text, S};
+        use postaci_ews::fake::FakeEwsServer;
+        use std::sync::Arc;
+
+        #[component]
+        fn Host(calendar: Shared<CalendarViewModel>) -> Element {
+            let start = NaiveDate::from_ymd_opt(2026, 12, 14).unwrap().and_hms_opt(10, 0, 0).unwrap();
+            rsx! { AppointmentDialog { calendar, request: EditorRequest::New { start }, on_close: |_| {} } }
+        }
+
+        #[tokio::test]
+        async fn the_appointment_dialog_has_its_fields_in_windows_order() {
+            let server = FakeEwsServer::new();
+            let now = chrono::FixedOffset::east_opt(3 * 3600).unwrap().with_ymd_and_hms(2026, 12, 14, 9, 0, 0).unwrap();
+            let session = MailSession::new(server.client(), AccountSettings::default(), UserPreferences::default(), Clock::fixed(now));
+            let calendar = Shared(Arc::new(CalendarViewModel::new(Arc::new(session))));
+            let mut dom = VirtualDom::new_with_props(Host, HostProps { calendar });
+            dom.rebuild_in_place();
+            let html = dioxus_ssr::render(&dom);
+
+            assert!(html.contains(r#"role="dialog""#) && html.contains(r#"aria-labelledby="appt-title""#));
+            assert!(html.contains(text(S::Calendar_NewEvent)));
+            assert!(html.contains(text(S::Common_Save)));
+            let order = [
+                S::Common_Subject,
+                S::Appointment_Attendees,
+                S::Calendar_AllDay,
+                S::Common_Start,
+                S::Common_End,
+                S::Appointment_ShowAvailability,
+                S::Appointment_Location,
+                S::Appointment_Repeat,
+                S::Appointment_Reminder,
+                S::Appointment_ShowAs,
+                S::Appointment_Description,
+            ];
+            let mut at = 0;
+            for s in order {
+                let found = html[at..].find(text(s)).unwrap_or_else(|| panic!("{} not after the one before", text(s)));
+                at += found + text(s).len();
+            }
+        }
+    }
 }

@@ -139,6 +139,8 @@ pub enum CalendarCommand {
     /// Esc: the details close.
     CloseDetail,
     Undo,
+    /// Ctrl+N: the event dialog opens on a new event.
+    NewEvent,
 }
 
 /// The calendar page's command for a key press.
@@ -150,6 +152,7 @@ pub fn calendar(press: KeyPress<'_>, focus: Focus) -> Option<CalendarCommand> {
         (false, "F5") => Some(CalendarCommand::Refresh),
         (false, "Escape") => Some(CalendarCommand::CloseDetail),
         (true, "z" | "Z") if focus != Focus::Text => Some(CalendarCommand::Undo),
+        (true, "n" | "N") => Some(CalendarCommand::NewEvent),
         _ => None,
     }
 }
@@ -203,6 +206,15 @@ mod tests {
         assert_eq!(key("F5", true, Focus::Other), None);
         assert_eq!(calendar(KeyPress { key: "F5", ctrl: false, shift: false, alt: true }, Focus::Other), None);
         assert_eq!(key("d", true, Focus::Other), None);
+    }
+
+    #[test]
+    fn ctrl_n_makes_a_new_event() {
+        for focus in [Focus::Other, Focus::List, Focus::Text] {
+            assert_eq!(calendar(KeyPress { key: "n", ctrl: true, shift: false, alt: false }, focus), Some(CalendarCommand::NewEvent));
+            assert_eq!(calendar(KeyPress { key: "N", ctrl: true, shift: false, alt: false }, focus), Some(CalendarCommand::NewEvent));
+        }
+        assert_eq!(calendar(KeyPress { key: "n", ctrl: false, shift: false, alt: false }, Focus::Other), None);
     }
 
     #[test]

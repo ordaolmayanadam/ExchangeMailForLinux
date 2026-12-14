@@ -3,6 +3,7 @@
 //! and the place, whether the time is free, the card that gets you ready (who is coming, the invitation's files) and
 //! the description in the reading pane's message frame.
 
+use super::appointment::use_editor;
 use super::list::attendance_class;
 use crate::bind::use_model;
 use crate::desktop;
@@ -28,6 +29,7 @@ pub fn body_document(detail: &CalendarDetail, options: &BodyOptions) -> String {
 #[component]
 pub fn DetailPane(calendar: Shared<CalendarViewModel>) -> Element {
     let state = use_model(calendar.state());
+    let editor = use_editor();
     let prefs = use_model(&calendar.session().preferences);
     let system_dark = try_use_context::<SystemDark>().map(|d| (d.0)()).unwrap_or(false);
     let app_dark = is_dark(prefs.theme, system_dark);
@@ -65,6 +67,7 @@ pub fn DetailPane(calendar: Shared<CalendarViewModel>) -> Element {
     };
     let join = detail.join_url().map(str::to_owned);
     let delete = calendar.clone();
+    let edit = calendar.0.as_ref().clone();
     let relative = detail.relative_day_text(&now);
     let pills = detail.attendance_pills();
     rsx! {
@@ -77,8 +80,12 @@ pub fn DetailPane(calendar: Shared<CalendarViewModel>) -> Element {
                         Icon { name: "video", size: 16 } span { {text(S::Meeting_Join)} } }
                 }
                 if detail.can_edit() {
-                    // As on Windows; the event dialog comes with its stage (4b).
-                    button { class: "btn ghost", disabled: true, Icon { name: "pencil", size: 16 } span { {text(S::Common_Edit)} } }
+                    button { class: "btn ghost", disabled: state.is_acting || editor.is_none(),
+                        onclick: move |_| {
+                            let c = edit.clone();
+                            if let Some(editor) = editor { spawn(async move { editor.edit_selected(c).await }); }
+                        },
+                        Icon { name: "pencil", size: 16 } span { {text(S::Common_Edit)} } }
                 }
                 if detail.can_respond() {
                     span { class: "cd-answer-label", {text(S::Calendar_YourResponse)} }

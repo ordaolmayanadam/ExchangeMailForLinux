@@ -2,10 +2,12 @@
 //! event, and the 24 hours (48 px each) with each day's events as blocks placed by the core's layout; today has the
 //! "now" line. The body opens at 07:30 when the page first shows the grid, and where it was after the month list.
 
+use super::appointment::{use_editor, EditorRequest};
 use crate::pages::Shared;
 use chrono::{Datelike, Weekday};
 use dioxus::prelude::*;
 use postaci_core::calendar::entry::CalendarEntry;
+use postaci_core::calendar::drag::slot_at;
 use postaci_core::calendar::format::StatusKind;
 use postaci_core::calendar::layout::{all_day_indices, block_text, layout_day, now_line_top, Block, HOUR_HEIGHT, MORNING_TOP};
 use postaci_core::calendar::month::{column_header, first_day_of_week};
@@ -54,6 +56,7 @@ pub fn use_minute(calendar: &Shared<CalendarViewModel>) -> Signal<u64> {
 #[component]
 pub fn WeekGrid(calendar: Shared<CalendarViewModel>, state: Rc<CalendarState>, scroll: Signal<Option<f64>>) -> Element {
     let tick = use_minute(&calendar);
+    let editor = use_editor();
     let _ = tick();
     let now = calendar.session().clock.now();
     let zone = now.timezone();
@@ -109,7 +112,17 @@ pub fn WeekGrid(calendar: Shared<CalendarViewModel>, state: Rc<CalendarState>, s
                             let blocks = layout_day(&events, day, zone);
                             rsx! {
                                 div { key: "{day}", class: "{class}",
-                                    for _ in 0..24 { div { class: "wg-hour" } }
+                                    // A double click on a free time opens a new event at that half hour.
+                                    for h in 0..24 {
+                                        div { class: "wg-hour",
+                                            ondoubleclick: move |e: MouseEvent| {
+                                                let y = f64::from(h) * HOUR_HEIGHT + e.element_coordinates().y;
+                                                if let Some(editor) = editor {
+                                                    editor.open(EditorRequest::New { start: day.and_time(slot_at(y)) });
+                                                }
+                                            },
+                                        }
+                                    }
                                     for b in blocks {
                                         Chip { calendar: calendar.clone(), entry: state.events[b.index].clone(), selected: state.selected.clone(),
                                             style: block_style(&b), height: Some(b.height), zone }
@@ -141,10 +154,21 @@ fn Chip(calendar: Shared<CalendarViewModel>, entry: CalendarEntry, selected: Opt
     let style = format!("{style};opacity:{}", entry.opacity(&now));
     let name = entry.accessible_name(&now);
     let id = entry.event.item_id.id.clone();
-    let when = if entry.has_location() { format!("{} · {}", entry.start_text(zone), entry.location()) } else { entry.start_text(zone) };
+    let editing = id.clone();
+    let edit = calendar.0.as_ref().clone();
+    let editor = use_editor();
+    let when =if entry.has_location() { format!("{} · {}", entry.start_text(zone), entry.location()) } else { entry.start_text(zone) };
     rsx! {
         button { class: "{class}", style: "{style}", title: "{name}", "aria-label": "{name}", "aria-pressed": "{on}",
             onclick: move |_| { let c = calendar.clone(); let id = id.clone(); spawn(async move { c.select(Some(&id)).await; }); },
+            // Selects it and opens the editor once its details are in.
+            ondoubleclick: move |e: MouseEvent| {
+                e.stop_propagation();
+                if let Some(editor) = editor {
+                    let (c, id) = (edit.clone(), editing.clone());
+                    spawn(async move { editor.edit_when_loaded(c, id).await });
+                }
+            },
             span { class: if show_time { "blk-subject wrap" } else { "blk-subject" }, style: "-webkit-line-clamp:{lines}", {entry.subject()} }
             if show_time { span { class: "blk-when", "{when}" } }
         }

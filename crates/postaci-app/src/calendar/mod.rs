@@ -3,6 +3,7 @@
 //! meeting is cancelled and before a recurring event is deleted.
 
 pub mod agenda;
+pub mod appointment;
 pub mod detail;
 pub mod dialogs;
 pub mod fields;
@@ -17,6 +18,7 @@ use crate::mail::{Asker, ConfirmDialog, Splitter};
 use crate::pages::Shared;
 use crate::shortcuts::{self, CalendarCommand, Focus, KeyPress};
 use agenda::AgendaCard;
+use appointment::{AppointmentDialog, Editor, EditorRequest};
 use detail::DetailPane;
 use dialogs::ScopeDialog;
 use dioxus::prelude::*;
@@ -61,6 +63,8 @@ pub fn CalendarPage(calendar: Shared<CalendarViewModel>) -> Element {
     let state = use_model(calendar.state());
     let prefs = use_model(&calendar.session().preferences);
     let mut focus = use_signal(|| Focus::Other);
+    // The event dialog: the grid and the details open it through the context.
+    let editor = use_context_provider(|| Editor(Signal::new(Option::<EditorRequest>::None)));
 
     // The questions: before cancelling a meeting (yes/no), and this occurrence or the series.
     let mut question = use_signal(|| Option::<(Confirmation, oneshot::Sender<bool>)>::None);
@@ -126,6 +130,7 @@ pub fn CalendarPage(calendar: Shared<CalendarViewModel>) -> Element {
                 CalendarCommand::Undo if c.state().read(|s| s.undo.is_some()) => {
                     spawn(async move { c.undo().await });
                 }
+                CalendarCommand::NewEvent => editor.open_new(&c),
                 _ => return,
             }
             e.prevent_default();
@@ -150,8 +155,9 @@ pub fn CalendarPage(calendar: Shared<CalendarViewModel>) -> Element {
                 });
             },
             aside { class: "cal-side", "data-pane": "month", "aria-label": text(S::Calendar_MonthPane),
-                // As on Windows: there, but the event dialog comes with its stage (4b).
-                button { class: "btn accent new-event", disabled: true, Icon { name: "plus", size: 16 } {text(S::Calendar_NewEvent)} }
+                button { class: "btn accent new-event",
+                    onclick: { let c = calendar.clone(); move |_| editor.open_new(&c) },
+                    Icon { name: "plus", size: 16 } {text(S::Calendar_NewEvent)} }
                 MiniMonth { calendar: calendar.clone() }
             }
             Splitter { column: SIDEBAR, width: sidebar_w, label: text(S::Calendar_MonthPane),
@@ -188,6 +194,9 @@ pub fn CalendarPage(calendar: Shared<CalendarViewModel>) -> Element {
                         let _ = answer.send(yes);
                     }
                 } }
+            }
+            if let Some(request) = editor.0() {
+                AppointmentDialog { calendar: calendar.clone(), request, on_close: move |_| editor.0.clone().set(None) }
             }
             if let Some(((title, asked), _)) = &*scope_question.read() {
                 ScopeDialog { title: title.clone(), question: asked.clone(), on_answer: move |scope: Option<RecurrenceScope>| {
