@@ -1,6 +1,7 @@
 //! The calendar page (C# `CalendarViewModel` and its helpers): its texts, the hour grid's layout, the small month,
 //! the events and their details, and the meeting band of the mail page.
 
+pub mod availability;
 pub mod band;
 pub mod entry;
 pub mod form;
