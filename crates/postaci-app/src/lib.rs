@@ -3,6 +3,7 @@
 
 pub mod args;
 pub mod bind;
+pub mod calendar;
 pub mod compose;
 pub mod desktop;
 pub mod font;
@@ -124,6 +125,75 @@ mod tests {
     #[test]
     fn the_drop_overlay_is_dashed_in_the_accent() {
         assert!(rule(".drop-overlay").contains("dashed var(--accent)"));
+    }
+
+    #[test]
+    fn the_small_month_marks_busy_days_with_the_unread_color() {
+        assert!(rule(".mm-dot").contains("background:var(--unread)"));
+        assert!(rule(".mm-day.today .mm-dot").contains("background:var(--on-accent)"));
+        assert_eq!(px(".mm-dot", "width:"), 4.0);
+    }
+
+    #[test]
+    fn blocks_take_a_light_tint_of_their_status() {
+        assert!(rule(".blk.busy").contains("background:color-mix(in srgb,var(--status-busy) 20%,transparent)"));
+        assert!(rule(".blk.busy.on").contains("background:color-mix(in srgb,var(--status-busy) 40%,transparent)"));
+        for status in ["tentative", "away", "free", "cancelled"] {
+            assert!(rule(&format!(".blk.{status}")).contains(&format!("var(--status-{status}) 20%")), "{status}");
+            assert!(rule(&format!(".blk.{status}.on")).contains(&format!("var(--status-{status}) 40%")), "{status}");
+        }
+    }
+
+    #[test]
+    fn blocks_have_a_3_px_strip_of_their_status_and_the_selected_one_a_2_px_frame() {
+        // C# WeekGridView: BorderThickness(3,0,0,0) in the status color; SelectedEventChipStyle a 2 px text-colored frame.
+        for status in ["busy", "tentative", "away", "free", "cancelled"] {
+            assert!(rule(&format!(".blk.{status}")).contains(&format!("box-shadow:inset 3px 0 0 var(--status-{status})")), "{status}");
+            assert!(rule(&format!(".blk.{status}.on")).contains("box-shadow:inset 0 0 0 2px var(--text)"), "{status}");
+        }
+    }
+
+    #[test]
+    fn the_now_line_takes_its_palette_color() {
+        assert!(rule(".now-line").contains("background:var(--now-line)"));
+        assert!(rule(".now-dot").contains("background:var(--now-line)"));
+        assert_eq!(px(".now-dot", "width:"), 10.0);
+        assert_eq!(px(".now-dot", "height:"), 10.0);
+        assert_eq!(px(".now-line", "height:"), 2.0);
+    }
+
+    #[test]
+    fn the_hours_are_48_px_and_the_time_column_60_px() {
+        assert_eq!(px(".wg-hour", "height:"), 48.0);
+        assert_eq!(px(".wg-body-inner", "height:"), 24.0 * 48.0);
+        assert!(rule(".wg").contains("--time-col:60px"));
+    }
+
+    #[test]
+    fn the_agenda_strip_is_4_px_and_its_time_column_96_px() {
+        assert!(rule(".al-row").contains("grid-template-columns:4px 96px minmax(0,1fr)"));
+    }
+
+    #[test]
+    fn every_attendance_kind_has_its_colors() {
+        assert!(rule(".att-dot.accepted").contains("background:var(--success)"));
+        assert!(rule(".att-dot.tentative").contains("background:var(--status-tentative)"));
+        assert!(rule(".att-dot.noresponse").contains("background:var(--muted)"));
+        assert!(rule(".att-dot.declined").contains("background:var(--importance)"));
+    }
+
+    #[test]
+    fn the_calendar_page_is_44_px() {
+        assert_eq!(px(".cal-leaf", "width:"), 44.0);
+    }
+
+    #[test]
+    fn the_calendar_columns_have_their_limits() {
+        use crate::calendar::{DETAIL, SIDEBAR};
+        assert_eq!((SIDEBAR.default, SIDEBAR.min, SIDEBAR.max), (316.0, 264.0, 480.0));
+        assert_eq!((DETAIL.default, DETAIL.min, DETAIL.max), (400.0, 280.0, 900.0));
+        assert_eq!(SIDEBAR.restored(0), 316.0);
+        assert_eq!(DETAIL.restored(0), 400.0);
     }
 
     #[test]

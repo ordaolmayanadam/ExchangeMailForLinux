@@ -1,5 +1,6 @@
 //! The mail page (C# `MainViewModel`): its folders, its list, what is selected and what the reading pane shows.
 
+use crate::calendar::band::{self, is_meeting_message, MeetingBand, MeetingReply};
 use crate::compose::view_model::{ComposeEvent, ComposeTarget, ComposeViewModel};
 use crate::diagnostics;
 use crate::error_text::{describe, kind};
@@ -60,6 +61,8 @@ pub enum MailEvent {
     NewMailArrived(Vec<MailSummary>),
     /// The server refused the password while signed in: nothing more is sent; the app asks for it again. Sent once.
     PasswordRefused,
+    /// "Takvimde göster" on a meeting message: the calendar opens on the meeting's calendar item (none: its day).
+    ShowInCalendar { item_id: String, start: Time },
 }
 
 /// The mail page. Cloning shares it; its work runs on the tokio runtime and lands in [`MailState`].
@@ -105,6 +108,8 @@ struct Work {
     known_inbox_ids: Option<HashSet<String>>,
     polling: bool,
     poll_again: bool,
+    /// A meeting band command (an answer, taking a meeting off the calendar) is under way.
+    answering_meeting: bool,
     /// A check found the list loading: it runs again once the list is there.
     poll_after_load: bool,
     check_error: Option<String>,
@@ -116,19 +121,6 @@ struct KnownThread {
     last_delivery: Time,
     messages: Vec<ThreadMessage>,
     used: u64,
-}
-
-fn starts_with_ignore_case(s: &str, prefix: &str) -> bool {
-    s.get(..prefix.len()).is_some_and(|p| p.eq_ignore_ascii_case(prefix))
-}
-
-/// A message whose band shows a meeting: never kept or read ahead, as its calendar can change without it.
-fn is_meeting_message(item_class: &str) -> bool {
-    const RESPONSE: &str = "IPM.Schedule.Meeting.Resp.";
-    starts_with_ignore_case(item_class, "IPM.Schedule.Meeting.Request")
-        || starts_with_ignore_case(item_class, "IPM.Schedule.Meeting.Canceled")
-        || (starts_with_ignore_case(item_class, RESPONSE)
-            && ["Pos", "Tent", "Neg"].iter().any(|k| starts_with_ignore_case(&item_class[RESPONSE.len()..], k)))
 }
 
 /// What the reading pane shows for a row, as kept: a single message by its id and change key (a change on the
@@ -781,6 +773,7 @@ impl MainViewModel {
         let Some(row) = row else {
             self.inner.state.update(|s| {
                 s.current = None;
+                s.invitation = None;
                 s.is_loading_message = false;
             });
             return;
@@ -789,6 +782,7 @@ impl MainViewModel {
         let kept = reading.as_ref().and_then(|k| self.work().reading.get(k));
         self.inner.state.update(|s| match &kept {
             Some(entry) => {
+                s.invitation = None; // meeting messages are never kept
                 s.current = Some(self.detail_view(entry.detail.clone(), entry.thread.clone()));
                 s.is_loading_message = false;
                 s.is_offline = false;
@@ -811,7 +805,7 @@ impl MainViewModel {
             wait_done(coming).await;
             let kept = reading.as_ref().and_then(|k| self.work().reading.get(k));
             let loaded = match kept {
-                Some(entry) => Ok((entry.detail, entry.thread)),
+                Some(entry) => Ok((entry.detail, entry.thread, None)),
                 None => {
                     needs_mark = false; // marked alongside
                     self.read_from_server(&row, folder.as_deref()).await
@@ -821,7 +815,9 @@ impl MainViewModel {
                 return;
             }
             match loaded {
-                Ok((detail, thread)) => self.inner.state.update(|s| {
+                // The band first, so it shows complete with the message rather than filling in.
+                Ok((detail, thread, meeting)) => self.inner.state.update(|s| {
+                    s.invitation = meeting;
                     s.current = Some(self.detail_view(detail, thread));
                     s.is_loading_message = false;
                     s.is_offline = false;
@@ -829,6 +825,7 @@ impl MainViewModel {
                 Err(e) => {
                     self.inner.state.update(|s| {
                         s.current = None;
+                        s.invitation = None;
                         s.is_loading_message = false;
                     });
                     self.show_load_error(&e, Some(fmt(S::Mail_OpenFailed, &[&describe(&e)])));
@@ -858,19 +855,53 @@ impl MainViewModel {
         }
     }
 
-    /// Reads a row's message, marking it read alongside when that is the setting, and keeps it.
-    async fn read_from_server(&self, row: &MessageItemViewModel, folder: Option<&str>) -> Result<(MailDetail, Option<Vec<ThreadMessage>>), EwsError> {
+    /// Reads a row's message, marking it read alongside when that is the setting, and keeps it. A meeting message's
+    /// meeting comes with it (none when it is no meeting message, or its meeting could not be read).
+    async fn read_from_server(
+        &self,
+        row: &MessageItemViewModel,
+        folder: Option<&str>,
+    ) -> Result<(MailDetail, Option<Vec<ThreadMessage>>, Option<MeetingBand>), EwsError> {
         // A conversation's messages are read first, so the reply target is known.
         let (id, thread) = self.resolve_conversation(row, folder).await?;
         let key = row.key();
-        let ((), detail) = tokio::join!(self.mark_when_selected(&key), self.client().get_item(&id));
+        // The meeting is read alongside the message when the row already says it is one.
+        let early = async {
+            match is_meeting_message(&row.summary.item_class) {
+                true => Some(self.meeting_band(&id, &row.summary.item_class, row.summary.from.as_ref()).await),
+                false => None,
+            }
+        };
+        let ((), detail, early) = tokio::join!(self.mark_when_selected(&key), self.client().get_item(&id), early);
         let detail = detail?;
         let meeting = detail.item_class.as_deref().is_some_and(is_meeting_message);
+        let band = match (early, detail.item_class.as_deref().filter(|_| meeting)) {
+            (Some(band), _) => band,
+            (None, Some(class)) => self.meeting_band(&id, class, detail.from.as_ref()).await,
+            (None, None) => None,
+        };
         // Kept under the key it has now: marking it read may have changed it meanwhile.
         if !meeting && let Some(now) = self.inner.state.read(|s| s.row(&key).and_then(|r| reading_key(r, folder))) {
             self.work().reading.put(&now, Entry { detail: detail.clone(), thread: thread.clone(), inline_images: Vec::new() });
         }
-        Ok((detail, thread))
+        Ok((detail, thread, band))
+    }
+
+    /// A meeting message's meeting and the calendar in its time; `from` sent it (for an answer, who answered).
+    async fn meeting_band(&self, id: &ItemId, class: &str, from: Option<&postaci_ews::model::MailboxAddress>) -> Option<MeetingBand> {
+        let read = async {
+            let Some(meeting) = self.client().get_meeting_invitation(id).await? else { return Ok(None) };
+            let calendar = self.client().find_appointments(meeting.start, meeting.end).await?;
+            let reply = band::reply_response_of(class).map(|response| MeetingReply { responder: from.map(|f| f.display().to_owned()).unwrap_or_default(), response });
+            Ok::<_, EwsError>(Some(MeetingBand::new(meeting, &calendar, band::is_cancellation(class), reply)))
+        };
+        match read.await {
+            Ok(band) => band,
+            Err(e) => {
+                diagnostics::log("Reading a meeting invitation's meeting", kind(&e));
+                None
+            }
+        }
     }
 
     /// For a conversation: all its messages for the reading pane, and the message replies go to — the newest one

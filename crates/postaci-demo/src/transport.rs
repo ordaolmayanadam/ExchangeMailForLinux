@@ -1,7 +1,7 @@
 //! The demo's EWS server, in memory (C# `DemoEwsHandler`, `DemoOutage`): reading, marking read, moving, deleting,
 //! marking or emptying a whole folder change the mailbox; the streaming connection reports arriving mail.
 
-use crate::mailbox::{DemoAttachment, DemoMailbox, DemoMessage, DemoPerson};
+use crate::mailbox::{DemoAttachment, DemoEvent, DemoMailbox, DemoMessage, DemoPerson};
 use postaci_core::message_html::encode;
 use crate::photo::photo_for;
 use async_trait::async_trait;
@@ -184,6 +184,7 @@ impl Server<'_> {
     fn answer(&mut self, op: &El) -> El {
         let name = op.local().to_owned();
         let ids = |list: &str| -> Vec<String> { op.get(ns::M, list).map(|l| l.elements().map(id).collect()).unwrap_or_default() };
+        let keys = |this: &Self, list: &str| -> Vec<String> { op.get(ns::M, list).map(|l| l.elements().map(|e| this.item_key(e)).collect()).unwrap_or_default() };
         match name.as_str() {
             "GetFolder" => response(&name, ids("FolderIds").iter().map(|f| self.get_folder(f)).collect()),
             "FindFolder" => {
@@ -191,7 +192,7 @@ impl Server<'_> {
                 response(&name, vec![success(&name).child(m("RootFolder").attr("IncludesLastItemInRange", "true").child(t("Folders").children(folders)))])
             }
             "FindItem" => response(&name, vec![self.find_item(op)]),
-            "GetItem" => response(&name, ids("ItemIds").iter().map(|i| self.get_item(i)).collect()),
+            "GetItem" => response(&name, keys(self, "ItemIds").iter().map(|i| self.get_item(i)).collect()),
             "FindConversation" => self.find_conversation(op),
             "GetConversationItems" => {
                 let conversations: Vec<String> = op
@@ -206,7 +207,7 @@ impl Server<'_> {
             }
             "DeleteItem" => {
                 let hard = op.attr_value("DeleteType") == Some("HardDelete");
-                response(&name, ids("ItemIds").iter().map(|i| self.delete_item(i, hard)).collect())
+                response(&name, keys(self, "ItemIds").iter().map(|i| self.delete_item(i, hard)).collect())
             }
             "MoveItem" => {
                 let target = op.get(ns::M, "ToFolderId").and_then(|f| f.elements().next()).map(id).unwrap_or_default();
@@ -234,6 +235,10 @@ impl Server<'_> {
             ),
             "GetAttachment" => response(&name, ids("AttachmentIds").iter().map(|a| self.get_attachment(a)).collect()),
             "CreateItem" => {
+                let first = op.get(ns::M, "Items").and_then(|i| i.elements().next());
+                if let Some(answer) = first.filter(|a| matches!(a.local(), "AcceptItem" | "TentativelyAcceptItem" | "DeclineItem" | "RemoveItem")) {
+                    return response(&name, vec![self.respond(answer)]);
+                }
                 let answer = self.create_item(op);
                 response(&name, vec![answer])
             }
@@ -259,13 +264,20 @@ impl Server<'_> {
             ),
             "SetUserOofSettingsRequest" => m("SetUserOofSettingsResponse").child(response_message("ResponseMessage")),
             "Subscribe" => response(&name, vec![success(&name).child(m("SubscriptionId").text("demo-subscription")).child(m("Watermark").text("demo"))]),
-            // The calendar's reminders come with the calendar: none for now.
+            // The calendar's reminders come with the reminders' stage: none for now.
             "GetReminders" => m("GetRemindersResponse").attr("ResponseClass", "Success").child(m("ResponseCode").text("NoError")).child(m("Reminders")),
             _ => response(&name, vec![error(&name, "ErrorInvalidOperation", &format!("The demo mailbox does not support {name}."))]),
         }
     }
 
     fn get_folder(&self, folder_id: &str) -> El {
+        if folder_id == "calendar" {
+            let folder = t("CalendarFolder")
+                .child(t("FolderId").attr("Id", "calendar").attr("ChangeKey", "demo"))
+                .child(t("FolderClass").text("IPF.Appointment"))
+                .child(t("DisplayName").text(if self.mailbox.turkish() { "Takvim" } else { "Calendar" }));
+            return success("GetFolder").child(m("Folders").child(folder));
+        }
         let key = if folder_id == "msgfolderroot" { "root" } else { folder_id };
         match self.mailbox.folder(key) {
             Some(f) => success("GetFolder").child(m("Folders").child(self.folder_element(&f.id))),
@@ -287,8 +299,18 @@ impl Server<'_> {
 
     fn find_item(&self, op: &El) -> El {
         let parent = op.get(ns::M, "ParentFolderIds").and_then(|p| p.elements().next()).map(id).unwrap_or_default();
-        // The calendar and the contacts come with their stages: empty for now.
-        if op.get(ns::M, "CalendarView").is_some() || parent == "contacts" {
+        if let Some(view) = op.get(ns::M, "CalendarView") {
+            let date = |key: &str| view.attr_value(key).and_then(|v| DateTime::parse_from_rfc3339(v).ok());
+            let (Some(start), Some(end)) = (date("StartDate"), date("EndDate")) else {
+                return error("FindItem", "ErrorInvalidRequest", "The calendar view needs a start and an end.");
+            };
+            let events: Vec<El> = self.mailbox.events.iter().filter(|e| e.start < end && e.end > start).map(|e| self.event_element(e)).collect();
+            return success("FindItem").child(
+                m("RootFolder").attr("TotalItemsInView", events.len().to_string()).attr("IncludesLastItemInRange", "true").child(t("Items").children(events)),
+            );
+        }
+        // The contacts come with their stage: empty for now.
+        if parent == "contacts" {
             return success("FindItem").child(
                 m("RootFolder").attr("TotalItemsInView", "0").attr("IncludesLastItemInRange", "true").child(t("Items")),
             );
@@ -310,10 +332,105 @@ impl Server<'_> {
     }
 
     fn get_item(&self, item: &str) -> El {
-        match self.mailbox.messages.iter().find(|m| m.id == item) {
-            Some(message) => success("GetItem").child(m("Items").child(self.message_element(message, true))),
-            None => error("GetItem", "ErrorItemNotFound", "The item does not exist."),
+        if let Some(message) = self.mailbox.messages.iter().find(|m| m.id == item) {
+            return success("GetItem").child(m("Items").child(self.message_element(message, true)));
         }
+        if let Some(event) = self.mailbox.events.iter().find(|e| e.id == item).cloned().or_else(|| self.series_master(item)) {
+            return success("GetItem").child(m("Items").child(self.event_element(&event)));
+        }
+        error("GetItem", "ErrorItemNotFound", "The item does not exist.")
+    }
+
+    /// The id an element names: an item's own id, or for a RecurringMasterItemId the series of the occurrence, whose
+    /// first occurrence stands for the series (as Exchange's recurring master does).
+    fn item_key(&self, element: &El) -> String {
+        if element.local() != "RecurringMasterItemId" {
+            return id(element);
+        }
+        let occurrence = element.attr_value("OccurrenceId").unwrap_or_default();
+        match self.mailbox.events.iter().find(|e| e.id == occurrence).and_then(|e| e.series_id.as_ref()) {
+            Some(series) => format!("{SERIES_PREFIX}{series}"),
+            None => String::new(),
+        }
+    }
+
+    /// The series' first occurrence, under the series' own id.
+    fn series_master(&self, key: &str) -> Option<DemoEvent> {
+        let series = key.strip_prefix(SERIES_PREFIX)?;
+        let first = self.mailbox.events.iter().filter(|e| e.series_id.as_deref() == Some(series)).min_by_key(|e| e.start)?;
+        Some(DemoEvent { id: key.to_owned(), ..first.clone() })
+    }
+
+    fn event_element(&self, e: &DemoEvent) -> El {
+        let attendees = (!e.attendees.is_empty()).then(|| {
+            // Your own row carries your answer; the others' vary a little.
+            t("RequiredAttendees").children(e.attendees.iter().enumerate().map(|(i, p)| {
+                let answer = if *p == self.mailbox.me { e.my_response } else if i % 3 == 2 { "Tentative" } else { "Accept" };
+                t("Attendee").child(self.mailbox_element(p)).child(t("ResponseType").text(answer))
+            }))
+        });
+        t("CalendarItem")
+            .child(item_id(&e.id))
+            .child(t("Subject").text(e.subject.clone()))
+            .child(t("Body").attr("BodyType", "HTML").text(e.body_html.clone()))
+            .child(t("ReminderIsSet").text((!e.is_all_day).to_string()))
+            .child(t("ReminderMinutesBeforeStart").text("15"))
+            .child(t("Start").text(utc(&e.start)))
+            .child(t("End").text(utc(&e.end)))
+            .child(t("IsAllDayEvent").text(e.is_all_day.to_string()))
+            .child(t("LegacyFreeBusyStatus").text(e.free_busy))
+            .child(t("Location").text(e.location.clone()))
+            .child(t("IsMeeting").text((!e.attendees.is_empty()).to_string()))
+            .child(t("IsCancelled").text(e.is_cancelled.to_string()))
+            .child(t("IsRecurring").text(e.is_recurring().to_string()))
+            .child(t("MyResponseType").text(e.my_response))
+            .child(t("Organizer").child(self.mailbox_element(&e.organizer)))
+            .opt(attendees)
+    }
+
+    /// An invitation's, cancellation's or answer's meeting, as Exchange gives it on the message: when, where, and its
+    /// calendar item.
+    fn meeting_fields(&self, msg: &DemoMessage) -> Vec<El> {
+        let Some(e) = msg.meeting_event_id.as_ref().and_then(|m| self.mailbox.events.iter().find(|e| &e.id == m)) else { return Vec::new() };
+        vec![
+            t("AssociatedCalendarItemId").attr("Id", e.id.clone()).attr("ChangeKey", "demo"),
+            t("Start").text(utc(&e.start)),
+            t("End").text(utc(&e.end)),
+            t("IsAllDayEvent").text(e.is_all_day.to_string()),
+            t("Location").text(e.location.clone()),
+            t("Organizer").child(self.mailbox_element(&e.organizer)),
+        ]
+    }
+
+    /// Answers an invitation or a meeting in the calendar: the meeting takes the answer (a declined one leaves the
+    /// calendar) and, as Exchange does, an invitation moves to Deleted Items. A cancellation's RemoveItem takes its
+    /// meeting off the calendar.
+    fn respond(&mut self, answer: &El) -> El {
+        self.mailbox.answers_sent += 1;
+        let reference = answer.get(ns::T, "ReferenceItemId").map(id).unwrap_or_default();
+        let invitation = self.mailbox.messages.iter().position(|m| m.id == reference);
+        let event_id = match invitation {
+            Some(i) => self.mailbox.messages[i].meeting_event_id.clone(),
+            None if self.mailbox.events.iter().any(|e| e.id == reference) => Some(reference),
+            None => return error("CreateItem", "ErrorItemNotFound", "The item does not exist."),
+        };
+        if let Some(at) = event_id.and_then(|e| self.mailbox.events.iter().position(|x| x.id == e)) {
+            match answer.local() {
+                "DeclineItem" | "RemoveItem" => {
+                    self.mailbox.events.remove(at);
+                }
+                kind => {
+                    let accept = kind == "AcceptItem";
+                    let event = &mut self.mailbox.events[at];
+                    event.my_response = if accept { "Accept" } else { "Tentative" };
+                    event.free_busy = if accept { "Busy" } else { "Tentative" };
+                }
+            }
+        }
+        if let Some(i) = invitation {
+            self.mailbox.messages[i].folder_id = "deleteditems".into();
+        }
+        success("CreateItem").child(m("Items"))
     }
 
     fn update_item(&mut self, change: &El) -> El {
@@ -334,12 +451,24 @@ impl Server<'_> {
                 self.mailbox.messages[at].folder_id = "deleteditems".into();
             }
         }
+        let series = item.strip_prefix(SERIES_PREFIX);
+        self.mailbox.events.retain(|e| e.id != item && (series.is_none() || e.series_id.as_deref() != series));
         success("DeleteItem")
     }
 
     fn move_item(&mut self, item: &str, folder_id: &str) -> El {
         if let Some(message) = self.mailbox.messages.iter_mut().find(|m| m.id == item) {
             message.folder_id = folder_id.into();
+        } else if let Some(at) = self.mailbox.events.iter().position(|e| e.id == item).filter(|_| folder_id == "deleteditems") {
+            // A single event deleted to Deleted Items, and back to the calendar (Undo).
+            let event = self.mailbox.events.remove(at);
+            self.mailbox.deleted_events.push(event);
+            return success("MoveItem").child(m("Items").child(t("CalendarItem").child(item_id(item))));
+        } else if let Some(at) = self.mailbox.deleted_events.iter().position(|e| e.id == item).filter(|_| folder_id == "calendar") {
+            let event = self.mailbox.deleted_events.remove(at);
+            self.mailbox.events.push(event);
+            self.mailbox.events.sort_by_key(|e| e.start);
+            return success("MoveItem").child(m("Items").child(t("CalendarItem").child(item_id(item))));
         }
         success("MoveItem").child(m("Items").child(t("Message").child(item_id(item))))
     }
@@ -390,6 +519,7 @@ impl Server<'_> {
             .child(t("ToRecipients").children(msg.to.iter().map(|p| self.mailbox_element(p))))
             .opt((!msg.cc.is_empty()).then(|| t("CcRecipients").children(msg.cc.iter().map(|p| self.mailbox_element(p)))))
             .child(t("IsRead").text(msg.is_read.to_string()))
+            .children(self.meeting_fields(msg))
     }
 
     fn find_conversation(&self, op: &El) -> El {
@@ -551,6 +681,7 @@ impl Server<'_> {
             item_class: "IPM.Note".into(),
             body_html: body,
             attachments: files,
+            meeting_event_id: None,
         };
         let id = draft.id.clone();
         self.mailbox.messages.push(draft);
@@ -702,6 +833,8 @@ impl Server<'_> {
     }
 }
 
+const SERIES_PREFIX: &str = "series:";
+
 fn prefixed(prefix: &str, subject: &str) -> String {
     if subject.to_lowercase().starts_with(&prefix.to_lowercase()) { subject.to_owned() } else { format!("{prefix}{subject}") }
 }
@@ -810,6 +943,9 @@ mod tests {
     use postaci_core::strings::Lang;
     use postaci_ews::model::{MailboxEventKind, WellKnownFolder};
     use postaci_ews::EwsError;
+    use crate::mailbox::DemoEvent;
+    use chrono::FixedOffset;
+    use postaci_ews::model::{FreeBusyStatus, ItemId, MeetingResponse, ResponseType};
 
     fn now() -> DateTime<Local> {
         Local.with_ymd_and_hms(2026, 10, 28, 10, 0, 0).unwrap()
@@ -817,6 +953,126 @@ mod tests {
 
     fn demo(lang: Lang) -> DemoTransport {
         DemoTransport::new(DemoMailbox::new(lang, now()))
+    }
+
+    fn week(from: (i32, u32, u32)) -> (DateTime<FixedOffset>, DateTime<FixedOffset>) {
+        let start = Local.with_ymd_and_hms(from.0, from.1, from.2, 0, 0, 0).unwrap().fixed_offset();
+        (start, start + chrono::Duration::days(7))
+    }
+
+    #[test]
+    fn the_working_week_lies_in_the_week_the_calendar_shows() {
+        use chrono::{Datelike, Weekday};
+        // A Sunday: in en-US it starts a new week, in tr-TR it ends one.
+        let sunday = Local.with_ymd_and_hms(2026, 11, 1, 10, 0, 0).unwrap();
+        for (first_day, week_start) in [(Weekday::Sun, (2026, 11, 1)), (Weekday::Mon, (2026, 10, 26))] {
+            let mailbox = DemoMailbox::with_week_start(Lang::En, sunday, first_day);
+            let (start, end) = week(week_start);
+            let shown: Vec<&DemoEvent> = mailbox.events.iter().filter(|e| e.start >= start && e.start < end).collect();
+            // The working week, Monday to Friday, is all on screen.
+            assert!(shown.iter().any(|e| e.subject == "Campaign planning" && e.start.weekday() == Weekday::Mon), "{first_day:?}");
+            assert!(shown.iter().any(|e| e.subject == "Routing demo" && e.start.weekday() == Weekday::Fri), "{first_day:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_calendar_week_is_filled() {
+        let client = demo(Lang::Tr).client();
+        let (start, end) = week((2026, 10, 26));
+        let events = client.find_appointments(start, end).await.unwrap();
+        assert!(events.len() >= 10, "{}", events.len());
+        assert!(events.iter().any(|e| e.is_all_day));
+        assert!(events.iter().any(|e| e.is_recurring));
+        assert!(events.windows(2).all(|w| w[0].start <= w[1].start));
+        let next = client.find_appointments(end, end + chrono::Duration::days(7)).await.unwrap();
+        assert!(next.iter().any(|e| e.is_cancelled && e.subject == "İptal edildi: Tedarikçi değerlendirmesi"));
+        let quick = events.iter().find(|e| e.subject == "Hızlı görüşme").unwrap();
+        let detail = client.get_appointment(&quick.item_id).await.unwrap();
+        assert!(detail.body.contains("https://jitsi.kuzeylojistik.example/rota-planlama"));
+        assert_eq!(detail.required_attendees.len(), 1);
+        let meeting = events.iter().find(|e| e.subject == "Operasyon toplantısı").unwrap();
+        assert!(meeting.is_meeting);
+        let detail = client.get_appointment(&meeting.item_id).await.unwrap();
+        let me = detail.required_attendees.iter().find(|a| a.mailbox.name.as_deref() == Some("Deniz Kaya")).unwrap();
+        assert_eq!(me.response, ResponseType::Accept);
+        assert!(detail.body.contains("sevkiyat performansı"));
+    }
+
+    #[tokio::test]
+    async fn a_meeting_message_carries_its_meeting() {
+        let transport = demo(Lang::Tr);
+        let client = transport.client();
+        let invitation = transport.mailbox().messages.iter().find(|m| m.item_class == "IPM.Schedule.Meeting.Request").unwrap().clone();
+        let meeting = client.get_meeting_invitation(&ItemId::new(invitation.id, None)).await.unwrap().unwrap();
+        assert_eq!(meeting.location, "Toplantı Odası 2");
+        assert_eq!(meeting.start, Local.with_ymd_and_hms(2026, 10, 29, 10, 0, 0).unwrap().fixed_offset());
+        assert_eq!(meeting.organizer.unwrap().name.as_deref(), Some("Can Öztürk"));
+        let calendar_item = meeting.calendar_item_id.unwrap();
+        assert_eq!(client.get_appointment(&calendar_item).await.unwrap().event.subject, "Müşteri hazırlığı");
+    }
+
+    #[tokio::test]
+    async fn answering_the_invitation_files_it_and_the_meeting_takes_the_answer() {
+        let transport = demo(Lang::Tr);
+        let client = transport.client();
+        let invitation = transport.mailbox().messages.iter().find(|m| m.item_class == "IPM.Schedule.Meeting.Request").unwrap().clone();
+        client.respond_to_meeting(&ItemId::new(invitation.id.clone(), None), MeetingResponse::Tentative, true).await.unwrap();
+        {
+            let mailbox = transport.mailbox();
+            assert_eq!(mailbox.messages.iter().find(|m| m.id == invitation.id).unwrap().folder_id, "deleteditems");
+            let meeting = mailbox.events.iter().find(|e| Some(&e.id) == invitation.meeting_event_id.as_ref()).unwrap();
+            assert_eq!((meeting.my_response, meeting.free_busy), ("Tentative", "Tentative"));
+        }
+        // An event in the calendar takes the answer as well.
+        let (start, end) = week((2026, 10, 26));
+        let lunch = client.find_appointments(start, end).await.unwrap().into_iter().find(|e| e.subject == "Öğle yemeği").unwrap();
+        client.respond_to_meeting(&lunch.item_id, MeetingResponse::Accept, true).await.unwrap();
+        let after = client.get_appointment(&lunch.item_id).await.unwrap().event;
+        assert_eq!((after.my_response, after.free_busy), (ResponseType::Accept, FreeBusyStatus::Busy));
+    }
+
+    #[tokio::test]
+    async fn declining_takes_the_meeting_off_the_calendar() {
+        let transport = demo(Lang::Tr);
+        let client = transport.client();
+        let invitation = transport.mailbox().messages.iter().find(|m| m.item_class == "IPM.Schedule.Meeting.Request").unwrap().clone();
+        client.respond_to_meeting(&ItemId::new(invitation.id.clone(), None), MeetingResponse::Decline, false).await.unwrap();
+        let (start, end) = week((2026, 10, 26));
+        assert!(!client.find_appointments(start, end).await.unwrap().iter().any(|e| e.subject == "Müşteri hazırlığı"));
+        // A cancellation's "remove from calendar" takes the cancelled meeting off.
+        let cancellation = transport.mailbox().messages.iter().find(|m| m.item_class == "IPM.Schedule.Meeting.Canceled").unwrap().clone();
+        client.remove_meeting_from_calendar(&ItemId::new(cancellation.id, None)).await.unwrap();
+        assert!(!transport.mailbox().events.iter().any(|e| e.is_cancelled));
+    }
+
+    #[tokio::test]
+    async fn an_event_moved_to_deleted_items_comes_back() {
+        let transport = demo(Lang::Tr);
+        let client = transport.client();
+        let (start, end) = week((2026, 10, 26));
+        let budget = client.find_appointments(start, end).await.unwrap().into_iter().find(|e| e.subject == "Bütçe toplantısı").unwrap();
+        let moved = client.move_items_to(std::slice::from_ref(&budget.item_id), "deleteditems").await.unwrap();
+        assert_eq!(moved[0].as_ref().map(|i| i.id.as_str()), Some(budget.item_id.id.as_str()));
+        assert!(!client.find_appointments(start, end).await.unwrap().iter().any(|e| e.subject == "Bütçe toplantısı"));
+        client.move_items_to(std::slice::from_ref(&budget.item_id), "calendar").await.unwrap();
+        assert!(client.find_appointments(start, end).await.unwrap().iter().any(|e| e.subject == "Bütçe toplantısı"));
+        assert!(transport.mailbox().deleted_events.is_empty());
+    }
+
+    #[tokio::test]
+    async fn deleting_a_series_by_its_master_removes_every_occurrence() {
+        let transport = demo(Lang::Tr);
+        let client = transport.client();
+        let (start, _) = week((2026, 10, 26));
+        let two_weeks = start + chrono::Duration::days(14);
+        let occurrence = client.find_appointments(start, two_weeks).await.unwrap().into_iter().find(|e| e.subject == "Haftalık özet").unwrap();
+        let master = client.get_recurring_master(&occurrence.item_id).await.unwrap();
+        assert_eq!(master.event.start, occurrence.start); // the first occurrence stands for the series
+        assert_ne!(master.event.item_id.id, occurrence.item_id.id);
+        client.delete_appointment(&master.event.item_id, false).await.unwrap();
+        let left = client.find_appointments(start, two_weeks).await.unwrap();
+        assert!(!left.iter().any(|e| e.subject == "Haftalık özet"));
+        assert_eq!(left.iter().filter(|e| e.subject == "Operasyon toplantısı").count(), 2);
     }
 
     #[tokio::test]

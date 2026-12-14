@@ -1,0 +1,345 @@
+//! The calendar page against the demo mailbox (C# `DeleteUndoTests`' calendar rows).
+
+use crate::{DemoMailbox, DemoTransport, EWS_URL};
+use chrono::{Local, TimeZone};
+use postaci_core::calendar::view_model::CalendarViewModel;
+use postaci_core::clock::Clock;
+use postaci_core::mail::main::{Confirmation, ConfirmFn};
+use postaci_core::preferences::UserPreferences;
+use postaci_core::session::MailSession;
+use postaci_core::settings::AccountSettings;
+use postaci_core::strings::{fmt, text, Lang, S};
+use std::sync::{Arc, Mutex};
+
+type Asked = Arc<Mutex<Vec<(String, String)>>>;
+
+fn calendar() -> (CalendarViewModel, DemoTransport) {
+    let now = Local.with_ymd_and_hms(2026, 10, 28, 10, 0, 0).unwrap();
+    let demo = DemoTransport::new(DemoMailbox::new(Lang::Tr, now));
+    let account = AccountSettings { email: demo.mailbox().me.address.clone(), ews_url: EWS_URL.into(), ..AccountSettings::default() };
+    let session = MailSession::new(demo.client(), account, UserPreferences::default(), Clock::fixed(now.fixed_offset()));
+    (CalendarViewModel::new(Arc::new(session)), demo)
+}
+
+/// Records each question (its title and the button's text) and answers it.
+fn record(asked: &Asked, answer: bool) -> ConfirmFn {
+    let asked = asked.clone();
+    Arc::new(move |c: Confirmation| {
+        asked.lock().unwrap().push((c.title, c.confirm));
+        Box::pin(async move { answer })
+    })
+}
+
+async fn open(vm: &CalendarViewModel, subject: &str) {
+    let id = vm.state().read(|s| s.events.iter().find(|e| e.event.subject == subject).map(|e| e.event.item_id.id.clone())).unwrap();
+    vm.select(Some(&id)).await;
+    assert!(vm.state().read(|s| s.detail.is_some()), "{subject}");
+}
+
+fn listed(vm: &CalendarViewModel, subject: &str) -> bool {
+    vm.state().read(|s| s.events.iter().any(|e| e.event.subject == subject))
+}
+
+fn in_mailbox(demo: &DemoTransport, subject: &str) -> bool {
+    demo.mailbox().events.iter().any(|e| e.subject == subject)
+}
+
+#[tokio::test]
+async fn deleting_an_own_event_asks_nothing_and_undo_puts_it_back() {
+    let (vm, demo) = calendar();
+    let asked = Asked::default();
+    vm.set_confirm(record(&asked, true));
+    vm.initialize().await;
+    open(&vm, "Lojistik Fuarı").await;
+
+    vm.delete().await;
+
+    assert!(asked.lock().unwrap().is_empty());
+    assert!(!in_mailbox(&demo, "Lojistik Fuarı"));
+    assert!(!listed(&vm, "Lojistik Fuarı"));
+    assert_eq!(vm.state().read(|s| s.undo.clone()).map(|u| u.text), Some(fmt(S::Mail_UndoDeleted, &[&"Lojistik Fuarı"])));
+
+    vm.undo().await;
+
+    assert!(vm.state().read(|s| s.undo.is_none()));
+    assert!(in_mailbox(&demo, "Lojistik Fuarı"));
+    assert!(listed(&vm, "Lojistik Fuarı"));
+}
+
+#[tokio::test]
+async fn cancelling_a_meeting_still_asks_with_the_action_on_the_button_and_offers_no_undo() {
+    let (vm, demo) = calendar();
+    let asked = Asked::default();
+    vm.set_confirm(record(&asked, false));
+    vm.initialize().await;
+    open(&vm, "Kampanya planlaması").await;
+
+    vm.delete().await;
+
+    let title = text(S::Calendar_CancelMeetingTitle).to_owned();
+    assert_eq!(*asked.lock().unwrap(), vec![(title.clone(), title)]);
+    assert!(in_mailbox(&demo, "Kampanya planlaması")); // "Vazgeç" kept it
+
+    vm.set_confirm(record(&asked, true));
+    vm.delete().await;
+
+    assert!(!in_mailbox(&demo, "Kampanya planlaması"));
+    assert!(vm.state().read(|s| s.undo.is_none())); // the attendees were told: nothing to undo
+}
+
+#[tokio::test]
+async fn removing_a_cancelled_meeting_asks_nothing_and_can_be_undone() {
+    let (vm, demo) = calendar();
+    let asked = Asked::default();
+    vm.set_confirm(record(&asked, false));
+    vm.initialize().await;
+    vm.next().await;
+    let subject = "İptal edildi: Tedarikçi değerlendirmesi";
+    open(&vm, subject).await;
+    assert!(vm.state().read(|s| s.detail.as_ref().unwrap().can_delete()));
+
+    vm.delete().await;
+
+    assert!(asked.lock().unwrap().is_empty());
+    assert!(!in_mailbox(&demo, subject));
+    assert!(vm.state().read(|s| s.undo.is_some()));
+
+    vm.undo().await;
+
+    assert!(in_mailbox(&demo, subject));
+    assert!(listed(&vm, subject));
+}
+
+// The mail page's meeting band (C# `MeetingInvitationTests`, `MeetingCancellationTests`, `MeetingReplyTests`).
+
+use postaci_core::calendar::band::MeetingBand;
+use postaci_core::mail::list::MailState;
+use postaci_core::mail::main::{MailEvent, MainViewModel};
+use postaci_ews::model::{ItemId, MeetingResponse};
+use std::time::Duration;
+
+fn mail(conversations: bool) -> (MainViewModel, DemoTransport) {
+    let now = Local.with_ymd_and_hms(2026, 10, 28, 10, 0, 0).unwrap();
+    let demo = DemoTransport::new(DemoMailbox::new(Lang::Tr, now));
+    let account = AccountSettings { email: demo.mailbox().me.address.clone(), ews_url: EWS_URL.into(), ..AccountSettings::default() };
+    let preferences = UserPreferences { conversation_view: conversations, ..UserPreferences::default() };
+    let session = MailSession::new(demo.client(), account, preferences, Clock::fixed(now.fixed_offset()));
+    (MainViewModel::new(Arc::new(session)), demo)
+}
+
+async fn until(vm: &MainViewModel, done: impl Fn(&MailState) -> bool) {
+    let mut changes = vm.state().subscribe();
+    let wait = async {
+        while !vm.state().read(&done) {
+            changes.changed().await.unwrap();
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(10), wait).await.expect("the page never got there");
+}
+
+async fn opened_mail(conversations: bool) -> (MainViewModel, DemoTransport) {
+    let (vm, demo) = mail(conversations);
+    vm.initialize().await;
+    until(&vm, |s| !s.messages.is_empty() && !s.is_loading_list).await;
+    (vm, demo)
+}
+
+fn row_of(vm: &MainViewModel, class: &str) -> String {
+    vm.state().read(|s| s.messages.iter().find(|m| m.summary.item_class == class).map(|m| m.key())).expect(class)
+}
+
+async fn open_row(vm: &MainViewModel, key: &str) {
+    vm.set_selection(&[key.to_owned()]);
+    let key = key.to_owned();
+    until(vm, move |s| s.selected_message.as_deref() == Some(key.as_str()) && s.current.is_some() && !s.is_loading_message).await;
+}
+
+#[tokio::test]
+async fn the_demo_invitation_is_for_a_meeting_in_the_calendar_and_answering_it_files_it_away() {
+    let now = Local.with_ymd_and_hms(2026, 10, 28, 10, 0, 0).unwrap();
+    let demo = DemoTransport::new(DemoMailbox::new(Lang::En, now));
+    let client = demo.client();
+    let invitation = demo.mailbox().messages.iter().find(|m| m.item_class == "IPM.Schedule.Meeting.Request").unwrap().id.clone();
+    let invitation = ItemId::new(invitation, None);
+
+    let meeting = client.get_meeting_invitation(&invitation).await.unwrap().unwrap();
+    let item = demo.mailbox().events.iter().find(|e| Some(&e.id) == meeting.calendar_item_id.as_ref().map(|i| &i.id)).unwrap().clone();
+    assert_eq!((item.start, item.end, item.location.clone()), (meeting.start, meeting.end, meeting.location.clone()));
+    assert_eq!(meeting.organizer.as_ref().map(|o| o.address.clone()), Some(item.organizer.address.clone()));
+    let band = MeetingBand::new(meeting.clone(), &client.find_appointments(meeting.start, meeting.end).await.unwrap(), false, None);
+    assert!(band.show_buttons());
+
+    client.respond_to_meeting(&invitation, MeetingResponse::Accept, true).await.unwrap();
+
+    let inbox = client.find_items("inbox", 0, 100, None).await.unwrap();
+    assert!(!inbox.items.iter().any(|m| m.item_id.id == invitation.id));
+    let answered = MeetingBand::new(meeting.clone(), &client.find_appointments(meeting.start, meeting.end).await.unwrap(), false, None);
+    assert!(answered.is_answered());
+    assert_eq!(answered.answered_text(), "Kabul ettiniz, takviminizde");
+}
+
+#[tokio::test]
+async fn the_demo_cancellation_is_for_a_cancelled_meeting_that_removing_takes_off_the_calendar() {
+    let (_, demo) = calendar();
+    let client = demo.client();
+    let cancellation = demo.mailbox().messages.iter().find(|m| m.item_class == "IPM.Schedule.Meeting.Canceled").unwrap().id.clone();
+    let cancellation = ItemId::new(cancellation, None);
+
+    let meeting = client.get_meeting_invitation(&cancellation).await.unwrap().unwrap();
+    let item = meeting.calendar_item_id.clone().unwrap().id;
+    let calendar = client.find_appointments(meeting.start, meeting.end).await.unwrap();
+    assert!(calendar.iter().any(|e| e.item_id.id == item && e.is_cancelled));
+
+    client.remove_meeting_from_calendar(&cancellation).await.unwrap();
+
+    assert!(!client.find_appointments(meeting.start, meeting.end).await.unwrap().iter().any(|e| e.item_id.id == item));
+}
+
+#[tokio::test]
+async fn opening_an_invitation_shows_its_meeting_with_the_message() {
+    let (vm, _demo) = opened_mail(false).await;
+    // Whenever a message shows, its band is there with it, not filled in after.
+    let mut changes = vm.state().subscribe();
+    let watcher = {
+        let vm = vm.clone();
+        tokio::spawn(async move {
+            let mut seen = Vec::new();
+            while changes.changed().await.is_ok() {
+                seen.push(vm.state().read(|s| (s.current.is_some(), s.is_meeting_request(), s.invitation.is_some())));
+                if seen.iter().any(|(current, request, _)| *current && *request) {
+                    break;
+                }
+            }
+            seen
+        })
+    };
+    open_row(&vm, &row_of(&vm, "IPM.Schedule.Meeting.Request")).await;
+    let seen = watcher.await.unwrap();
+    assert!(seen.iter().filter(|(current, request, _)| *current && *request).all(|(_, _, band)| *band), "{seen:?}");
+    vm.state().read(|s| {
+        assert!(s.is_meeting_request());
+        assert!(s.shows_meeting_band());
+        assert_eq!(s.meeting_band_name(), text(S::Mail_MeetingInvitation));
+        assert!(s.invitation.as_ref().unwrap().show_buttons());
+    });
+
+    let plain = vm.state().read(|s| s.messages.iter().find(|m| m.summary.item_class == "IPM.Note").map(|m| m.key())).unwrap();
+    open_row(&vm, &plain).await;
+    vm.state().read(|s| {
+        assert!(!s.is_meeting_request() && !s.shows_meeting_band());
+        assert!(s.invitation.is_none());
+    });
+}
+
+#[tokio::test]
+async fn opening_a_cancellation_shows_its_band_and_removing_the_meeting_says_so() {
+    let (vm, demo) = opened_mail(false).await;
+    open_row(&vm, &row_of(&vm, "IPM.Schedule.Meeting.Canceled")).await;
+    until(&vm, |s| s.invitation.is_some()).await;
+    vm.state().read(|s| {
+        assert!(s.is_meeting_cancellation());
+        assert!(!s.is_meeting_request()); // no answers to give
+        assert!(s.shows_meeting_band());
+        assert_eq!(s.meeting_band_name(), text(S::Mail_MeetingCancelled));
+        assert!(s.invitation.as_ref().unwrap().can_remove_from_calendar());
+    });
+
+    vm.remove_from_calendar().await;
+
+    vm.state().read(|s| {
+        assert!(s.invitation.as_ref().unwrap().is_removed_from_calendar());
+        assert_eq!(s.status_text, text(S::Meeting_RemovedFromCalendar));
+    });
+    assert!(!demo.mailbox().events.iter().any(|e| e.is_cancelled));
+}
+
+#[tokio::test]
+async fn opening_a_reply_shows_its_band() {
+    let (vm, _demo) = opened_mail(false).await;
+    let key = row_of(&vm, "IPM.Schedule.Meeting.Resp.Pos");
+    let from = vm.state().read(|s| s.row(&key).and_then(|r| r.summary.from.clone())).unwrap();
+    open_row(&vm, &key).await;
+    until(&vm, |s| s.invitation.is_some()).await;
+    vm.state().read(|s| {
+        assert!(s.is_meeting_reply());
+        assert!(!s.is_meeting_request());
+        assert!(s.shows_meeting_band());
+        assert_eq!(s.meeting_band_name(), text(S::Mail_MeetingResponse));
+        assert_eq!(s.invitation.as_ref().unwrap().reply_text(), fmt(S::Meeting_ReplyAccepted, &[&from.display()]));
+    });
+}
+
+#[tokio::test]
+async fn answering_from_a_plain_row_takes_it_off_the_list() {
+    let (vm, demo) = opened_mail(false).await;
+    let key = row_of(&vm, "IPM.Schedule.Meeting.Request");
+    open_row(&vm, &key).await;
+
+    vm.respond_to_meeting(MeetingResponse::Tentative).await;
+
+    vm.state().read(|s| {
+        assert!(s.row(&key).is_none());
+        assert_eq!(s.status_text, text(S::Meeting_TentativeSent));
+    });
+    let mailbox = demo.mailbox();
+    assert_eq!(mailbox.messages.iter().find(|m| m.item_class == "IPM.Schedule.Meeting.Request").unwrap().folder_id, "deleteditems");
+    assert!(mailbox.events.iter().any(|e| e.subject == "Müşteri hazırlığı" && e.my_response == "Tentative"));
+}
+
+#[tokio::test]
+async fn a_double_click_on_an_answer_sends_one_answer() {
+    // A conversation row stays in the list while the answer goes, so the row alone does not stop a second answer.
+    let (vm, demo) = opened_mail(true).await;
+    let key = vm.state().read(|s| s.messages.iter().find(|m| m.summary.item_class == "IPM.Schedule.Meeting.Request" || m.summary.subject == "Müşteri ziyareti: hazırlık toplantısı").map(|m| m.key())).unwrap();
+    open_row(&vm, &key).await;
+    until(&vm, |s| s.is_meeting_request()).await;
+
+    tokio::join!(vm.respond_to_meeting(MeetingResponse::Accept), vm.respond_to_meeting(MeetingResponse::Accept));
+
+    assert_eq!(demo.mailbox().answers_sent, 1);
+}
+
+#[tokio::test]
+async fn a_double_click_on_remove_from_calendar_sends_it_once() {
+    let (vm, demo) = opened_mail(false).await;
+    open_row(&vm, &row_of(&vm, "IPM.Schedule.Meeting.Canceled")).await;
+    until(&vm, |s| s.invitation.is_some()).await;
+
+    tokio::join!(vm.remove_from_calendar(), vm.remove_from_calendar());
+
+    assert_eq!(demo.mailbox().answers_sent, 1);
+    vm.state().read(|s| assert!(s.error_message.is_none()));
+}
+
+#[tokio::test]
+async fn answering_from_a_conversation_row_reloads_the_list() {
+    let (vm, demo) = opened_mail(true).await;
+    let key = vm.state().read(|s| s.messages.iter().find(|m| m.summary.item_class == "IPM.Schedule.Meeting.Request" || m.summary.subject == "Müşteri ziyareti: hazırlık toplantısı").map(|m| m.key())).unwrap();
+    assert!(vm.state().read(|s| s.row(&key).unwrap().conversation.is_some()));
+    open_row(&vm, &key).await;
+    until(&vm, |s| s.is_meeting_request()).await;
+
+    vm.respond_to_meeting(MeetingResponse::Accept).await;
+    until(&vm, |s| !s.is_loading_list).await;
+
+    vm.state().read(|s| {
+        assert_eq!(s.status_text, text(S::Meeting_Accepted));
+        assert!(!s.messages.iter().any(|m| m.summary.subject == "Müşteri ziyareti: hazırlık toplantısı"));
+    });
+    assert!(demo.mailbox().events.iter().any(|e| e.subject == "Müşteri hazırlığı" && e.my_response == "Accept"));
+}
+
+#[tokio::test]
+async fn show_in_calendar_tells_the_app_the_meeting_and_its_start() {
+    let (vm, demo) = opened_mail(false).await;
+    open_row(&vm, &row_of(&vm, "IPM.Schedule.Meeting.Request")).await;
+    let mut events = vm.events();
+
+    vm.show_in_calendar();
+
+    let meeting = demo.mailbox().events.iter().find(|e| e.my_response == "NoResponseReceived").unwrap().clone();
+    match events.try_recv().unwrap() {
+        MailEvent::ShowInCalendar { item_id, start } => assert_eq!((item_id, start), (meeting.id, meeting.start)),
+        other => panic!("{other:?}"),
+    }
+}

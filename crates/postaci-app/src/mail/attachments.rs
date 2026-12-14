@@ -13,7 +13,8 @@ use postaci_core::mail::items::AttachmentViewModel;
 use postaci_core::mail::main::MainViewModel;
 use postaci_core::paths;
 use postaci_core::strings::{fmt, text, S};
-use postaci_ews::model::AttachmentInfo;
+use postaci_ews::error::EwsError;
+use postaci_ews::model::{AttachmentContent, AttachmentInfo};
 use std::collections::HashSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -71,15 +72,23 @@ async fn open(mail: MainViewModel, attachment: AttachmentViewModel) {
     }
 }
 
-/// Saves an attachment where the user picks (C# `SaveAttachmentAsync`).
+/// Saves a file where the user picks: the file dialog, then `download` (not started when the user cancels), then the
+/// file written. None when the user cancelled; the error's text otherwise (C# `SaveAttachmentAsync`).
+pub async fn save_as_with<F>(info: &AttachmentInfo, download: F) -> Result<Option<PathBuf>, String>
+where
+    F: std::future::Future<Output = Result<AttachmentContent, EwsError>>,
+{
+    let Some(path) = desktop::save_file_dialog(&file_name_for(info, &HashSet::new())).await else { return Ok(None) };
+    let content = download.await.map_err(|e| describe(&e))?;
+    std::fs::write(&path, &content.content).map_err(|e| e.to_string())?;
+    Ok(Some(path))
+}
+
+/// Saves an attachment where the user picks.
 async fn save_as(mail: MainViewModel, attachment: AttachmentViewModel) {
-    let Some(path) = desktop::save_file_dialog(&file_name_for(&attachment.info, &HashSet::new())).await else { return };
-    let saved = match mail.download_attachment(&attachment).await {
-        Ok(content) => std::fs::write(&path, &content.content).map_err(|e| e.to_string()),
-        Err(e) => Err(describe(&e)),
-    };
-    match saved {
-        Ok(()) => mail.show_status(fmt(S::Mail_SavedTo, &[&path.display()])),
+    match save_as_with(&attachment.info, mail.download_attachment(&attachment)).await {
+        Ok(None) => {}
+        Ok(Some(path)) => mail.show_status(fmt(S::Mail_SavedTo, &[&path.display()])),
         Err(e) => mail.show_error(fmt(S::Mail_AttachmentSaveFailed, &[&e])),
     }
 }

@@ -139,7 +139,7 @@ pub fn html_to_plain_text(html: &str) -> String {
 }
 
 /// Reads character references: numeric ones and the named ones mail uses.
-fn decode(text: &str) -> String {
+pub(crate) fn decode(text: &str) -> String {
     ENTITY
         .replace_all(text, |c: &regex::Captures| {
             let name = &c[1];

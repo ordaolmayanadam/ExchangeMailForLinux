@@ -1,8 +1,8 @@
 //! The made-up mailbox (C# `DemoMailbox`): people, folders and conversations of a logistics company, with times
-//! relative to now. The calendar and the contacts come with their stages.
+//! relative to now: two weeks of calendar around this one. The contacts come with their stage.
 
 use crate::text;
-use chrono::{DateTime, Duration, FixedOffset, Local, NaiveTime, TimeZone};
+use chrono::{DateTime, Datelike, Duration, FixedOffset, Local, NaiveTime, TimeZone, Timelike, Weekday};
 pub use postaci_core::strings::Lang;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -51,6 +51,34 @@ pub struct DemoMessage {
     /// Only the text this message added (the conversation view shows it without quotes).
     pub body_html: String,
     pub attachments: Vec<DemoAttachment>,
+    /// For a meeting invitation, cancellation or answer: the calendar event it is for.
+    pub meeting_event_id: Option<String>,
+}
+
+/// A calendar event (C# `DemoEvent`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DemoEvent {
+    pub id: String,
+    pub subject: String,
+    pub start: DateTime<FixedOffset>,
+    pub end: DateTime<FixedOffset>,
+    pub location: String,
+    pub organizer: DemoPerson,
+    pub attendees: Vec<DemoPerson>,
+    pub is_all_day: bool,
+    pub free_busy: &'static str,
+    pub my_response: &'static str,
+    pub body_html: String,
+    /// The occurrences of one recurring series share it.
+    pub series_id: Option<String>,
+    pub is_cancelled: bool,
+}
+
+impl DemoEvent {
+    /// An occurrence of a recurring series.
+    pub fn is_recurring(&self) -> bool {
+        self.series_id.is_some()
+    }
 }
 
 impl DemoMessage {
@@ -76,6 +104,11 @@ pub struct DemoMailbox {
     pub messages: Vec<DemoMessage>,
     /// People with an automatic reply on (MailTips): the reply and when it ends.
     pub auto_replies: Vec<(DemoPerson, String, DateTime<FixedOffset>)>,
+    pub events: Vec<DemoEvent>,
+    /// Events moved to Deleted Items, which Undo brings back.
+    pub deleted_events: Vec<DemoEvent>,
+    /// Meeting answers sent (accept, tentative, decline, remove), for the tests.
+    pub answers_sent: usize,
 }
 
 /// Options of one demo message; the defaults are a read, normal note in a conversation of its own.
@@ -104,7 +137,13 @@ impl DemoMessage {
 }
 
 impl DemoMailbox {
+    /// The calendar opens on the week of `now` from the culture's first day.
     pub fn new(lang: Lang, now: DateTime<Local>) -> DemoMailbox {
+        DemoMailbox::with_week_start(lang, now, postaci_core::calendar::month::first_day_of_week())
+    }
+
+    /// With the week starting on `first_day` (Sunday in the US).
+    pub fn with_week_start(lang: Lang, now: DateTime<Local>, first_day: Weekday) -> DemoMailbox {
         let turkish = lang == Lang::Tr;
         let t = |tr: &str, en: &str| if turkish { tr.to_owned() } else { en.to_owned() };
         let domain = t("kuzeylojistik.example", "harbor.example");
@@ -174,6 +213,9 @@ impl DemoMailbox {
                 folder("newsletters", Some("root"), t("Bültenler", "Newsletters")),
             ],
             messages: Vec::new(),
+            events: Vec::new(),
+            deleted_events: Vec::new(),
+            answers_sent: 0,
             auto_replies: vec![(
                 burak.clone(),
                 t(
@@ -183,8 +225,28 @@ impl DemoMailbox {
                 leave_ends,
             )],
         };
+        let cast = [elif.clone(), mert.clone(), can.clone(), ayse.clone(), burak.clone(), selin.clone(), zeynep.clone()];
         mailbox.messages = mailbox.build_messages([elif, mert, zeynep, can, ayse, burak, selin, emre]);
+        mailbox.events = mailbox.build_events(cast, first_day);
+        // The invitation is for the client prep meeting, which waits in the calendar for an answer.
+        if let Some(i) = mailbox.messages.iter().position(|m| m.item_class == "IPM.Schedule.Meeting.Request") {
+            mailbox.messages[i].meeting_event_id = mailbox.events.iter().find(|e| e.my_response == "NoResponseReceived").map(|e| e.id.clone());
+        }
+        // The cancellation is for the supplier review, cancelled and still in the calendar.
+        if let Some(i) = mailbox.messages.iter().position(|m| m.item_class == "IPM.Schedule.Meeting.Canceled") {
+            mailbox.messages[i].meeting_event_id = mailbox.events.iter().find(|e| e.is_cancelled).map(|e| e.id.clone());
+        }
+        // Burak's answer is to this week's wrap-up, which I organize.
+        if let Some(i) = mailbox.messages.iter().position(|m| m.item_class == "IPM.Schedule.Meeting.Resp.Pos") {
+            let wrap_up = mailbox.t("Haftalık özet", "Weekly wrap-up");
+            mailbox.messages[i].meeting_event_id = mailbox.events.iter().find(|e| e.subject == wrap_up).map(|e| e.id.clone());
+        }
         mailbox
+    }
+
+    /// Whether the mailbox speaks Turkish.
+    pub fn turkish(&self) -> bool {
+        self.turkish
     }
 
     pub fn folder(&self, id: &str) -> Option<&DemoFolder> {
@@ -226,6 +288,7 @@ impl DemoMailbox {
             item_class: "IPM.Note".into(),
             body_html: body,
             attachments: Vec::new(),
+            meeting_event_id: None,
         }
     }
 
@@ -259,6 +322,7 @@ impl DemoMailbox {
                 item_class: "IPM.Note".into(),
                 body_html: body.clone(),
                 attachments: Vec::new(),
+                meeting_event_id: None,
             };
             self.messages.push(message);
         }
@@ -312,8 +376,131 @@ impl DemoMailbox {
             item_class: extra.item_class.unwrap_or("IPM.Note").into(),
             body_html: extra.html.unwrap_or_else(|| text::html(&self.t(body.0, body.1), Some(&from.name))),
             attachments: extra.attachments,
+            meeting_event_id: None,
         };
         list.push(message);
+    }
+
+    /// Two weeks of calendar (C# `BuildEvents`): this working week, a fair, a quick sync starting soon on the
+    /// company's own Jitsi, next week, and a cancelled meeting still in the calendar.
+    fn build_events(&mut self, people: [DemoPerson; 7], first_day: Weekday) -> Vec<DemoEvent> {
+        let [elif, mert, can, ayse, burak, selin, zeynep] = people;
+        let me = self.me.clone();
+        let today = self.now.date_naive();
+        // The Monday of the week the calendar opens on, which starts on the culture's first day: in en-US a Sunday
+        // begins a new week, so the working week is the one after it, not the one before.
+        let back = (today.weekday().num_days_from_monday() + 7 - first_day.num_days_from_monday()) % 7;
+        let week_start = today - Duration::days(i64::from(back));
+        let monday = week_start + Duration::days(i64::from((7 - week_start.weekday().num_days_from_monday()) % 7));
+        let offset = *self.now.offset();
+        let at_time = |day: i64, minutes: i64| -> DateTime<FixedOffset> {
+            let local = (monday + Duration::days(day)).and_time(NaiveTime::MIN) + Duration::minutes(minutes);
+            offset.from_local_datetime(&local).unwrap()
+        };
+        let mut events = Vec::new();
+        #[allow(clippy::too_many_arguments)]
+        let mut at = |this: &mut DemoMailbox,
+                      day: i64,
+                      start_hour: f64,
+                      hours: f64,
+                      subject: (&str, &str),
+                      location: (&str, &str),
+                      organizer: &DemoPerson,
+                      attendees: &[&DemoPerson],
+                      series: Option<&str>,
+                      response: &'static str,
+                      free_busy: &'static str,
+                      body: (&str, &str)| {
+            let start = at_time(day, (start_hour * 60.0) as i64);
+            let event = DemoEvent {
+                id: this.new_id("event"),
+                subject: this.t(subject.0, subject.1),
+                start,
+                end: start + Duration::minutes((hours * 60.0) as i64),
+                location: this.t(location.0, location.1),
+                organizer: organizer.clone(),
+                attendees: attendees.iter().map(|p| (*p).clone()).collect(),
+                is_all_day: false,
+                free_busy,
+                my_response: if *organizer == this.me { "Organizer" } else { response },
+                body_html: if body.0.is_empty() { String::new() } else { text::html(&this.t(body.0, body.1), None) },
+                series_id: series.map(str::to_owned),
+                is_cancelled: false,
+            };
+            events.push(event);
+        };
+        let none = ("", "");
+        // Short titles and an hour or more each, so the week grid reads at a glance.
+        at(self, 0, 9.0, 1.5, ("Operasyon toplantısı", "Operations meeting"), ("Toplantı Odası 3", "Meeting Room 3"), &elif, &[&me, &burak, &can],
+            Some("operations"), "Accept", "Busy",
+            ("Gündem: sevkiyat performansı, depo doluluk oranı, yeni rota planı.", "Agenda: shipment performance, warehouse capacity, new route plan."));
+        at(self, 0, 14.0, 1.5, ("Kampanya planlaması", "Campaign planning"), ("Toplantı Odası 1", "Meeting Room 1"), &me, &[&can, &selin], None, "Accept", "Busy", none);
+        at(self, 1, 10.0, 1.0, ("Tedarikçi görüşmesi", "Supplier call"), ("Teams", "Teams"), &me, &[&burak], None, "Accept", "Busy", none);
+        at(self, 1, 12.5, 1.0, ("Öğle yemeği", "Team lunch"), ("Kafeterya", "Cafeteria"), &can, &[&me, &selin], None, "Tentative", "Tentative", none);
+        at(self, 2, 10.0, 2.0, ("Depo denetimi", "Warehouse inspection"), ("Ana Depo", "Main Warehouse"), &burak, &[&me, &elif], None, "Accept", "Busy",
+            ("Raf düzeni, yükleme alanı ve iş güvenliği kontrol listesi üzerinden geçeceğiz.\n\nLütfen güvenlik ayakkabısı ve yelek getirin.",
+             "We will walk through the shelving layout, the loading bay and the safety checklist.\n\nPlease bring safety shoes and a hi-vis vest."));
+        at(self, 2, 14.0, 1.5, ("Yeni ekip tanışma", "New starters"), ("Eğitim Salonu", "Training Room"), &zeynep, &[&me], None, "Accept", "Busy",
+            ("Planlama ekibinin yeni çalışanlara tanıtımı.", "Introducing the planning team to new starters."));
+        at(self, 3, 10.0, 1.5, ("Müşteri hazırlığı", "Client prep"), ("Toplantı Odası 2", "Meeting Room 2"), &can, &[&me, &elif], None, "NoResponseReceived", "Busy", none);
+        at(self, 3, 14.0, 1.5, ("Bütçe toplantısı", "Budget review"), ("Finans Odası", "Finance Room"), &ayse, &[&me, &elif], None, "Accept", "Busy",
+            ("2027 bütçe taslağındaki ekip ihtiyaçlarını gözden geçireceğiz.\n\nŞablonu toplantıdan önce doldurmayı unutmayın.",
+             "We will go through the team requirements in the 2027 budget draft.\n\nPlease fill in the template before the meeting."));
+        at(self, 4, 9.0, 1.0, ("Rota demosu", "Routing demo"), ("Teams", "Teams"), &mert, &[&me, &elif], None, "Accept", "Busy", none);
+        at(self, 4, 15.0, 1.0, ("Haftalık özet", "Weekly wrap-up"), ("Teams", "Teams"), &me, &[&burak], Some("wrap-up"), "Accept", "Busy", none);
+
+        // Next week, so moving forward in the calendar is not empty.
+        at(self, 7, 9.0, 1.5, ("Operasyon toplantısı", "Operations meeting"), ("Toplantı Odası 3", "Meeting Room 3"), &elif, &[&me, &burak, &can],
+            Some("operations"), "Accept", "Busy", none);
+        at(self, 8, 10.0, 3.0, ("Ege bölgesi başlangıcı", "South West kick-off"), ("Toplantı Odası 1", "Meeting Room 1"), &can, &[&me, &elif, &burak],
+            None, "Accept", "Busy", none);
+        at(self, 11, 15.0, 1.0, ("Haftalık özet", "Weekly wrap-up"), ("Teams", "Teams"), &me, &[&burak], Some("wrap-up"), "Accept", "Busy", none);
+        // Cancelled by its organizer and still in the calendar, as Exchange leaves it until it is removed.
+        at(self, 9, 14.0, 1.0, ("İptal edildi: Tedarikçi değerlendirmesi", "Canceled: Supplier review"), ("Toplantı Odası 2", "Meeting Room 2"), &burak,
+            &[&me], None, "Accept", "Free", none);
+        if let Some(cancelled) = events.last_mut() {
+            cancelled.is_cancelled = true;
+        }
+        let fair = at_time(3, 0);
+        events.push(DemoEvent {
+            id: self.new_id("event"),
+            subject: self.t("Lojistik Fuarı", "Logistics Expo"),
+            start: fair,
+            end: fair + Duration::days(1),
+            location: self.t("İstanbul Fuar Merkezi", "Exhibition Centre"),
+            organizer: me.clone(),
+            attendees: Vec::new(),
+            is_all_day: true,
+            free_busy: "Free",
+            my_response: "Organizer",
+            body_html: String::new(),
+            series_id: None,
+            is_cancelled: false,
+        });
+
+        // Starts within half an hour; it meets on the company's own Jitsi.
+        let minutes = i64::from(self.now.time().num_seconds_from_midnight() / 60);
+        let soon_local = today.and_time(NaiveTime::MIN) + Duration::minutes((minutes + 10 + 14) / 15 * 15);
+        let soon = offset.from_local_datetime(&soon_local).unwrap();
+        let jitsi = self.t("https://jitsi.kuzeylojistik.example/rota-planlama", "https://jitsi.harbor.example/route-planning");
+        let body = self.t(&format!("Rota planı üzerinden kısaca geçelim.\n\nKatılmak için: {jitsi}"), &format!("A quick look at the route plan.\n\nJoin: {jitsi}"));
+        events.push(DemoEvent {
+            id: self.new_id("event"),
+            subject: self.t("Hızlı görüşme", "Quick sync"),
+            start: soon,
+            end: soon + Duration::minutes(30),
+            location: "Jitsi".into(),
+            organizer: me.clone(),
+            attendees: vec![mert.clone()],
+            is_all_day: false,
+            free_busy: "Busy",
+            my_response: "Organizer",
+            body_html: text::html(&body, None),
+            series_id: None,
+            is_cancelled: false,
+        });
+
+        events
     }
 
     fn build_messages(&mut self, people: [DemoPerson; 8]) -> Vec<DemoMessage> {

@@ -354,7 +354,14 @@ async fn run(setup: Setup) -> bool {
     js("document.querySelector('.dialog-buttons .btn.accent').click(); return true;").await;
     tokio::time::sleep(Duration::from_millis(250)).await;
     tool(text(S::Editor_Emoji)).await;
-    let emoji = js("const b = document.querySelector('.emoji-grid button'); const t = b.textContent; b.click(); return t;").await;
+    // Read first, then click: an eval answer can be lost while the page is busy, and reading again is harmless.
+    let mut emoji = serde_json::Value::Null;
+    for _ in 0..20 {
+        emoji = js("const b = document.querySelector('.emoji-grid button'); return b ? b.textContent : null;").await;
+        if emoji.is_string() { break; }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    js("document.querySelector('.emoji-grid button').click(); return true;").await;
     tokio::time::sleep(Duration::from_millis(400)).await;
     // A color goes on selected text (on a bare caret it waits for the next typed letter).
     js("document.getElementById('compose-editor').contentWindow.postMessage({ cmd: 'exec', name: 'selectAll', value: null }, '*'); return true;").await;

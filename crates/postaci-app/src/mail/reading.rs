@@ -7,6 +7,7 @@ use crate::icons::Icon;
 use crate::mail::attachments::AttachmentList;
 use crate::mail::body::{body_options, step_zoom, MessageFrame};
 use crate::mail::header::MessageHeader;
+use crate::mail::meeting::MeetingBandView;
 use crate::mail::move_picker::MovePicker;
 use crate::mail::MailUi;
 use crate::pages::Shared;
@@ -176,6 +177,7 @@ pub fn ReadingPane(mail: Shared<MainViewModel>, photos: Option<Shared<DirectoryP
                 div { class: "reading-head",
                     MessageHeader { mail: mail.clone(), detail: current.clone(), photos: photos.clone(), body_dark, light,
                         on_light: { let id = current_id.clone(); move |on: bool| light_for.set(if on { id.clone() } else { None }) } }
+                    MeetingBandView { mail: mail.clone(), state: state.clone() }
                     if current.has_attachments() {
                         AttachmentList { mail: mail.clone(), attachments: current.attachments.clone(), summary: current.attachment_summary() }
                     }

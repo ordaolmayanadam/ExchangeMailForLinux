@@ -2,6 +2,8 @@
 //! window (the window cannot be captured from WSLg). Uses the demo mailbox only.
 //! `cargo run -p postaci-app --example preview -- login|mail light|dark out.html [error|conv|search|offline|empty|multi|att|remote]`
 //! `cargo run -p postaci-app --example preview -- compose light|dark out.html [reply|attachments|tips|error]`
+//! `cargo run -p postaci-app --example preview -- calendar light|dark out.html [day|month|detail|empty|error]`
+//! (`mail … invite|cancel|reply`: the meeting band of an invitation, a cancellation or an answer.)
 //! Turkish unless `POSTACI_LANG=en`.
 
 use dioxus::prelude::*;
@@ -10,7 +12,10 @@ use postaci_app::pages::Shared;
 use postaci_app::theme::ThemeRoot;
 use postaci_app::compose::editor::EditorHandle;
 use postaci_app::compose::view::ComposeView;
+use postaci_app::calendar::CalendarPage;
 use postaci_app::mail::MailPage;
+use postaci_core::calendar::month::CalendarRange;
+use postaci_core::calendar::view_model::CalendarViewModel;
 use postaci_core::compose::view_model::ComposeViewModel;
 use postaci_core::clock::Clock;
 use postaci_core::mail::main::MainViewModel;
@@ -30,6 +35,7 @@ struct Root {
     login: Shared<LoginViewModel>,
     mail: Option<Shared<MainViewModel>>,
     compose: Option<Shared<ComposeViewModel>>,
+    calendar: Option<Shared<CalendarViewModel>>,
 }
 
 #[allow(non_snake_case)]
@@ -48,7 +54,9 @@ fn Preview(root: Root) -> Element {
     rsx! {
         ThemeRoot { palette: default_palette().clone(), dark: root.dark,
             div { class: "tb", span { class: "logo" } span { class: "name", "Postacı" } }
-            if let Some(mail) = root.mail.clone() {
+            if let Some(calendar) = root.calendar.clone() {
+                div { class: "shell", div { class: "page-area", div { class: "page-host", CalendarPage { calendar } } } }
+            } else if let Some(mail) = root.mail.clone() {
                 div { class: "shell", div { class: "page-area", div { class: "page-host", MailPage { mail } } } }
             } else {
                 LoginPage { vm: root.login.clone(), on_connected: |_| {} }
@@ -93,8 +101,9 @@ async fn main() {
         let theme = if dark { AppTheme::Dark } else { AppTheme::Light };
         mail.session().preferences.update(|p| p.theme = theme);
     }
+    let calendar = if page == "calendar" { Some(Shared(Arc::new(calendar_page(args.get(3).map(String::as_str), dark).await))) } else { None };
     let compose = if page == "compose" { Some(Shared(Arc::new(compose_window(args.get(3).map(String::as_str), dark).await))) } else { None };
-    let mut dom = VirtualDom::new_with_props(Preview, Root { page, dark, login: Shared(Arc::new(login)), mail, compose });
+    let mut dom = VirtualDom::new_with_props(Preview, Root { page, dark, login: Shared(Arc::new(login)), mail, compose, calendar });
     dom.rebuild_in_place();
     let body = dioxus_ssr::render(&dom);
     let html = format!(
@@ -129,6 +138,16 @@ async fn mail_page(state: Option<&str>) -> MainViewModel {
         Some("search") => mail.search("rapor").await,
         Some("offline") => mail.set_reachable(false),
         Some("empty") => {}
+        // The meeting band: the first message of that class.
+        Some(kind @ ("invite" | "cancel" | "reply")) => {
+            let class = match kind {
+                "invite" => "IPM.Schedule.Meeting.Request",
+                "cancel" => "IPM.Schedule.Meeting.Canceled",
+                _ => "IPM.Schedule.Meeting.Resp",
+            };
+            let key = mail.state().read(|s| s.messages.iter().find(|m| m.summary.item_class.starts_with(class)).map(|m| m.key()));
+            mail.select_message(key.as_deref());
+        }
         Some("multi") => {
             let keys: Vec<String> = mail.state().read(|s| s.messages.iter().take(3).map(|m| m.key()).collect());
             mail.set_selection(&keys);
@@ -154,6 +173,39 @@ async fn mail_page(state: Option<&str>) -> MainViewModel {
     }
     settle(&mail).await;
     mail
+}
+
+/// The calendar page on the demo mailbox: this week, or `state`'s look.
+async fn calendar_page(state: Option<&str>, dark: bool) -> CalendarViewModel {
+    let mail = mail_page(Some("empty")).await;
+    let theme = if dark { AppTheme::Dark } else { AppTheme::Light };
+    mail.session().preferences.update(|p| p.theme = theme);
+    let calendar = CalendarViewModel::new(mail.session().clone());
+    calendar.initialize().await;
+    match state {
+        Some("day") => calendar.set_range(CalendarRange::Day).await,
+        Some("month") => calendar.set_range(CalendarRange::Month).await,
+        Some("empty") => {
+            calendar.set_range(CalendarRange::Month).await;
+            let later = mail.session().clock.now().date_naive() + chrono::Days::new(400);
+            calendar.go_to_day(later).await;
+        }
+        Some("error") => calendar.show_error(postaci_core::strings::fmt(postaci_core::strings::S::Common_DeleteFailed, &[&"HTTP 503"])),
+        Some("detail") => {
+            let id = calendar.state().read(|s| s.events.iter().find(|e| e.event.is_meeting && e.event.my_response == postaci_ews::model::ResponseType::NoResponseReceived).map(|e| e.event.item_id.id.clone()));
+            calendar.select(id.as_deref()).await;
+        }
+        _ => {}
+    }
+    let (year, month) = calendar.state().read(|s| s.shown_month);
+    calendar.show_month(year, month).await;
+    for _ in 0..100 {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        if calendar.state().read(|s| !s.is_loading && !s.is_loading_detail) {
+            break;
+        }
+    }
+    calendar
 }
 
 /// A compose window on the demo mailbox: a new message with a recipient and a subject, or `state`'s look.

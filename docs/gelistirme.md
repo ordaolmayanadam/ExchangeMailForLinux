@@ -222,3 +222,54 @@ Kullanıcı uygulamayı WSL'de açar ve kendi parolasıyla oturum açar (`cargo 
 | Bir taslak kaydet, Taslaklar'dan "Taslağı düzenle" ile aç ve gönder | bekliyor |
 | Bir yanıt açılıp gönderilmeden kapatılınca ("Kaydetme") kendiliğinden oluşan taslağı silinmiş | bekliyor |
 | Kendi adresine MailTips isteği hata vermiyor (uyarı şeridi çıkmıyor ya da doğru bilgiyle çıkıyor) | bekliyor |
+
+## Aşama 4a: Takvim
+
+Gezinti şeridinin takvim düğmesi (Ctrl+2) takvim sayfasını açar: solda küçük ay, ortada gündem kartı (Gün, Hafta, Ay), seçili etkinlik varsa sağda ayrıntı bölmesi. Hafta ve gün, 48 px saatli bir ızgaradır ve 07:30'dan açılır; ay bir listedir. Ayrıntı bölmesinde yanıt (Kabul et, Belki, Reddet), çevrimiçi toplantıya katılma, silme ya da iptal, davetin ekleri ve davet metni (ileti çerçevesiyle aynı korumayla) vardır. Kendi etkinliğini silmek soru sormaz ve geri alınabilir; toplantıyı iptal etmek sorar; yinelenen bir etkinlikte önce "bu tekrar mı, dizinin tamamı mı" sorulur. Posta tarafında okuma bölmesi davet, iptal ve yanıt iletileri için toplantı şeridini gösterir; "Takvimde göster" takvimi o güne açıp etkinliği seçer. Etkinlik oluşturma ve değiştirme Aşama 4b'de, hatırlatıcılar Aşama 7'de.
+
+Kısayollar: F5 yeniler, Escape ayrıntıyı kapatır, Ctrl+Z son silmeyi geri alır (yazı alanında değilken), F6 küçük ay → gündem → ayrıntı → gezinti arasında dolaşır.
+
+```bash
+cargo run -q -p postaci-app --example preview -- calendar light /tmp/takvim.html          # light|dark; hafta
+cargo run -q -p postaci-app --example preview -- calendar dark /tmp/t.html detail         # day|month|detail|empty|error
+cargo run -q -p postaci-app --example preview -- mail light /tmp/davet.html invite         # invite|cancel|reply: toplantı şeridi
+cargo run -q -p postaci-app --example calendar_probe     # takvim gerçek WebKitGTK'de, demo posta kutusuyla
+```
+
+`calendar_probe` uygulamayı `--demo` ile açar, betikle tuşa basar ve tıklar, her denetim için bir satır basar; hepsi geçerse 0 ile çıkar.
+
+### Gerçek pencere denetimi (`--demo`, WSLg)
+
+2026-12-14, WSLg, `calendar_probe` ile. Ekran görüntüsü yalnızca demo önizlemelerinden alındı.
+
+| Adım | Sonuç |
+|---|---|
+| Posta sayfası açılıyor; Ctrl+2 takvimi açıyor | geçti (`the_mail_page_opens`, `ctrl_2_opens_the_calendar`) |
+| Izgara 07:30'dan açılıyor (kaydırma 360 px) | geçti (`the_grid_opens_at_half_past_seven`) |
+| 09:00 toplantısı 432 px'te (9 × 48) | geçti (`a_block_sits_at_its_time`) |
+| Şimdi çizgisi bugünün sütununda | geçti (`the_now_line_is_on_today`) |
+| Hafta → Ay → Hafta: ızgara kaldığı yerde (00:00'a dönmüyor) | geçti (`the_grid_keeps_its_place_after_the_month`) |
+| F6: küçük ay → gündem → ayrıntı → gezinti → küçük ay | geçti; önce devre dışı "Yeni etkinlik" düğmesinde takılıyordu, düzeltildi (`f6_walks_month_agenda_details`) |
+| Escape ayrıntıyı kapatıyor | geçti (`esc_closes_the_details`) |
+| Çevrimiçi toplantıda "Katıl" düğmesi var | geçti (`the_quick_call_offers_join`) |
+| Yinelenen etkinliği silmek kapsamı soruyor; Escape hiçbir şey silmiyor | geçti (`deleting_a_recurring_event_asks_the_scope`) |
+| Okuma bölmesindeki davetin şeridinden "Takvimde göster" etkinliği seçiyor | geçti (`show_in_calendar_selects_the_meeting`) |
+| Kendi etkinliğini silip Ctrl+Z ile geri alma | pencerede denenmedi; çekirdek ve demo testli (`deleting_an_own_event_asks_nothing_and_undo_puts_it_back`, `undo_moves_the_event_back_by_its_new_id`) |
+| Ekin "Farklı kaydet"i | denenmedi: masaüstünün dosya seçicisi buradan sürülemiyor; kullanıcı denetimine kaldı |
+
+### Görsel denetim
+
+Takvim önizlemeleri (hafta, gün, ay, ayrıntı, boş, hata; açık ve koyu; hafta ve ayrıntı İngilizce) ve posta şeridi önizlemeleri (davet, iptal, yanıt; açık ve koyu; davet İngilizce) 800×600'de `CalendarView.xaml`, `WeekGridView` ve `MainWindow.xaml`'in toplantı şeridiyle karşılaştırıldı. Dar bölmede ayrıntı araç çubuğu sarılıyor ve kapat düğmesi sağda kalıyor; yanıt şeridinde "Takvimde göster" alt satıra iniyor.
+
+### Aşama 4a gerçek sunucu denetimi
+
+Kullanıcı uygulamayı WSL'de açar ve kendi parolasıyla oturum açar (`cargo run -p postaci-app --release`). Yalnızca kullanıcının Outlook'ta ya da telefonda açtığı bir deneme etkinliği ve kendine gönderdiği bir davet kullanılır. Ekran görüntüsü alınmaz; her satıra yalnızca geçti/kaldı, sayılar, süreler ve sunucu sürümü yazılır, etkinlik adı, adres ya da konu yazılmaz. Bir adım kalırsa önce kırmızı bir testle gösterilip düzeltilir.
+
+| Adım | Sonuç |
+|---|---|
+| Takvim haftası açılıyor; deneme etkinliği doğru gün ve saatte (etkinlik sayısı, açılış süresi) | bekliyor |
+| Outlook'ta deneme etkinliğinde yapılan değişiklik bir dakika içinde geliyor | bekliyor |
+| Kendine gönderilen davette okuma bölmesinde şerit görünüyor; "Kabul et" çalışıyor | bekliyor |
+| Deneme etkinliği siliniyor ve Ctrl+Z ile geri geliyor | bekliyor |
+| Davetin şeridinden "Takvimde göster" etkinliği seçiyor | bekliyor |
+| Sunucu sürümü | bekliyor |

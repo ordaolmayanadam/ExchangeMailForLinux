@@ -69,13 +69,41 @@ pub fn long_date<Tz: TimeZone>(value: Option<&Time>, zone: &Tz) -> String {
 pub(crate) fn long_date_in<Tz: TimeZone>(c: Culture, value: Option<&Time>, zone: &Tz) -> String {
     let Some(v) = value else { return String::new() };
     let t = v.with_timezone(zone).naive_local();
-    let d = t.date();
+    format!("{} {}", long_day_in(c, t.date()), short_time(c, t))
+}
+
+/// The long date ("D"): "30 Kasım 2026 Pazartesi", "Monday, 30 November 2026", "Monday, November 30, 2026".
+pub fn long_day(d: NaiveDate) -> String {
+    long_day_in(culture(), d)
+}
+
+pub(crate) fn long_day_in(c: Culture, d: NaiveDate) -> String {
     let (day, month) = (c.day_name(d.weekday()), c.month_name(d.month()));
     match c {
-        Culture::Tr => format!("{} {month} {} {day} {}", d.day(), d.year(), short_time(c, t)),
-        Culture::EnGb => format!("{day}, {} {month} {} {}", d.day(), d.year(), short_time(c, t)),
-        Culture::EnUs => format!("{day}, {month} {}, {} {}", d.day(), d.year(), short_time(c, t)),
+        Culture::Tr => format!("{} {month} {} {day}", d.day(), d.year()),
+        Culture::EnGb => format!("{day}, {} {month} {}", d.day(), d.year()),
+        Culture::EnUs => format!("{day}, {month} {}, {}", d.day(), d.year()),
     }
+}
+
+/// The short time ("t") in the current culture: "14:00", "2:00 PM".
+pub fn time_of_day(t: NaiveDateTime) -> String {
+    short_time(culture(), t)
+}
+
+/// The month and year ("Y") in the current culture: "Aralık 2026".
+pub fn month_year(year: i32, month: u32) -> String {
+    year_month(culture(), year, month)
+}
+
+/// The day's name ("dddd"): "Pazartesi".
+pub fn weekday_name(d: NaiveDate) -> &'static str {
+    culture().day_name(d.weekday())
+}
+
+/// The day's short name ("ddd"): "Pzt".
+pub fn short_weekday_name(d: NaiveDate) -> &'static str {
+    culture().short_day_name(d.weekday())
 }
 
 /// The date beside the sender in the reading pane, short enough for one line: "Pzt 30 Kasım, 20:00"; another
