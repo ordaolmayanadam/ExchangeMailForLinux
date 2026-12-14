@@ -1,7 +1,7 @@
 //! The demo's EWS server, in memory (C# `DemoEwsHandler`, `DemoOutage`): reading, marking read, moving, deleting,
 //! marking or emptying a whole folder change the mailbox; the streaming connection reports arriving mail.
 
-use crate::mailbox::{DemoAttachment, DemoEvent, DemoMailbox, DemoMessage, DemoPerson};
+use crate::mailbox::{DemoAttachment, DemoContact, DemoEvent, DemoMailbox, DemoMessage, DemoPerson};
 use postaci_core::message_html::encode;
 use crate::photo::photo_for;
 use async_trait::async_trait;
@@ -265,6 +265,14 @@ impl Server<'_> {
                     let id = self.create_events(item);
                     return response(&name, vec![success(&name).child(m("Items").child(t("CalendarItem").child(item_id(&id))))]);
                 }
+                if let Some(item) = first.filter(|i| i.is(ns::T, "Contact")) {
+                    let id = self.mailbox.new_id("contact");
+                    let mut contact = DemoContact::new(id.clone(), DemoPerson::default(), String::new());
+                    contact.person.name.clear();
+                    set_contact_fields(&mut contact, item);
+                    self.mailbox.file_contact(contact);
+                    return response(&name, vec![success(&name).child(m("Items").child(t("Contact").child(item_id(&id))))]);
+                }
                 let answer = self.create_item(op);
                 response(&name, vec![answer])
             }
@@ -276,6 +284,7 @@ impl Server<'_> {
             "DeleteAttachment" => response(&name, ids("AttachmentIds").iter().map(|a| self.delete_attachment(a)).collect()),
             "GetMailTips" => self.mail_tips(op),
             "ResolveNames" => response(&name, vec![self.resolve_names(op)]),
+            "ExpandDL" => response(&name, vec![self.expand_list(op)]),
             "GetUserAvailabilityRequest" => self.availability(op),
             "GetUserOofSettingsRequest" => m("GetUserOofSettingsResponse").child(response_message("ResponseMessage")).child(
                 t("OofSettings")
@@ -336,14 +345,25 @@ impl Server<'_> {
                 m("RootFolder").attr("TotalItemsInView", events.len().to_string()).attr("IncludesLastItemInRange", "true").child(t("Items").children(events)),
             );
         }
-        // The contacts come with their stage: empty for now.
-        if parent == "contacts" {
-            return success("FindItem").child(
-                m("RootFolder").attr("TotalItemsInView", "0").attr("IncludesLastItemInRange", "true").child(t("Items")),
-            );
-        }
         let query = op.child_value(ns::M, "QueryString").map(|q| q.trim().to_owned());
         let (offset, size) = paging(op);
+        if parent == "contacts" {
+            let contacts: Vec<&DemoContact> = self
+                .mailbox
+                .contacts
+                .iter()
+                .filter(|c| matches(query.as_deref(), &[&c.person.name, &c.person.address, &c.company]))
+                .collect();
+            let page: Vec<El> = contacts.iter().skip(offset).take(size).map(|c| contact_element(c)).collect();
+            let shown = offset + page.len();
+            return success("FindItem").child(
+                m("RootFolder")
+                    .attr("TotalItemsInView", contacts.len().to_string())
+                    .attr("IndexedPagingOffset", shown.to_string())
+                    .attr("IncludesLastItemInRange", (shown >= contacts.len()).to_string())
+                    .child(t("Items").children(page)),
+            );
+        }
         let mut messages: Vec<&DemoMessage> =
             self.mailbox.messages.iter().filter(|m| m.folder_id == parent && message_matches(query.as_deref(), m)).collect();
         messages.sort_by_key(|m| std::cmp::Reverse(m.received));
@@ -364,6 +384,9 @@ impl Server<'_> {
         }
         if let Some(event) = self.mailbox.events.iter().find(|e| e.id == item).cloned().or_else(|| self.series_master(item)) {
             return success("GetItem").child(m("Items").child(self.event_element(&event)));
+        }
+        if let Some(contact) = self.mailbox.contacts.iter().find(|c| c.id == item) {
+            return success("GetItem").child(m("Items").child(contact_element(contact)));
         }
         error("GetItem", "ErrorItemNotFound", "The item does not exist.")
     }
@@ -462,6 +485,23 @@ impl Server<'_> {
 
     fn update_item(&mut self, change: &El) -> El {
         let item = change.get(ns::T, "ItemId").map(id).unwrap_or_default();
+        if let Some(at) = self.mailbox.contacts.iter().position(|c| c.id == item) {
+            // The editor's fields, set or (a DeleteItemField) emptied; the contact takes its place by its new name.
+            let mut contact = self.mailbox.contacts.remove(at);
+            for update in change.get(ns::T, "Updates").map(|u| u.elements().collect::<Vec<_>>()).unwrap_or_default() {
+                match update.local() {
+                    "SetItemField" => {
+                        if let Some(value) = update.get(ns::T, "Contact") {
+                            set_contact_fields(&mut contact, value);
+                        }
+                    }
+                    "DeleteItemField" => clear_contact_field(&mut contact, update),
+                    _ => {}
+                }
+            }
+            self.mailbox.file_contact(contact);
+            return success("UpdateItem").child(m("Items").child(t("Contact").child(item_id(&item))));
+        }
         let read = change.descendants().into_iter().find(|e| e.is(ns::T, "IsRead")).map(|e| e.value() == "true");
         if let (Some(message), Some(read)) = (self.mailbox.messages.iter_mut().find(|m| m.id == item), read) {
             message.is_read = read;
@@ -657,6 +697,15 @@ impl Server<'_> {
             self.mailbox.events.push(event);
             self.mailbox.events.sort_by_key(|e| e.start);
             return success("MoveItem").child(m("Items").child(t("CalendarItem").child(item_id(item))));
+        } else if let Some(at) = self.mailbox.contacts.iter().position(|c| c.id == item).filter(|_| folder_id == "deleteditems") {
+            // A contact deleted to Deleted Items, and back to Contacts (Undo).
+            let contact = self.mailbox.contacts.remove(at);
+            self.mailbox.deleted_contacts.push(contact);
+            return success("MoveItem").child(m("Items").child(t("Contact").child(item_id(item))));
+        } else if let Some(at) = self.mailbox.deleted_contacts.iter().position(|c| c.id == item).filter(|_| folder_id == "contacts") {
+            let contact = self.mailbox.deleted_contacts.remove(at);
+            self.mailbox.file_contact(contact);
+            return success("MoveItem").child(m("Items").child(t("Contact").child(item_id(item))));
         }
         success("MoveItem").child(m("Items").child(t("Message").child(item_id(item))))
     }
@@ -1011,6 +1060,20 @@ impl Server<'_> {
             .child(m("ResponseMessages").children(tips.collect::<Vec<_>>()))
     }
 
+    /// A distribution list's members.
+    fn expand_list(&self, op: &El) -> El {
+        let address = op.descendants().into_iter().find(|e| e.is(ns::T, "EmailAddress")).map(|e| e.value()).unwrap_or_default();
+        let Some((_, members)) = self.mailbox.groups.iter().find(|(g, _)| g.address.eq_ignore_ascii_case(address.trim())) else {
+            return error("ExpandDL", "ErrorNameResolutionNoResults", "No results were found.");
+        };
+        success("ExpandDL").child(
+            m("DLExpansion")
+                .attr("TotalItemsInView", members.len().to_string())
+                .attr("IncludesLastItemInRange", "true")
+                .children(members.iter().map(|p| self.mailbox_element(p))),
+        )
+    }
+
     fn mailbox_element(&self, p: &DemoPerson) -> El {
         let is_group = self.mailbox.groups.iter().any(|(g, _)| g == p);
         t("Mailbox")
@@ -1102,6 +1165,69 @@ fn free_busy_name(status: &str) -> &'static str {
 
 fn id(e: &El) -> String {
     e.attr_value("Id").unwrap_or_default().to_owned()
+}
+
+/// A contact as FindItem and GetItem give it; empty fields are left out.
+fn contact_element(c: &DemoContact) -> El {
+    let text = |name: &str, value: &str| (!value.is_empty()).then(|| t(name).text(value.to_owned()));
+    let phones: Vec<El> = [("BusinessPhone", &c.person.phone), ("MobilePhone", &c.person.mobile)]
+        .into_iter()
+        .filter(|(_, v)| !v.is_empty())
+        .map(|(key, v)| t("Entry").attr("Key", key).text(v.clone()))
+        .collect();
+    t("Contact")
+        .child(item_id(&c.id))
+        .child(t("DisplayName").text(c.person.name.clone()))
+        .opt(text("GivenName", &c.given_name))
+        .opt(text("CompanyName", &c.company))
+        .opt((!c.person.address.is_empty()).then(|| t("EmailAddresses").child(t("Entry").attr("Key", "EmailAddress1").text(c.person.address.clone()))))
+        .opt((!phones.is_empty()).then(|| t("PhoneNumbers").children(phones)))
+        .opt(text("Department", &c.person.department))
+        .opt(text("JobTitle", &c.person.job_title))
+        .opt(text("Surname", &c.surname))
+}
+
+/// The fields a CreateItem's or SetItemField's Contact element carries.
+fn set_contact_fields(c: &mut DemoContact, contact: &El) {
+    for field in contact.elements() {
+        let value = field.value().trim().to_owned();
+        let entry = |key: &str| field.elements().find(|e| e.attr_value("Key") == Some(key)).map(|e| e.value().trim().to_owned());
+        match field.local() {
+            "DisplayName" => c.person.name = value,
+            "GivenName" => c.given_name = value,
+            "Surname" => c.surname = value,
+            "CompanyName" => c.company = value,
+            "Department" => c.person.department = value,
+            "JobTitle" => c.person.job_title = value,
+            "EmailAddresses" => c.person.address = entry("EmailAddress1").unwrap_or_default(),
+            "PhoneNumbers" => {
+                if let Some(phone) = entry("BusinessPhone") {
+                    c.person.phone = phone;
+                }
+                if let Some(mobile) = entry("MobilePhone") {
+                    c.person.mobile = mobile;
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// A DeleteItemField: the editor emptied the field.
+fn clear_contact_field(c: &mut DemoContact, update: &El) {
+    let Some(uri) = update.elements().next() else { return };
+    let field = uri.attr_value("FieldURI").unwrap_or_default();
+    match (field, uri.attr_value("FieldIndex")) {
+        ("contacts:GivenName", _) => c.given_name.clear(),
+        ("contacts:Surname", _) => c.surname.clear(),
+        ("contacts:CompanyName", _) => c.company.clear(),
+        ("contacts:JobTitle", _) => c.person.job_title.clear(),
+        ("contacts:Department", _) => c.person.department.clear(),
+        ("contacts:EmailAddress", Some("EmailAddress1")) => c.person.address.clear(),
+        ("contacts:PhoneNumber", Some("BusinessPhone")) => c.person.phone.clear(),
+        ("contacts:PhoneNumber", Some("MobilePhone")) => c.person.mobile.clear(),
+        _ => {}
+    }
 }
 
 fn item_id(id: &str) -> El {
@@ -1351,8 +1477,8 @@ mod tests {
         assert!(!client.resolve_names("Elif").await.unwrap().is_empty());
         let reply = client.get_auto_reply("deniz.kaya@kuzeylojistik.example").await.unwrap();
         assert_eq!(reply.state, postaci_ews::model::AutoReplyState::Disabled);
-        // The calendar and contacts come with their stages: empty for now.
-        assert!(client.find_contacts(0, 50, None).await.unwrap().items.is_empty());
+        // The Contacts folder: the colleagues but me, and two people from outside.
+        assert_eq!(client.find_contacts(0, 50, None).await.unwrap().items.len(), 10);
     }
 
     #[tokio::test]

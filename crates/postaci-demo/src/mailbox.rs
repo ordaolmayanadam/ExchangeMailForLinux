@@ -1,11 +1,11 @@
 //! The made-up mailbox (C# `DemoMailbox`): people, folders and conversations of a logistics company, with times
-//! relative to now: two weeks of calendar around this one. The contacts come with their stage.
+//! relative to now: two weeks of calendar around this one. And a Contacts folder.
 
 use crate::text;
 use chrono::{DateTime, Datelike, Duration, FixedOffset, Local, NaiveTime, TimeZone, Timelike, Weekday};
 pub use postaci_core::strings::Lang;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct DemoPerson {
     pub name: String,
     pub address: String,
@@ -14,6 +14,25 @@ pub struct DemoPerson {
     pub phone: String,
     pub mobile: String,
     pub office: String,
+}
+
+/// One of the user's own contacts: a person with the company they work at and the name split as the editor keeps it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DemoContact {
+    pub id: String,
+    pub person: DemoPerson,
+    pub company: String,
+    pub given_name: String,
+    pub surname: String,
+}
+
+impl DemoContact {
+    /// A contact whose first and last name are its name split at the first space.
+    pub fn new(id: String, person: DemoPerson, company: String) -> DemoContact {
+        let (given, surname) = person.name.split_once(' ').unwrap_or((&person.name, ""));
+        let (given_name, surname) = (given.to_owned(), surname.to_owned());
+        DemoContact { id, person, company, given_name, surname }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -109,6 +128,10 @@ pub struct DemoMailbox {
     pub events: Vec<DemoEvent>,
     /// Events moved to Deleted Items, which Undo brings back.
     pub deleted_events: Vec<DemoEvent>,
+    /// The Contacts folder, by name.
+    pub contacts: Vec<DemoContact>,
+    /// Contacts moved to Deleted Items, which Undo brings back.
+    pub deleted_contacts: Vec<DemoContact>,
     /// Meeting answers sent (accept, tentative, decline, remove), for the tests.
     pub answers_sent: usize,
 }
@@ -217,6 +240,8 @@ impl DemoMailbox {
             messages: Vec::new(),
             events: Vec::new(),
             deleted_events: Vec::new(),
+            contacts: Vec::new(),
+            deleted_contacts: Vec::new(),
             answers_sent: 0,
             auto_replies: vec![(
                 burak.clone(),
@@ -227,6 +252,33 @@ impl DemoMailbox {
                 leave_ends,
             )],
         };
+        // The Contacts folder: the colleagues but me, and two people from outside.
+        let outside = |tr: &str, en: &str, address_tr: &str, address_en: &str, title_tr: &str, title_en: &str, ext: &str| DemoPerson {
+            name: t(tr, en),
+            address: t(address_tr, address_en),
+            job_title: t(title_tr, title_en),
+            department: String::new(),
+            phone: phone(ext),
+            mobile: mobile(ext),
+            office: String::new(),
+        };
+        let company = mailbox.company.clone();
+        let mut contacts: Vec<(DemoPerson, String)> =
+            mailbox.people.iter().filter(|p| **p != mailbox.me).map(|p| (p.clone(), company.clone())).collect();
+        contacts.push((
+            outside("Kemal Aksoy", "Ethan Reed", "kemal.aksoy@denizyolu.example", "ethan.reed@bluewave.example", "Satın Alma Müdürü", "Purchasing Manager", "0142"),
+            t("Denizyolu Taşımacılık", "Bluewave Shipping"),
+        ));
+        contacts.push((
+            outside("Nazlı Erdem", "Grace Collins", "nazli.erdem@atlasgumruk.example", "grace.collins@atlascustoms.example", "Gümrük Müşaviri", "Customs Broker", "0817"),
+            t("Atlas Gümrük", "Atlas Customs"),
+        ));
+        for (person, company) in contacts {
+            let id = mailbox.new_id("contact");
+            mailbox.contacts.push(DemoContact::new(id, person, company));
+        }
+        let culture = mailbox.culture();
+        mailbox.contacts.sort_by(|a, b| culture.compare_text(&a.person.name, &b.person.name));
         let cast = [elif.clone(), mert.clone(), can.clone(), ayse.clone(), burak.clone(), selin.clone(), zeynep.clone()];
         mailbox.messages = mailbox.build_messages([elif, mert, zeynep, can, ayse, burak, selin, emre]);
         mailbox.events = mailbox.build_events(cast, first_day);
@@ -249,6 +301,18 @@ impl DemoMailbox {
     /// Whether the mailbox speaks Turkish.
     pub fn turkish(&self) -> bool {
         self.turkish
+    }
+
+    /// The culture its names sort in.
+    pub fn culture(&self) -> postaci_core::format::Culture {
+        if self.turkish { postaci_core::format::Culture::Tr } else { postaci_core::format::Culture::EnGb }
+    }
+
+    /// Puts a contact in the Contacts folder in its place by name.
+    pub fn file_contact(&mut self, contact: DemoContact) {
+        let culture = self.culture();
+        let at = self.contacts.iter().position(|c| culture.compare_text(&c.person.name, &contact.person.name).is_gt());
+        self.contacts.insert(at.unwrap_or(self.contacts.len()), contact);
     }
 
     pub fn folder(&self, id: &str) -> Option<&DemoFolder> {

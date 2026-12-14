@@ -24,6 +24,9 @@ pub fn signature_html(lang: postaci_core::strings::Lang) -> String {
 mod calendar_tests;
 
 #[cfg(test)]
+mod contacts_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use chrono::Local;
