@@ -322,3 +322,57 @@ Kullanıcı uygulamayı WSL'de kendi parolasıyla açar. Yalnızca bu denetim i�
 | İş günleri serisi (son tarih iki hafta sonra) oluşturuluyor; bir tekrar ve tüm seri ayrı ayrı düzenleniyor | bekliyor |
 | Uygunluk çizelgesi kullanıcının kendi meşgul bloklarını gösteriyor | bekliyor |
 | Bütün deneme etkinlikleri siliniyor; yalnız sayılar, süreler ve sunucu sürümü not ediliyor | bekliyor |
+
+## Aşama 5: Kişiler
+
+Gezinti şeridinin kişiler düğmesi (Ctrl+3) Kişiler sayfasını açar (`app/contacts/page.rs`). Solda "Yeni kişi", Kişilerim / Şirket rehberi seçimi, arama kutusu, listesi ve altta Geri al ile sayı; sağda seçili kişi. Liste sütunu 400 px'tir (320–900), sürüklenen genişlik saklanır. Kişilerim ilk harflere göre başlıklıdır ve Enter ile aranır; rehber harfsizdir, en az üç harf yazılınca 400 ms bekleyip kendiliğinden aranır. Seçili kişinin üstünde E-posta, Dosya gönder, Toplantı; kendi kişinizde Düzenle ve Sil, rehberdekinde "Kişilerime ekle" vardır. Silmek soru sormaz ve Geri al ile seçili olarak geri gelir. Ayrıntının altında kişi kartının kendisi (durum, otomatik yanıt, kuruluş zinciri, üyeler) gömülü durur.
+
+Kişi diyaloğu (`app/contacts/dialog.rs`) yeni kişi ve düzenleme içindir: 460 px, üç grup (ad, ulaşma yolları, iş). Kaydet ad ya da soyad yazılınca açılır; yanlış adres diyalogda kalır ve hata şeridine yazılır. Kaydederken Kaydet, İptal ve Esc kilitlidir.
+
+Kişi kartı (`app/contacts/card.rs`) kabuğun üstünde süzülen tek bir katmandır. Okuma bölmesindeki gönderen ve alıcı adlarından, yazma penceresinin ve etkinlik diyaloğunun etiketlerinden açılır; tıklanan adın altına (yer yoksa üstüne) yerleşir. Zincirdeki ya da üyelerdeki bir ada tıklamak kartı o kişiye çevirir. Esc kartı kapatır ve odağı ada geri verir. Okuma bölmesinden açılan kartta E-posta gönder, Dosya gönder ve Toplantı ayarla vardır; toplantı, kişi katılımcı olarak dolu etkinlik diyaloğunu hangi sayfada olunursa olunsun açar.
+
+Kısayollar: Ctrl+3 Kişiler, Kişiler sayfasında Ctrl+N yeni kişi, Ctrl+Z Geri al (yazı alanı dışında), listede ↑/↓; diyalogda Enter kaydeder, Esc kapatır.
+
+```bash
+cargo run -q -p postaci-app --example preview -- contacts light /tmp/k.html              # light|dark; contacts-directory
+cargo run -q -p postaci-app --example preview -- contact-dialog dark /tmp/k.html edit    # new|edit|error
+cargo run -q -p postaci-app --example preview -- person-card light /tmp/k.html group     # person|group|outside
+cargo run -q -p postaci-app --example contacts_probe
+```
+
+### Gerçek pencere denetimi (`--demo`, WSLg)
+
+2026-12-14, WSLg, `contacts_probe` ile; art arda üç koşuda 12/12, çıkış 0. Aynı ağaçta `calendar_probe` 21/21, `compose_probe` 14/14. Ekran görüntüsü yalnızca demo önizlemelerinden alındı.
+
+| Adım | Sonuç |
+|---|---|
+| Ctrl+3 Kişiler sayfasını açıyor | geçti (`ctrl_3_opens_contacts`) |
+| Kişilerim harf başlıklarıyla, ilk başlık "A" | geçti (`letters_head_the_list`) |
+| Rehberde ipucu var; "bur" yazınca Enter'sız aranıyor, harf başlığı yok | geçti (`the_directory_is_searched_as_you_type`) |
+| Ctrl+N diyaloğu açıyor, odak Ad'da, Kaydet kapalı; kaydedince kişi listede | geçti (`a_new_contact_is_saved_and_listed`) |
+| Düzenle alanları dolu açıyor; unvan değişiyor, "Kişi güncellendi.", kişi seçili kalıyor | geçti (`edit_changes_the_contact`) |
+| Sil soru sormuyor; Geri al kişiyi seçili getiriyor | geçti (`delete_and_undo_bring_it_back`) |
+| Okuma bölmesinde gönderen adı kartı açıyor; kart pencerenin içinde, adın altında ya da üstünde, üç düğme bir satırda | geçti (`a_name_in_the_reading_pane_opens_its_card`); düğmeler önce 440 px'e sığmıyordu, dolgu daraltıldı |
+| Kartta yöneticinin adı onun kartını açıyor | geçti (`a_manager_in_the_card_opens_their_card`) |
+| Esc kartı kapatıyor, odak gönderen adına dönüyor | geçti (`esc_closes_the_card_and_focus_returns`) |
+| "Toplantı ayarla" etkinlik diyaloğunu kişi katılımcıyken açıyor | geçti (`schedule_meeting_opens_the_event_dialog_with_the_person`) |
+| Sınamanın kişisi sonunda siliniyor | geçti (`the_probe_contact_is_deleted`) |
+
+### Görsel denetim
+
+Önizlemeler (Kişiler açık ve koyu, rehber araması, kişi diyaloğu yeni / düzenleme / hata, kart kişi / grup / rehber dışı) 800×600'de `ContactsPage.xaml`, `ContactDialog.xaml` ve `PersonCard.xaml` ile karşılaştırıldı. Kartın düğmeleri 440 px'te ikinci satıra kayıyordu (449 px); tasarım belgesi üçünün bir satıra sığmasını istiyor, dolgu 10 px'e indi.
+
+### Aşama 5 gerçek sunucu denetimi
+
+Kullanıcı uygulamayı WSL'de kendi parolasıyla açar. Yalnızca bu denetim için oluşturulan kişi ve kullanıcının kendine gönderdiği ileti kullanılır; sonunda deneme kişisi silinir. Ekran görüntüsü alınmaz; her satıra yalnızca geçti/kaldı, sayılar, süreler ve sunucu sürümü yazılır. Bir adım kalırsa önce kırmızı bir testle gösterilip düzeltilir.
+
+| Adım | Sonuç |
+|---|---|
+| Kişilerim yükleniyor; sayı satırı Outlook'taki kişi sayısıyla aynı | bekliyor |
+| Rehberde üç harf yazınca sonuç geliyor; çok sonuçta "daraltın" uyarısı | bekliyor |
+| Deneme kişisi oluşturuluyor, düzenleniyor ve Outlook'ta görünüyor | bekliyor |
+| Deneme kişisi siliniyor ve Geri al ile geri geliyor; sonunda siliniyor | bekliyor |
+| Kendine gönderilen iletide gönderen adı kartı açıyor: unvan, kuruluş zinciri, bugünkü durum | bekliyor |
+| Otomatik yanıtı açık bir kişinin kartında yanıt başlığı ve metni görünüyor (varsa) | bekliyor |
+| Bir dağıtım listesinin kartı üyelerini sayıyla gösteriyor | bekliyor |
+| Yalnız sayılar, süreler ve sunucu sürümü not ediliyor | bekliyor |
