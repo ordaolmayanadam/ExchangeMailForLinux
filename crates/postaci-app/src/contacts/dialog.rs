@@ -10,6 +10,7 @@ use postaci_core::contacts::form::ContactForm;
 use postaci_core::contacts::view_model::{ContactSource, ContactsState, ContactsViewModel};
 use postaci_core::format::avatar::{color_index, initials};
 use postaci_core::strings::{text, S};
+use postaci_ews::model::ContactInfo;
 
 /// Which of the form's fields an input edits.
 #[derive(Clone, Copy, PartialEq)]
@@ -68,15 +69,15 @@ impl Field {
 #[component]
 pub fn ContactDialog(
     contacts: Shared<ContactsViewModel>,
-    editing: Option<usize>,
+    /// The contact being edited, as it was when the dialog opened; none for a new contact.
+    editing: Option<ContactInfo>,
     on_close: EventHandler<()>,
     /// An error to open with, for the preview.
     #[props(default)]
     error: Option<String>,
 ) -> Element {
     let mut form = use_signal(|| {
-        let existing = editing.and_then(|i| contacts.state().read(|s| s.contacts.get(i).map(|c| c.contact.clone())));
-        let mut form = existing.map_or_else(ContactForm::new, |c| ContactForm::edit(&c));
+        let mut form = editing.as_ref().map_or_else(ContactForm::new, ContactForm::edit);
         form.error = error.clone();
         form
     });
@@ -85,6 +86,8 @@ pub fn ContactDialog(
     let (name, key) = f.preview();
     let can_save = f.can_save();
 
+    // Saved to the contact the dialog opened on, by its id: the list may reload while the dialog is open.
+    let target = editing.as_ref().map(|c| c.item_id.clone());
     let mut save = {
         let contacts = contacts.clone();
         move || {
@@ -94,9 +97,11 @@ pub fn ContactDialog(
             let Some(built) = form.write().build() else { return };
             let c = contacts.0.as_ref().clone();
             in_flight.set(true);
+            let target = target.clone();
             spawn(async move {
-                let saved = match editing {
-                    Some(index) => c.update(index, built).await,
+                let saved = match target {
+                    Some(Some(id)) => c.update(&id, built).await,
+                    Some(None) => false,
                     None => {
                         // A new contact is one of yours: the list goes there first (C# `SourceIndex = 0`).
                         if c.state().read(ContactsState::is_directory) {

@@ -91,7 +91,7 @@ async fn a_new_contact_is_listed_and_can_be_edited() {
     vm.select(Some(at));
 
     let saved = vm
-        .update(at, NewContact { given_name: "Okan".into(), surname: "Bulutlu".into(), mobile_phone: "0555 111 22 33".into(), ..NewContact::default() })
+        .update(&vm.state().read(|s| s.contacts[at].contact.item_id.clone()).unwrap(), NewContact { given_name: "Okan".into(), surname: "Bulutlu".into(), mobile_phone: "0555 111 22 33".into(), ..NewContact::default() })
         .await;
 
     assert!(saved);

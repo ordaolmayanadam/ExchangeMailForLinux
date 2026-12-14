@@ -50,7 +50,7 @@ struct Root {
     appointment: Option<(EditorRequest, bool, Option<String>)>,
     contacts: Option<Shared<ContactsViewModel>>,
     /// The contact dialog over the Contacts page: the contact it edits and the error it shows.
-    contact_dialog: Option<(Option<usize>, Option<String>)>,
+    contact_dialog: Option<(Option<postaci_ews::model::ContactInfo>, Option<String>)>,
     card: Option<Shared<PersonCardViewModel>>,
 }
 
@@ -147,9 +147,9 @@ async fn main() {
         _ => None,
     };
     let contact_dialog = match (page.as_str(), args.get(3).map(String::as_str)) {
-        ("contact-dialog", Some("edit")) => Some((contacts.as_ref().and_then(|c| c.state().read(|s| s.selected)), None)),
+        ("contact-dialog", Some("edit")) => Some((contacts.as_ref().and_then(|c| c.state().read(|s| s.selected_item().map(|i| i.contact.clone()))), None)),
         ("contact-dialog", Some("error")) => Some((
-            contacts.as_ref().and_then(|c| c.state().read(|s| s.selected)),
+            contacts.as_ref().and_then(|c| c.state().read(|s| s.selected_item().map(|i| i.contact.clone()))),
             Some(postaci_core::strings::fmt(postaci_core::strings::S::Contacts_UpdateFailed, &[&"HTTP 503"])),
         )),
         ("contact-dialog", _) => Some((None, None)),

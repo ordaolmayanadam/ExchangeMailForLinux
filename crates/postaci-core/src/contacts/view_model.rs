@@ -170,7 +170,17 @@ impl ContactsViewModel {
         if std::mem::replace(&mut self.work().initialized, true) {
             return;
         }
+        // Cut off before the list came (the page was left): the next time the page shows loads again.
+        struct Unfinished<'a>(&'a ContactsViewModel);
+        impl Drop for Unfinished<'_> {
+            fn drop(&mut self) {
+                self.0.work().initialized = false;
+                self.0.inner.state.update(|s| s.is_loading = false);
+            }
+        }
+        let unfinished = Unfinished(self);
         self.load(true).await;
+        std::mem::forget(unfinished);
     }
 
     /// Kişilerim or Şirket rehberi: nothing selected, the other list loads.
@@ -212,6 +222,7 @@ impl ContactsViewModel {
                     s.is_loading = false;
                 });
             } else if typed.chars().count() >= MIN_TYPED_LETTERS {
+                me.work().typing = None; // the search itself is not cut off by the next key (as in C#), only the wait
                 me.load_now(true).await;
             }
         });
@@ -253,7 +264,7 @@ impl ContactsViewModel {
             (s.is_directory(), s.search_text.trim().to_owned())
         });
         let client = &self.inner.session.client;
-        let result: Result<(Vec<ContactInfo>, bool, String), EwsError> = if directory {
+        let result: Result<(Vec<ContactInfo>, bool, String, Option<i32>), EwsError> = if directory {
             client.search_directory(&search).await.map(|items| {
                 let status = if items.len() >= DIRECTORY_LIMIT {
                     text(S::Contacts_First100).to_owned()
@@ -262,32 +273,36 @@ impl ContactsViewModel {
                 } else {
                     count(items.len() as i64, S::Common_ResultCount_One, S::Common_ResultCount)
                 };
-                (items, false, status)
+                (items, false, status, None)
             })
         } else {
             let query = (!search.is_empty()).then_some(search.as_str());
             client.find_contacts(offset, PAGE_SIZE, query).await.map(|page| {
-                self.work().next_offset = page.next_offset;
-                (page.items, !page.is_last_page, count(i64::from(page.total_count), S::Contacts_Count_One, S::Contacts_Count))
+                (page.items, !page.is_last_page, count(i64::from(page.total_count), S::Contacts_Count_One, S::Contacts_Count), Some(page.next_offset))
             })
         };
         if self.work().load_gen != generation {
             return; // a newer load, or an emptied search box, has the list
         }
         match result {
-            Ok((items, has_more, status)) => self.inner.state.update(|s| {
-                let items = items.into_iter().map(ContactItem::new);
-                if reset {
-                    s.selected = None;
-                    s.by_letter = !directory && search.is_empty();
-                    s.contacts = items.collect();
-                } else {
-                    s.contacts.extend(items);
+            Ok((items, has_more, status, next_offset)) => {
+                if let Some(next_offset) = next_offset {
+                    self.work().next_offset = next_offset;
                 }
-                s.has_more = has_more;
-                s.status_text = status;
-                s.is_loading = false;
-            }),
+                self.inner.state.update(|s| {
+                    let items = items.into_iter().map(ContactItem::new);
+                    if reset {
+                        s.selected = None;
+                        s.by_letter = !directory && search.is_empty();
+                        s.contacts = items.collect();
+                    } else {
+                        s.contacts.extend(items);
+                    }
+                    s.has_more = has_more;
+                    s.status_text = status;
+                    s.is_loading = false;
+                });
+            }
             Err(e) => {
                 diagnostics::log("contacts.load", kind(&e));
                 self.inner.state.update(|s| s.is_loading = false);
@@ -469,12 +484,10 @@ impl ContactsViewModel {
         }
     }
 
-    /// Kaydet in the edit dialog for the contact at `index`: it stays selected after the reload.
-    pub async fn update(&self, index: usize, changes: NewContact) -> bool {
-        let Some(id) = self.inner.state.read(|s| s.contacts.get(index).and_then(|c| c.contact.item_id.clone())) else {
-            return false;
-        };
-        match self.inner.session.client.update_contact(&id, &changes).await {
+    /// Kaydet in the edit dialog for the contact it opened on (by its id, as the list may have reloaded meanwhile): it
+    /// stays selected after the reload.
+    pub async fn update(&self, id: &ItemId, changes: NewContact) -> bool {
+        match self.inner.session.client.update_contact(id, &changes).await {
             Ok(()) => {
                 self.load(true).await;
                 self.select_id(&id.id);
@@ -897,6 +910,81 @@ mod tests {
         assert_eq!(names(&vm), ["Ayşe Kaya", "Zeynep Ak"]);
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn a_first_load_cut_off_runs_again_next_time() {
+        let server = FakeEwsServer::new();
+        server.on_reply("FindItem", FakeReply::After(Duration::from_secs(1), Box::new(FakeReply::Status(200, envelope(&page(&MINE, 3, 3, true))))));
+        server.on("FindItem", &page(&MINE, 3, 3, true));
+        let vm = view(&server);
+        let opening = {
+            let vm = vm.clone();
+            tokio::spawn(async move { vm.initialize().await })
+        };
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        opening.abort(); // the page was left before the list came
+        let _ = opening.await;
+        vm.initialize().await;
+        assert_eq!(names(&vm), ["Ayşe Kaya", "Can Demir", "Kemal Aksoy"]);
+        assert!(!vm.state().read(|s| s.is_loading));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn erasing_below_three_letters_while_a_search_runs_ends_the_wait() {
+        let server = FakeEwsServer::new();
+        server.on_reply(
+            "ResolveNames",
+            FakeReply::After(Duration::from_secs(1), Box::new(FakeReply::Status(200, envelope(&directory(&[("Emma Clarke", "emma@sirket.com")]))))),
+        );
+        let vm = view(&server);
+        vm.set_source(ContactSource::Directory).await;
+        vm.set_search_text("Emm");
+        tokio::time::sleep(Duration::from_millis(450)).await; // the search is on its way
+        vm.set_search_text("Em");
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        assert!(!vm.state().read(|s| s.is_loading));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_older_page_does_not_move_where_the_next_one_starts() {
+        let server = FakeEwsServer::new();
+        server
+            .on("FindItem", &page(&MINE[..2], 3, 2, false))
+            .on_reply("FindItem", FakeReply::After(Duration::from_secs(1), Box::new(FakeReply::Status(200, envelope(&page(&MINE[2..], 300, 200, false))))))
+            .on("FindItem", &page(&MINE[..2], 3, 2, false))
+            .on("FindItem", &page(&MINE[2..], 3, 3, true));
+        let vm = view(&server);
+        vm.initialize().await;
+        let more = {
+            let vm = vm.clone();
+            tokio::spawn(async move { vm.load_more().await })
+        };
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        vm.search().await; // Enter, while "Daha fazla yükle" is on its way
+        let _ = more.await;
+        vm.load_more().await;
+        let offset = server.requests()[3].descendants().into_iter().find(|d| d.local() == "IndexedPageItemView").and_then(|v| v.attr_value("Offset").map(str::to_owned));
+        assert_eq!(offset.as_deref(), Some("2"));
+    }
+
+    #[tokio::test]
+    async fn an_edit_saves_the_contact_it_opened_on_after_the_list_changed() {
+        let server = FakeEwsServer::new();
+        server
+            .on("FindItem", &page(&MINE, 3, 3, true))
+            .on("FindItem", &page(&[MINE[2], MINE[1]], 2, 2, true))
+            .on("UpdateItem", &ok_body("UpdateItem", r#"<m:Items><t:Contact><t:ItemId Id="C1" ChangeKey="c1" /></t:Contact></m:Items>"#))
+            .on("FindItem", &page(&MINE, 3, 3, true));
+        let vm = view(&server);
+        vm.initialize().await;
+        let opened = vm.state().read(|s| s.contacts[0].contact.item_id.clone()).unwrap(); // Ayşe Kaya
+        vm.search().await; // the list reloads while the dialog is open; Ayşe's place is someone else's now
+        let saved = vm.update(&opened, NewContact { given_name: "Ayşe".into(), surname: "Kara".into(), ..NewContact::default() }).await;
+        assert!(saved);
+        let id = server.requests()[2].descendants().into_iter().find(|d| d.local() == "ItemId").and_then(|v| v.attr_value("Id").map(str::to_owned));
+        assert_eq!(id.as_deref(), Some("C1"));
+        assert_eq!(selected(&vm).as_deref(), Some("Ayşe Kaya"));
+    }
+
     #[tokio::test]
     async fn an_update_keeps_the_contact_selected() {
         let server = FakeEwsServer::new();
@@ -908,7 +996,7 @@ mod tests {
         vm.initialize().await;
         vm.select(Some(1));
         let saved = vm
-            .update(1, NewContact { given_name: "Can".into(), surname: "Demirci".into(), email: "can@sirket.com".into(), ..NewContact::default() })
+            .update(&ItemId { id: "C2".into(), change_key: Some("c".into()) }, NewContact { given_name: "Can".into(), surname: "Demirci".into(), email: "can@sirket.com".into(), ..NewContact::default() })
             .await;
         assert!(saved);
         assert_eq!(selected(&vm).as_deref(), Some("Can Demirci"));

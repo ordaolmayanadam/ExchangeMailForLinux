@@ -349,12 +349,12 @@ cargo run -q -p postaci-app --example contacts_probe
 | Ctrl+3 Kişiler sayfasını açıyor | geçti (`ctrl_3_opens_contacts`) |
 | Kişilerim harf başlıklarıyla, ilk başlık "A" | geçti (`letters_head_the_list`) |
 | Rehberde ipucu var; "bur" yazınca Enter'sız aranıyor, harf başlığı yok | geçti (`the_directory_is_searched_as_you_type`) |
-| Ctrl+N diyaloğu açıyor, odak Ad'da, Kaydet kapalı; kaydedince kişi listede | geçti (`a_new_contact_is_saved_and_listed`) |
+| Ctrl+N diyaloğu açıyor, odak Ad'da, Kaydet kapalı; kaydedince kişi listede, odak listeye dönüyor | geçti (`a_new_contact_is_saved_and_listed`); odak önce sayfaya düşüyordu, düzeltildi |
 | Düzenle alanları dolu açıyor; unvan değişiyor, "Kişi güncellendi.", kişi seçili kalıyor | geçti (`edit_changes_the_contact`) |
 | Sil soru sormuyor; Geri al kişiyi seçili getiriyor | geçti (`delete_and_undo_bring_it_back`) |
 | Okuma bölmesinde gönderen adı kartı açıyor; kart pencerenin içinde, adın altında ya da üstünde, üç düğme bir satırda | geçti (`a_name_in_the_reading_pane_opens_its_card`); düğmeler önce 440 px'e sığmıyordu, dolgu daraltıldı |
 | Kartta yöneticinin adı onun kartını açıyor | geçti (`a_manager_in_the_card_opens_their_card`) |
-| Esc kartı kapatıyor, odak gönderen adına dönüyor | geçti (`esc_closes_the_card_and_focus_returns`) |
+| Zincirdeki adla açılan kartta Esc (odaklı öğeye gönderilen) kartı kapatıyor, odak gönderen adına dönüyor | geçti (`esc_closes_the_card_and_focus_returns`); tıklanan ad kaybolunca odak sayfaya düşüyordu, düzeltildi |
 | "Toplantı ayarla" etkinlik diyaloğunu kişi katılımcıyken açıyor | geçti (`schedule_meeting_opens_the_event_dialog_with_the_person`) |
 | Sınamanın kişisi sonunda siliniyor | geçti (`the_probe_contact_is_deleted`) |
 

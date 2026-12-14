@@ -175,7 +175,12 @@ async fn writing() -> bool {
     let saved = click_button("#contact-dialog .dialog-buttons", text(S::Common_Save)).await;
     let probe = format!("{} {}", PROBE_NAME.0, PROBE_NAME.1);
     let row = row_of(&probe);
-    let listed = wait_js(&format!("return !document.getElementById('contact-dialog') && !!{row};"), Duration::from_secs(8)).await;
+    // The focus is back in the list, so its keys (Ctrl+Z, arrows) work without a click.
+    let listed = wait_js(
+        &format!("return !document.getElementById('contact-dialog') && !!{row} && !!document.activeElement && document.activeElement.id === 'contact-list';"),
+        Duration::from_secs(8),
+    )
+    .await;
     let seen = js(
         "const d = document.getElementById('contact-dialog'); const e = document.querySelector('#contact-dialog .bar.error, .contacts-list .bar.error');
          return (d ? 'dialog open' : 'dialog closed') + ', ' + (e ? e.textContent : 'no error') + ', ' + document.querySelectorAll('.cl-row').length + ' rows';",
@@ -240,14 +245,15 @@ async fn card() -> bool {
     let manager = wait_js(
         // Asked again when the answer is lost: by then the card may already be Elif's, with no link to her.
         "const n = document.querySelector('#person-card .pc-name'); if (n && n.textContent === 'Elif Yıldız') return true;
-         const l = [...document.querySelectorAll('#person-card .pc-link')].find(l => l.textContent.includes('Elif Yıldız')); if (l) l.click(); return !!l;",
+         const l = [...document.querySelectorAll('#person-card .pc-link')].find(l => l.textContent.includes('Elif Yıldız')); if (l) { l.focus(); l.click(); } return !!l;",
         Duration::from_secs(5),
     )
     .await;
     let followed = wait_js("const n = document.querySelector('#person-card .pc-name'); return !!n && n.textContent === 'Elif Yıldız';", Duration::from_secs(8)).await;
     all &= report("a_manager_in_the_card_opens_their_card", manager && followed, &card_name().await);
 
-    press("#person-card", "Escape", false).await;
+    // To the focused element, as a real key goes: the card must keep the focus after following a name.
+    press("", "Escape", false).await;
     let closed = wait_js("return !document.getElementById('person-card') && !!document.activeElement && document.activeElement.id === 'card-from';", Duration::from_secs(5)).await;
     all &= report("esc_closes_the_card_and_focus_returns", closed, "");
 

@@ -881,7 +881,7 @@ mod tests {
         use std::sync::Arc;
 
         #[component]
-        fn Host(contacts: Shared<ContactsViewModel>, editing: Option<usize>, error: Option<String>) -> Element {
+        fn Host(contacts: Shared<ContactsViewModel>, editing: Option<ContactInfo>, error: Option<String>) -> Element {
             rsx! { ContactDialog { contacts, editing, error, on_close: |_| {} } }
         }
 
@@ -905,6 +905,7 @@ mod tests {
                     ..ContactInfo::default()
                 })];
             });
+            let editing = editing.and_then(|i| contacts.state().read(|s| s.contacts.get(i).map(|c| c.contact.clone())));
             let mut dom = VirtualDom::new_with_props(Host, HostProps { contacts: Shared(Arc::new(contacts)), editing, error });
             dom.rebuild_in_place();
             dioxus_ssr::render(&dom)

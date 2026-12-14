@@ -17,14 +17,15 @@ use dioxus::prelude::*;
 use postaci_core::contacts::view_model::{ContactSource, ContactsViewModel};
 use postaci_core::session::DirectoryPhotos;
 use postaci_core::strings::{text, S};
+use postaci_ews::model::ContactInfo;
 
 pub const LIST: Column = Column { default: 400.0, min: 320.0, max: 900.0 };
 
-/// What the contact dialog opens on: a new contact, or the one at this place in the list.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What the contact dialog opens on: a new contact, or this contact (as it was when Düzenle was pressed).
+#[derive(Debug, Clone, PartialEq)]
 pub enum ContactDialogFor {
     New,
-    Edit(usize),
+    Edit(Box<ContactInfo>),
 }
 
 #[component]
@@ -97,7 +98,11 @@ pub fn ContactsPage(contacts: Shared<ContactsViewModel>, photos: Option<Shared<D
     };
     let search_on_enter = search.clone();
     let columns_style = format!("grid-template-columns:{}px var(--gap) minmax(360px,1fr)", list_w());
-    let selected = state.selected;
+    let selected = state.selected_item().map(|c| c.contact.clone());
+    let open_dialog = dialog().map(|open| match open {
+        ContactDialogFor::New => ("new".to_owned(), None),
+        ContactDialogFor::Edit(c) => (format!("edit-{}", c.item_id.as_ref().map_or("", |i| i.id.as_str())), Some(*c)),
+    });
     rsx! {
         div { class: "contacts-page", style: "{columns_style}", onkeydown: on_key,
             onfocusin: move |_| {
@@ -176,15 +181,18 @@ pub fn ContactsPage(contacts: Shared<ContactsViewModel>, photos: Option<Shared<D
             section { class: "pane contacts-detail", "data-pane": "detail", "aria-label": text(S::Contacts_DetailPane),
                 ContactDetail { contacts: contacts.clone(), state: state.clone(), photos: photos.clone(), actions,
                     on_edit: move |_| {
-                        if let Some(index) = selected {
-                            dialog.set(Some(ContactDialogFor::Edit(index)));
+                        if let Some(contact) = selected.clone() {
+                            dialog.set(Some(ContactDialogFor::Edit(Box::new(contact))));
                         }
                     } }
             }
-            if let Some(open) = dialog() {
-                ContactDialog { key: "{open:?}", contacts: contacts.clone(),
-                    editing: match open { ContactDialogFor::New => None, ContactDialogFor::Edit(index) => Some(index) },
-                    on_close: move |_| dialog.set(None) }
+            if let Some((key, editing)) = open_dialog {
+                ContactDialog { key: "{key}", contacts: contacts.clone(), editing,
+                    on_close: move |_| {
+                        dialog.set(None);
+                        // Back to the list (as a ContentDialog gives the focus back), so its keys work without a click.
+                        document::eval("(document.getElementById('contact-list') || document.querySelector('.contacts-list .btn.accent'))?.focus();");
+                    } }
             }
             if let Some((start_x, start_w)) = drag() {
                 div { class: "drag-cover",

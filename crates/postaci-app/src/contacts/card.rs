@@ -447,6 +447,9 @@ pub fn CardLayer(session: Shared<MailSession>, photos: Option<Shared<DirectoryPh
             },
             PersonCard { card: card.clone(), photos, actions: shown,
                 on_open: { let card = card.clone(); move |a: MailboxAddress| {
+                    // The name pressed goes with the old person's parts: the card keeps the focus, so Esc and Tab
+                    // still work in it.
+                    document::eval("document.getElementById('person-card')?.focus();");
                     let card = card.clone();
                     spawn(async move { card.load(a).await });
                 } } }
