@@ -293,3 +293,68 @@ button:disabled{opacity:.45}
 .dialog p{margin:0 0 20px;color:var(--text)}
 .dialog-buttons{display:flex;gap:8px;justify-content:flex-end}
 .dialog-buttons .btn{min-width:120px}
+
+/* yazma: düzenleyici */
+.editor{display:flex;flex-direction:column;flex:1;min-height:0;border:1px solid var(--line);border-radius:var(--ir);overflow:hidden;background:var(--message-background)}
+.editor-bar{display:flex;align-items:center;flex-wrap:wrap;gap:2px;padding:4px 6px;flex:none;border-bottom:1px solid var(--line);background:var(--panel-solid)}
+.tool{display:inline-flex;align-items:center;justify-content:center;gap:2px;height:30px;min-width:30px;padding:0 6px;border-radius:6px;color:var(--text)}
+.tool:hover,.tool[aria-expanded=true]{background:var(--hover)}
+.tool-text{font-weight:600;font-size:13px}
+.editor-bar .menu.below{left:0;right:auto}
+.swatch{width:14px;height:14px;border-radius:3px;box-shadow:inset 0 0 0 1px var(--line);flex:none}
+.emoji-box{min-width:0;padding:8px}
+.emoji-head{padding:2px 4px 8px;font-size:12px;color:var(--muted)}
+.emoji-grid{display:grid;grid-template-columns:repeat(8,36px);gap:2px}
+.emoji-grid button{width:36px;height:36px;padding:0;border-radius:6px;font-size:20px;display:grid;place-items:center}
+.emoji-grid button:hover,.emoji-grid button:focus-visible{background:var(--hover)}
+.editor-frame{display:block;flex:1;min-height:0;width:100%;border:0;background:transparent}
+.link-field{margin:0 0 20px}
+
+/* yazma: alıcı kutusu */
+.rbox{position:relative;display:flex;align-items:flex-start;gap:8px;min-height:36px}
+.rbox-label{flex:none;width:64px;height:36px;display:flex;align-items:center;color:var(--muted);font-weight:600}
+.rbox-field{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-height:36px;padding:3px 6px;border-radius:8px;border:1px solid var(--line);background:var(--field);cursor:text}
+.rbox-field:focus-within{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.rbox-input{flex:1;min-width:120px;height:28px;border:0;outline:none;background:transparent;color:var(--text);font:inherit}
+.rbox-trailing{flex:none;display:flex;align-items:center;height:36px}
+.rcp{display:inline-flex;align-items:center;gap:6px;height:26px;max-width:100%;padding:0 2px 0 3px;border-radius:13px;background:var(--hover);color:var(--text)}
+.rcp .av{width:20px;height:20px;font-size:8px}
+.rcp.warn{background:var(--warning-background);color:var(--warning-text)}
+.rcp .ic{color:var(--muted);margin-left:4px}
+.rcp-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rcp-x{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;color:inherit;opacity:.7}
+.rcp-x:hover{background:var(--hover);opacity:1}
+.menu.rbox-suggest{position:absolute;top:calc(100% + 4px);left:72px;right:0;max-height:280px;overflow:auto}
+.rbox-suggest button{height:auto;flex-direction:column;align-items:flex-start;gap:0;padding:6px 10px}
+.rbox-suggest button[aria-selected=true]{background:var(--hover)}
+.rbox-suggest small{color:var(--muted);font-size:12px}
+
+/* yazma penceresi */
+.compose{display:flex;flex-direction:column;flex:1;min-height:0;position:relative}
+.compose-bar{display:flex;align-items:center;gap:4px;padding:8px 16px;flex:none;min-height:48px}
+.compose-bar .btn.ghost .ic{color:var(--icon)}
+.btn.toggle.on{background:var(--hover)}
+.btn.toggle.on .ic{color:var(--importance)}
+.compose-info{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.progress{height:3px;margin:0 16px 4px;flex:none;border-radius:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent) 0 0/40% 100% no-repeat,var(--line);animation:slide 1.2s linear infinite}
+@keyframes slide{from{background-position:-40% 0,0 0}to{background-position:140% 0,0 0}}
+@media (prefers-reduced-motion:reduce){.progress{animation-duration:3.6s}}
+.compose-error{margin:0 16px 4px;flex:none}
+.compose-fields{display:flex;flex-direction:column;gap:8px;padding:4px 16px;flex:none}
+.compose-tips{margin:0}
+.tips-text{display:flex;flex-direction:column;gap:2px;white-space:pre-line}
+.subject-input{flex:1;min-width:0;height:36px;border-radius:8px;border:1px solid var(--line);background:var(--field);color:var(--text);padding:0 10px;font:inherit}
+.subject-input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.copy-links{display:flex;align-items:center;gap:2px;padding:0 4px}
+.copy-links .link{padding:4px 6px}
+.compose-body{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;padding:12px 16px}
+.editor-wrap{position:relative;flex:1;min-height:0;display:flex}
+.drop-overlay{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border-radius:var(--ir);border:2px dashed var(--accent);background:color-mix(in srgb,var(--panel-solid) 92%,transparent);color:var(--accent-text);font-weight:600}
+.original-line{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
+.compose-atts{margin:0 16px 12px;padding:8px 12px;border-radius:var(--ir);background:var(--panel-solid);border:1px solid var(--line);display:flex;flex-direction:column;gap:8px;flex:none}
+.compose-atts-head{display:flex;align-items:center;gap:12px;font-size:12px}
+.catt-list{display:flex;flex-wrap:wrap;gap:8px;max-height:120px;overflow:auto}
+.catt{width:220px;height:34px;display:flex;align-items:center;gap:8px;padding:0 4px 0 8px;border:1px solid var(--line);border-radius:8px;background:var(--field)}
+.catt-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.catt button{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;color:var(--icon);flex:none}
+.catt button:hover{background:var(--hover)}

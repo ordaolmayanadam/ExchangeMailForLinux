@@ -3,6 +3,7 @@
 
 pub mod args;
 pub mod bind;
+pub mod compose;
 pub mod desktop;
 pub mod font;
 pub mod icons;
@@ -66,5 +67,67 @@ mod tests {
         assert!(rule(".items").contains("contain:strict"));
         assert!(rule(".it").contains("contain:strict"));
         assert!(rule(".dh").contains("contain:strict"));
+    }
+
+    #[test]
+    fn the_editor_toolbar_and_frame_are_one_card() {
+        assert!(rule(".editor").contains("border:1px solid var(--line)"));
+        assert!(rule(".editor").contains("border-radius:"));
+        assert!(rule(".editor-bar").contains("border-bottom:1px solid var(--line)"));
+    }
+
+    /// The first color written as a value (`#abc`…`#aabbccdd`, `rgb(`, `rgba(`) in `source`.
+    fn color_literal(source: &str) -> Option<String> {
+        let lower = source.to_ascii_lowercase();
+        if let Some(at) = lower.find("rgb(").or_else(|| lower.find("rgba(")) {
+            return Some(source[at..(at + 12).min(source.len())].to_owned());
+        }
+        let bytes = source.as_bytes();
+        for (at, _) in source.match_indices('#') {
+            let hex = bytes[at + 1..].iter().take_while(|b| b.is_ascii_hexdigit()).count();
+            let next = bytes.get(at + 1 + hex).copied().unwrap_or(b' ');
+            if (3..=8).contains(&hex) && !(next.is_ascii_alphanumeric() || next == b'_') {
+                return Some(source[at..at + 1 + hex].to_owned());
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn the_style_sheet_and_the_editor_script_carry_no_colors() {
+        assert_eq!(color_literal("a{color:#fff}").as_deref(), Some("#fff"), "the check itself");
+        assert_eq!(color_literal("#mail-items{}"), None);
+        assert_eq!(color_literal(APP_CSS), None, "app.css");
+        assert_eq!(color_literal(crate::compose::editor::BRIDGE_JS), None, "editor.js");
+        assert_eq!(color_literal(crate::compose::editor::FRAME_JS), None, "editor-frame.js");
+    }
+
+    // The recipient pills are .rcp: .pill is the count badge of the folder list.
+    #[test]
+    fn recipient_avatars_are_20_px() {
+        assert_eq!(px(".rcp .av", "width:"), 20.0);
+        assert_eq!(px(".rcp .av", "height:"), 20.0);
+    }
+
+    #[test]
+    fn a_warned_pill_takes_the_warning_colors() {
+        assert!(rule(".rcp.warn").contains("background:var(--warning-background)"));
+        assert!(rule(".rcp.warn").contains("color:var(--warning-text)"));
+    }
+
+    // The compose window's cards are .catt: .att-card is the reading pane's, 240 px there.
+    #[test]
+    fn attachment_cards_are_220_px() {
+        assert_eq!(px(".catt", "width:"), 220.0);
+    }
+
+    #[test]
+    fn the_drop_overlay_is_dashed_in_the_accent() {
+        assert!(rule(".drop-overlay").contains("dashed var(--accent)"));
+    }
+
+    #[test]
+    fn compose_fields_are_8_px_apart() {
+        assert_eq!(px(".compose-fields", "gap:"), 8.0);
     }
 }

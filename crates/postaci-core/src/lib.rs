@@ -4,6 +4,7 @@
 pub mod app_info;
 pub mod auto_reply;
 pub mod clock;
+pub mod compose;
 pub mod diagnostics;
 pub mod error_text;
 pub mod format;

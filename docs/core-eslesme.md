@@ -1,4 +1,4 @@
-# Çekirdek eşleşme tablosu (Aşama 2)
+# Çekirdek eşleşme tablosu (Aşama 2–3)
 
 C#'taki (`D:\dev\code\ExchangeMail`, `deneme/duzen`, `96d1e71`) `src/ExchangeMail.Core/ViewModels` ve yardımcı sınıflarının bu aşamada taşınan her genel üyesi, Rust karşılığı ve onu sınayan testler; ardından C# test dosyalarının her testi ve Rust karşılığı ya da taşınmama gerekçesi. Yollar `crates/` altındadır: `core/` = `postaci-core/src/`, `app/` = `postaci-app/src/`. EWS istemcisinin eşleşmesi ayrıca `docs/ews-eslesme.md`'de.
 
@@ -58,6 +58,13 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | `AppInfo.UseDataDirectory()` | `POSTACI_HOME` ortam değişkeni, `paths::dirs_from` (`core/paths.rs`) | `core/paths.rs`: `postaci_home_holds_everything` |
 | `AppInfo.MigrateEarlierData()` | yok: Linux'ta önceki sürüm yok (Görev 3 kararı) | — (bu aşamada yok) |
 
+### `AttachmentReminder.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `AttachmentReminder.Find()` | `compose::reminder::find()` (`core/compose/reminder.rs`) | `core/compose/reminder.rs`: `finds_the_words`, `ignores_other_words`, `the_subject_counts`, `the_quoted_original_does_not_count`, `the_signature_does_not_count` |
+| `AttachmentChoice` | `AttachmentChoice` (`core/compose/reminder.rs`); soru `app/compose/view.rs` `ChoiceDialog` | `core/compose/view_model.rs`: `cancel_keeps_the_message`, `add_attachment_asks_the_window_and_does_not_send`, `send_anyway_sends` |
+
 ### `AutoReplyViewModel.cs`
 
 | C# üyesi | Rust | Testler |
@@ -110,6 +117,44 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | `ColorSet.Parse()` | `parse()` (`core/theme.rs`) | `core/theme.rs`: `shared_nine_keys_stay_rrggbb`, `a_palette_from_windows_with_only_nine_keys_opens`, `unknown_palette_keys_are_ignored` |
 | `ColorSet.ToJson()` | Aşama 6 (ayarlar sayfası) — renk takımı düzenleyicisi, Görev 10 kararı | — (bu aşamada yok) |
 
+### `ComposeViewModel.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `ComposeViewModel(session, mode, original)` | `ComposeViewModel::new(session, ComposeTarget)` (`core/compose/view_model.rs`) | `core/compose/view_model.rs`: `reply_all_prefill_excludes_own_address_and_prefixes_subject`, `new_message_starts_with_html_signature_or_converted_legacy_signature` |
+| `ForDraft()` | `for_draft()` | `core/compose/view_model.rs`: `editing_a_draft_prefills_fields_and_existing_attachments` |
+| `Mode`, `IsEditingDraft` | `ComposeState::{mode, is_editing_draft}` | `core/compose/view_model.rs`: `reply_all_prefill_excludes_own_address_and_prefixes_subject`, `editing_a_draft_prefills_fields_and_existing_attachments` |
+| `WindowTitle` | `ComposeState::window_title()`; pencere başlığı `app/compose/window.rs` | `core/compose/view_model.rs`: `the_window_title_follows_the_subject`, `editing_a_draft_prefills_fields_and_existing_attachments` |
+| `IsResponse`, `OriginalSummary`, `IsLoadingOriginal` | `ComposeState::{is_response, original_summary, is_loading_original}` | `core/compose/view_model.rs`: `saving_a_reply_loads_the_quoted_original_into_the_editor`, `forward_loads_the_original_with_images_and_attachments_into_the_editor`; gerçek pencere: `compose_probe -- reply` |
+| `InitialHtml` | `initial_html()` | `core/compose/view_model.rs`: `new_message_starts_with_html_signature_or_converted_legacy_signature`, `editing_a_draft_prefills_fields_and_existing_attachments` |
+| `ReadBodyHtmlAsync` | `set_read_body(BodyReaderFn)`; uygulamada `EditorHandle::get_html` (`app/compose/view.rs`) | `core/compose/view_model.rs`: `compose_saves_once_then_updates_the_same_draft` |
+| `To`, `Cc`, `Bcc` | `ComposeState::{to, cc, bcc}`, `set_to()`, `set_cc()`, `set_bcc()` | `core/compose/view_model.rs`: `typed_recipients_subject_or_importance_count_as_changes_to_ask_about`, `cc_and_bcc_rows_show_when_chosen_or_filled` |
+| `ShowCc`, `ShowBcc`, `OffersCopies`, `OffersBothCopies` | `show_cc()`, `show_bcc()`, `ComposeState::{show_cc, show_bcc, offers_copies(), offers_both_copies()}` | `core/compose/view_model.rs`: `cc_and_bcc_rows_show_when_chosen_or_filled` |
+| `CheckRecipients` | `set_check_recipients()` (800 ms bekleme) | `core/compose/view_model.rs`: `typing_asks_for_warnings_once_it_pauses` |
+| `MailTips`, `HasMailTips`, `MailTipsText`, `RecipientMarks` | `ComposeState::{mail_tips, recipient_marks, mail_tips_text()}` | `core/compose/view_model.rs`: `shows_the_warnings_for_the_recipients`; gerçek pencere: `compose_probe` `auto_reply_warns` |
+| `RefreshMailTipsAsync()` | `refresh_mail_tips()` | `core/compose/view_model.rs`: `shows_the_warnings_for_the_recipients`, `the_same_recipients_are_not_asked_again`, `no_recipients_no_warnings_and_errors_stay_quiet` |
+| `Client`, `AccountEmail` | `session()` (`MailSession::client`, `account.email`) | `core/compose/view_model.rs`: `reply_all_prefill_excludes_own_address_and_prefixes_subject` |
+| `Subject`, `IsHighImportance` | `ComposeState::{subject, is_high_importance}`, `set_subject()`, `set_high_importance()` | `core/compose/view_model.rs`: `typed_recipients_subject_or_importance_count_as_changes_to_ask_about`, `the_window_title_follows_the_subject` |
+| `IsBusy`, `CanSubmit()` | `ComposeState::is_busy`; `can_close()` (Linux: gönderme ya da kaydetme sürerken pencere kapanmaz) | `core/compose/view_model.rs`: `closing_while_a_send_is_under_way_is_refused_and_keeps_the_draft`, `a_failed_send_can_be_tried_again`; `app/compose/window.rs`: `closing_asks_only_when_something_would_be_lost_and_waits_while_busy` |
+| `ErrorMessage`, `InfoMessage` | `ComposeState::{error_message, info_message}`; hata şeridinin kapatılması `dismiss_error()` | `core/compose/view_model.rs`: `a_shown_error_can_be_put_away`, `draft_saved_time_uses_the_session_clock` |
+| `Attachments`, `ExistingAttachments` | `ComposeState::{attachments, existing_attachments}` | `core/compose/view_model.rs`: `the_attachment_area_shows_only_with_something_in_it`, `editing_a_draft_prefills_fields_and_existing_attachments` |
+| `HasAttachmentChanges`, `HasFieldChanges`, `MarkFieldsSaved()` | `has_attachment_changes()`, `has_field_changes()`, `mark_fields_saved()` | `core/compose/view_model.rs`: `typed_recipients_subject_or_importance_count_as_changes_to_ask_about`, `saving_the_draft_makes_the_fields_unchanged_again` |
+| `ShowsAttachmentArea`, `HasAnyAttachments`, `AttachmentsSizeText`, `AttachmentsHeader` | `ComposeState::{shows_attachment_area(), has_any_attachments(), attachments_size_text(), attachments_header()}` | `core/compose/view_model.rs`: `the_attachment_area_shows_only_with_something_in_it`, `a_reply_shows_the_area_to_offer_the_originals_files` |
+| `HasExistingAttachments`, `HasNewAttachments` | XAML'e özgü (görünüm iki listeyi doğrudan çizer, `app/compose/view.rs`) | doğrudan test yok — görünüm; önizleme `preview -- compose … attachments` |
+| `AskAttachmentAsync`, `AttachRequested` | `set_ask_attachment(AskAttachmentFn)`, `ComposeEvent::AttachRequested` | `core/compose/view_model.rs`: `add_attachment_asks_the_window_and_does_not_send`, `not_asked_with_an_attachment_or_when_turned_off` |
+| `ConfirmAsync` | `set_confirm(ConfirmFn)` | `core/compose/view_model.rs`: `sending_without_a_subject_asks_first` |
+| `Sent`, `DraftSaved`, `BodyReplaced` | `ComposeEvent::{Sent, DraftSaved, BodyReplaced, PasswordRefused}` (`events()`) | `core/compose/view_model.rs`: `compose_saves_once_then_updates_the_same_draft`, `saving_a_reply_loads_the_quoted_original_into_the_editor`; `core/mail/main.rs`: `a_refused_password_while_sending_signs_out_once` |
+| `AddAttachment()` | `add_attachment()`; okunamayan dosya `attach_failed()`; yapıştırılan resim `picture()` (10 MB üstü dosya eki olur) | `core/compose/view_model.rs`: `the_attachment_area_shows_only_with_something_in_it`, `an_unreadable_file_is_reported_by_name`, `a_picture_over_ten_megabytes_goes_as_a_file` |
+| `RemoveAttachmentCommand`, `RemoveExistingAttachmentCommand` | `remove_attachment(index)`, `remove_existing_attachment(id)` | `core/compose/view_model.rs`: `the_attachment_area_shows_only_with_something_in_it`, `editing_a_draft_prefills_fields_and_existing_attachments`, `a_picture_is_attached_once_and_removed_from_the_draft_with_its_image` |
+| `CanAddOriginalAttachments`, `AddOriginalAttachmentsText`, `AddOriginalAttachmentsCommand` | `ComposeState::{can_add_original_attachments(), add_original_attachments_text()}`, `add_original_attachments()` | `core/compose/view_model.rs`: `a_reply_shows_the_area_to_offer_the_originals_files`, `a_reply_can_take_the_original_attachments_along` |
+| `SuggestRecipientsAsync()` | `suggest_recipients()` | `core/compose/view_model.rs`: `suggestions_are_asked_for_the_last_name_typed_from_two_letters`; gerçek pencere: `compose_probe` `suggestions_come` |
+| `FindNameAsync()` | `find_name()` | `core/compose/view_model.rs`: `a_typed_address_takes_the_directory_name_but_never_its_own_address_as_a_name` |
+| `PrepareAsync()` | `prepare()` | `core/compose/view_model.rs`: `saving_a_reply_loads_the_quoted_original_into_the_editor`, `forward_loads_the_original_with_images_and_attachments_into_the_editor` |
+| `DiscardAsync()` | `discard()` | `core/compose/view_model.rs`: `discarding_removes_the_automatic_draft_but_a_saved_one_stays`, `closing_while_a_send_is_under_way_is_refused_and_keeps_the_draft` |
+| `SendCommand` | `send()` | `core/compose/view_model.rs`: `sending_restores_cid_images_and_the_original_styles`, `a_second_send_while_the_first_is_preparing_is_ignored`; gerçek pencere: `compose_probe` `send_lands_in_sent_items` |
+| `SaveDraftCommand` | `save_draft()` (kaydedildiyse `true`: kapatırken "Taslak olarak kaydet" bekler) | `core/compose/view_model.rs`: `compose_saves_once_then_updates_the_same_draft`, `saving_the_draft_makes_the_fields_unchanged_again` |
+| `FormatRecipient()` | `recipients::format_recipient()` (`core/compose/recipients.rs`) | `core/compose/recipients.rs`: `text_becomes_pills_and_back`, `a_name_with_a_comma_survives_pills_and_back` |
+
 ### `DarkMessageColors.cs`
 
 | C# üyesi | Rust | Testler |
@@ -132,6 +177,15 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 |---|---|---|
 | `DirectoryPhotos` | `DirectoryPhotos` (`core/session.rs`) | `core/session.rs`: `a_photo_is_looked_up_once_per_address`, `no_lookup_for_what_is_not_an_address` |
 | `DirectoryPhotos.GetAsync()` | `get()` (`core/session.rs`) | `core/session.rs`: `a_photo_is_looked_up_once_per_address`, `no_lookup_for_what_is_not_an_address` |
+
+### `EmojiChoices.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `EmojiChoices.RecentCount`, `Common` | `RECENT_COUNT`, `COMMON` (`core/compose/emoji.rs`) | `core/compose/emoji.rs`: `without_recent_emoji_the_box_shows_the_common_ones_in_order` |
+| `EmojiChoices.Ordered()` | `ordered()` | `core/compose/emoji.rs`: `the_last_picked_come_first_without_repeats`, `a_recent_emoji_no_longer_in_the_box_is_left_out` |
+| `EmojiChoices.Picked()` | `picked()`; kaydı `app/compose/editor.rs` `EmojiBox` | `core/compose/emoji.rs`: `picking_moves_the_emoji_to_the_front_and_keeps_at_most_eight`, `recent_emoji_are_kept_with_the_preferences` |
+| ifade kutusunun "Tümü: Windows + ." satırı (`HtmlEditor`) | Linux'ta yok: masaüstü çapında bir ifade paneli kısayolu yok, satır çizilmez | — |
 
 ### `FileKind.cs`
 
@@ -289,7 +343,7 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | `MailFormat.DayMonthYear()` | `day_month_year()` (`core/format/mail_format.rs`) | `core/format/mail_format.rs`: `day_and_month_follow_the_culture_order` |
 | `MailFormat.DayRange()` | `day_range()` (`core/format/mail_format.rs`) | `core/format/mail_format.rs`: `a_span_of_days_names_a_shared_month_and_year_once` |
 | `MailFormat.FileSize()` | `file_size()` (`core/format/mail_format.rs`) | `core/format/mail_format.rs`: `file_sizes_use_the_cultures_decimal_separator` |
-| `MailFormat.PlainTextToHtml()` | `message_html::text_body()` (`core/message_html.rs`) | `core/message_html.rs`: `a_plain_text_body_is_shown_as_written` |
+| `MailFormat.PlainTextToHtml()` | `message_html::text_body()` (`core/message_html.rs`); yazmada `compose::html::plain_text_to_html()` (`core/compose/html.rs`) | `core/message_html.rs`: `a_plain_text_body_is_shown_as_written`; `core/compose/html.rs`: `a_legacy_plain_signature_becomes_html` |
 | `MailFormat.PrepareForDisplay()` | `message_html::prepare()` (`core/message_html.rs`) | `core/message_html.rs`: `a_hostile_body_runs_nothing_and_loads_nothing_remote`, `remote_pictures_load_once_allowed`, `dark_scheme_is_offered_only_when_asked` |
 | `MailFormat.HasRemoteContent()` | `has_remote_content()` (`core/message_html.rs`) | `core/message_html.rs`: `a_hostile_body_runs_nothing_and_loads_nothing_remote`, `remote_content_is_what_the_banner_offers` |
 | `MailFormat.DarkPageBackground` | `BodyOptions::dark_background` (`core/message_html.rs`) | `core/message_html.rs`: `only_the_dark_scheme_adapts_colors` |
@@ -300,8 +354,10 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | `PageColorScheme.AddPrintHeader()` | `add_print_header()` (`core/message_html.rs`) | `core/message_html.rs`: `a_printout_starts_with_the_header` |
 | `PageColorScheme.ConversationTopic()` | `conversation_topic()` (`core/format/mail_format.rs`) | `core/format/mail_format.rs`: `a_conversation_title_leaves_out_reply_prefixes` |
 | `PageColorScheme.ShownRecipients()` | `shown_recipients()` (`core/format/mail_format.rs`) | `core/format/mail_format.rs`: `a_recipient_line_names_up_to_four_then_counts_the_rest` |
-| `PageColorScheme.DefaultComposeFont` | Aşama 3 (yazma, yanıt, iletme) | — (bu aşamada yok) |
-| `PageColorScheme.DefaultComposeFontSize` | Aşama 3 (yazma, yanıt, iletme) | — (bu aşamada yok) |
+| `PageColorScheme.DefaultComposeFont` | `DEFAULT_COMPOSE_FONT` (`core/compose/html.rs`) | `core/compose/html.rs`: `font_names_cannot_break_out_of_css` |
+| `PageColorScheme.DefaultComposeFontSize` | `UserPreferences::compose_font_size` varsayılanı 11 (`core/preferences.rs`) | `core/preferences.rs`: `missing_preference_fields_take_defaults`; `app/compose/editor.rs`: `the_compose_font_reaches_the_body` |
+| `PageColorScheme.FontStack()` | `font_stack()` (`core/compose/html.rs`) | `core/compose/html.rs`: `font_names_cannot_break_out_of_css` |
+| `PageColorScheme.WrapComposedHtml()` | `wrap_composed_html()` (`core/compose/html.rs`) | `core/compose/html.rs`: `font_names_cannot_break_out_of_css`; `core/compose/view_model.rs`: `sending_restores_cid_images_and_the_original_styles` |
 | `PageColorScheme.fontFamily` | `font_family` (`core/message_html.rs`) | `core/message_html.rs`: `the_reading_font_and_zoom_apply` |
 | `PageColorScheme.ApplyReadingPreferences()` | `prepare()`'in `BodyOptions` `font_family`, `override_fonts`, `zoom` alanları (`core/message_html.rs`) | `core/message_html.rs`: `the_reading_font_and_zoom_apply` |
 | `PageColorScheme.ExtractHead()` | `prepare()` içinde (gövdenin `<head>`'i korunur, CSP eklenir) (`core/message_html.rs`) | `core/message_html.rs`: `a_hostile_body_runs_nothing_and_loads_nothing_remote`, `extract_body_html_drops_document_wrapper_and_scripts` |
@@ -309,13 +365,21 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | `PageColorScheme.HtmlToPlainText()` | `html_to_plain_text()` (`core/message_html.rs`) | `core/message_html.rs`: `html_to_plain_text_keeps_line_structure` |
 | `PageColorScheme.ReplaceContentId()` | `prepare()` cid'i `postaci://cid/…` yapar (`core/message_html.rs`) — Görev 10 kararı | `core/message_html.rs`: `cid_images_are_served_from_the_app_protocol`, `a_body_references_a_picture_by_its_content_id` |
 | `PageColorScheme.ReferencesContentId()` | `references_content_id()` (`core/message_html.rs`) | `core/message_html.rs`: `a_body_references_a_picture_by_its_content_id` |
-| `PageColorScheme.ExtractInlineImages()` | Aşama 3 (yazma, yanıt, iletme) — yapıştırılan resimler | — (bu aşamada yok) |
-| `PageColorScheme.GuessContentType()` | Aşama 3 (yazma, yanıt, iletme) — yapıştırılan resimler | — (bu aşamada yok) |
-| `RecipientParser` | `format::recipients` modülü: `parse`, `parse_named`, `last_token`, `replace_last_token` (`core/format/recipients.rs`) — arayüzü Aşama 3 (yazma, yanıt, iletme) | `core/format/recipients.rs`: `names_quotes_and_invalid_tokens`, `replaces_the_token_being_typed` |
+| `PageColorScheme.ExtractInlineImages()` | `extract_inline_images()` (`core/compose/html.rs`) | `core/compose/html.rs`: `pasted_pictures_become_inline_attachments`, `invalid_base64_stays_as_it_is` |
+| `PageColorScheme.GuessContentType()` | `guess_content_type()` (`core/compose/html.rs`) | `core/compose/html.rs`: `content_types_by_extension` |
+| (yazma) `ExtractHead()`, `ReplaceContentId()` yazma tarafı | `extract_head()`, `replace_content_id()` (`core/compose/html.rs`): düzenleyiciye giden başlıkta betik kalmaz, gönderirken `data:` resimler yeniden `cid:` olur | `core/compose/html.rs`: `extract_head_keeps_styles_and_drops_scripts`, `editor_html_never_carries_scripts`, `content_ids_are_replaced_whatever_their_brackets_and_case` |
+| `RecipientParser` | `format::recipients` modülü: `parse`, `parse_named`, `last_token`, `replace_last_token` (`core/format/recipients.rs`); yazmada önerilerin aranan adı `last_token` (`ComposeViewModel::suggest_recipients`) | `core/format/recipients.rs`: `names_quotes_and_invalid_tokens`, `replaces_the_token_being_typed` |
 | `RecipientParser.Parse()` | `parse()` (`core/format/recipients.rs`) | `core/format/recipients.rs`: `names_quotes_and_invalid_tokens`, `the_same_address_in_other_case_counts_once` |
 | `RecipientParser.ParseNamed()` | `parse_named()` (`core/format/recipients.rs`) | `core/format/recipients.rs`: `named_addresses_keep_the_typed_names` |
 | `RecipientParser.LastToken()` | `last_token()` (`core/format/recipients.rs`) | `core/format/recipients.rs`: `replaces_the_token_being_typed` |
 | `RecipientParser.ReplaceLastToken()` | `replace_last_token()` (`core/format/recipients.rs`) | `core/format/recipients.rs`: `replaces_the_token_being_typed` |
+
+### `MailTipsText.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `MailTipsText.MaxLines`, `LargeAudience` | `MAX_LINES`, `LARGE_AUDIENCE` (`core/compose/mail_tips.rs`) | `core/compose/mail_tips.rs`: `problems_come_first_and_the_list_is_capped`, `small_lists_and_quiet_recipients_say_nothing` |
+| `MailTipsText.Lines()` | `lines()` | `core/compose/mail_tips.rs`: `says_what_matters_with_names`, `size_limit_only_when_exceeded`, `long_automatic_replies_are_shortened` |
 
 ### `MailboxWatcher.cs`
 
@@ -432,21 +496,21 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | `MainViewModel.StatusText` | `status_text` (`core/mail/list.rs`) | `core/mail/main.rs`: `the_inbox_opens_first_with_its_messages`, `an_empty_folder_says_nothing_under_the_list`, `filters_and_the_conversation_view_reload_the_list`; `core/mail/connection.rs`: `new_mail_arriving_keeps_the_selected_message`, `the_page_reports_what_it_did_with_an_attachment`; `core/mail/search.rs`: `a_search_in_all_folders_shows_where_each_result_is`, `status_line_is_hidden_while_searching` |
 | `MainViewModel.ErrorMessage` | `error_message` (`core/mail/list.rs`) | `core/mail/main.rs`: `selecting_marks_read_when_mode_is_when_selected`, `a_message_that_cannot_be_read_says_so`, `the_list_without_a_connection_says_so_quietly`; `core/mail/actions.rs`: `undo_after_switching_folder_still_restores`, `a_failed_move_keeps_the_rows_and_says_so`, `deleting_a_message_already_gone_elsewhere_just_takes_its_row_out`; `core/mail/connection.rs`: `a_refused_password_while_connected_stops_everything_and_asks_again`, `the_offline_strip_clears_when_the_server_answers_again`, `send_receive_says_what_went_wrong_and_the_next_check_takes_it_away` |
 | `MainViewModel.ConfirmAsync` | `confirm` (`core/mail/main.rs`) | `core/mail/actions.rs`: `deleting_in_deleted_items_asks_before_hard_delete` |
-| `MainViewModel.ComposeRequested` | Aşama 3 (yazma, yanıt, iletme) — araç çubuğunda düğme var, devre dışı | — (bu aşamada yok) |
+| `MainViewModel.ComposeRequested` | `new_mail()`/`reply()`/… yazma modelini döndürür, uygulama `compose::window::open()` ile pencereyi açar; olaylarını `request_compose` izler (`core/mail/main.rs`, `app/mail/mod.rs` `open_compose`) | `core/mail/main.rs`: `replying_starts_from_the_open_message`, `saving_a_draft_refreshes_the_drafts_folder_when_shown`, `a_refused_password_while_sending_signs_out_once` |
 | `MainViewModel.OpenWhenLoaded` | Aşama 7 (bildirim, oturumla başlatma) | — (bu aşamada yok) |
 | `MainViewModel.InitializeAsync()` | `initialize()` (`core/mail/main.rs`) | `core/mail/main.rs`: `a_late_answer_for_the_previous_folder_does_not_replace_the_list`, `more_messages_load_under_the_first_page`, `an_empty_folder_says_nothing_under_the_list`; `core/mail/connection.rs`: `load_more_keeps_the_selected_message`, `reconnect_loads_the_folders_that_never_loaded`, `a_new_conversation_comes_in_on_top_and_the_selection_stays` |
 | `MainViewModel.ToggleConversationAsync` | `toggle_conversation()` (`core/mail/main.rs`) | `core/mail/main.rs`: `opening_a_conversation_lists_its_messages_under_it`, `a_conversation_listed_with_its_messages_opens_without_asking`, `opening_a_conversation_lists_its_messages_without_their_text` |
 | `MainViewModel.RefreshAsync` | `refresh()` (`core/mail/main.rs`) | `core/mail/connection.rs`: `a_refused_password_while_connected_stops_everything_and_asks_again` |
 | `MainViewModel.LoadMoreAsync` | `load_more()` (`core/mail/main.rs`) | `core/mail/main.rs`: `more_messages_load_under_the_first_page`; `core/mail/connection.rs`: `load_more_keeps_the_selected_message` |
-| `MainViewModel.NewMail` | Aşama 3 (yazma, yanıt, iletme) — araç çubuğunda düğme var, devre dışı | — (bu aşamada yok) |
+| `MainViewModel.NewMail` | `new_mail()` (`core/mail/main.rs`); Ctrl+N ve "Yeni posta" `app/mail/mod.rs` `compose_for` | `app/mail/mod.rs`: `shortcuts_open_compose_only_when_there_is_something_to_answer`; gerçek pencere: `compose_probe -- window` |
 | `MainViewModel.GetPhotoAsync()` | `DirectoryPhotos::get` (`core/session.rs`); satırda `app/mail/mod.rs` önbelleği | `core/session.rs`: `a_photo_is_looked_up_once_per_address`, `no_lookup_for_what_is_not_an_address` |
 | `MainViewModel.GetAccountPersonAsync()` | Aşama 5 (kişi kartı) — hesap adı ayrıca `load_account_name` ile okunur | — (bu aşamada yok) |
-| `MainViewModel.NewMailTo()` | Aşama 3 (yazma, yanıt, iletme) — araç çubuğunda düğme var, devre dışı | — (bu aşamada yok) |
-| `MainViewModel.IsDraftsFolder` | `MailState::is_drafts_folder()` (`core/mail/list.rs`) | doğrudan test yok — klasörün `well_known`'ını okur; "Taslağı düzenle" düğmesi Aşama 3 (yazma, yanıt, iletme) |
-| `MainViewModel.EditDraft` | Aşama 3 (yazma, yanıt, iletme) — araç çubuğunda düğme var, devre dışı | — (bu aşamada yok) |
-| `MainViewModel.Reply` | Aşama 3 (yazma, yanıt, iletme) — araç çubuğunda düğme var, devre dışı | — (bu aşamada yok) |
-| `MainViewModel.ReplyAll` | Aşama 3 (yazma, yanıt, iletme) — araç çubuğunda düğme var, devre dışı | — (bu aşamada yok) |
-| `MainViewModel.Forward` | Aşama 3 (yazma, yanıt, iletme) — araç çubuğunda düğme var, devre dışı | — (bu aşamada yok) |
+| `MainViewModel.NewMailTo()` | Aşama 5 (kişi kartı) — kişi kartından "Posta gönder" ile gelir | — (bu aşamada yok) |
+| `MainViewModel.IsDraftsFolder` | `MailState::is_drafts_folder()` (`core/mail/list.rs`) | doğrudan test yok — klasörün `well_known`'ını okur; "Taslağı düzenle" düğmesi `MailState::can_edit_draft()`'e bağlı (`core/mail/list.rs`) |
+| `MainViewModel.EditDraft` | `edit_draft()` (`core/mail/main.rs`); listede çift tıklama `app/mail/list.rs` | `core/mail/main.rs`: `edit_draft_only_in_drafts` |
+| `MainViewModel.Reply` | `reply()` (`core/mail/main.rs`); kısayol `app/mail/mod.rs` `compose_for` | `core/mail/main.rs`: `replying_starts_from_the_open_message`, `nothing_to_reply_to_without_an_open_message`; `app/mail/mod.rs`: `shortcuts_open_compose_only_when_there_is_something_to_answer` |
+| `MainViewModel.ReplyAll` | `reply_all()` (`core/mail/main.rs`); kısayol `app/mail/mod.rs` `compose_for` | `core/mail/main.rs`: `replying_starts_from_the_open_message`, `nothing_to_reply_to_without_an_open_message`; `app/mail/mod.rs`: `shortcuts_open_compose_only_when_there_is_something_to_answer` |
+| `MainViewModel.Forward` | `forward()` (`core/mail/main.rs`); kısayol `app/mail/mod.rs` `compose_for` | `core/mail/main.rs`: `replying_starts_from_the_open_message`, `nothing_to_reply_to_without_an_open_message`; `app/mail/mod.rs`: `shortcuts_open_compose_only_when_there_is_something_to_answer` |
 | `MainViewModel.ToggleReadAsync` | `toggle_read()` (`core/mail/actions.rs`) | `core/mail/actions.rs`: `toggle_read_marks_the_selection_read_or_all_read_unread` |
 | `MainViewModel.MarkReadAsync` | `mark_read()` (`core/mail/actions.rs`) | `core/mail/main.rs`: `never_mode_does_not_mark_read`; `core/mail/actions.rs`: `mark_read_and_unread_send_only_the_rows_that_change` |
 | `MainViewModel.MarkUnreadAsync` | `mark_unread()` (`core/mail/actions.rs`) | `core/mail/actions.rs`: `mark_read_and_unread_send_only_the_rows_that_change`, `marking_a_message_already_gone_elsewhere_is_not_an_error` |
@@ -529,6 +593,23 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | `Entry.SetRead()` | `set_read()` (`core/mail/cache.rs`) | `core/mail/cache.rs`: `a_kept_message_moves_to_its_new_key_and_conversations_take_the_new_read_state` |
 | `Entry.Clear()` | `clear()` (`core/mail/cache.rs`) | `core/mail/list.rs`: `an_empty_folder_leaves_the_reading_pane_blank`; `core/mail/actions.rs`: `emptying_deleted_items_clears_it_and_ends_undo`; `core/mail/connection.rs`: `the_offline_strip_clears_when_the_server_answers_again`, `closing_the_error_bar_clears_it` |
 
+### `RecipientTokens.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `RecipientMark` | `RecipientMark` (`core/compose/recipients.rs`) | `core/compose/recipients.rs`: `warnings_mark_their_pills` |
+| `RecipientTokens.Split()`, `Join()` | `split()`, `join()` | `core/compose/recipients.rs`: `text_becomes_pills_and_back`, `a_typed_word_that_is_no_address_stays_text`, `a_name_with_a_comma_survives_pills_and_back` |
+| `RecipientTokens.TryParse()` | `try_parse()` | `core/compose/recipients.rs`: `typed_text_becomes_a_pill_only_as_an_address` |
+| `RecipientTokens.SameAddresses()` | `same_addresses()` | `core/compose/recipients.rs`: `same_addresses_ignore_order_names_and_case` |
+| `RecipientTokens.FindNameAsync()`, `SuggestAsync()` | `ComposeViewModel::find_name()`, `suggest_recipients()` (`core/compose/view_model.rs`) | `core/compose/view_model.rs`: `a_typed_address_takes_the_directory_name_but_never_its_own_address_as_a_name`, `suggestions_are_asked_for_the_last_name_typed_from_two_letters` |
+| `RecipientTokens.Marks()` | `marks()` | `core/compose/recipients.rs`: `warnings_mark_their_pills` |
+| `RecipientPillViewModel`, `FromText()`, `Address`, `IsAddress` | `RecipientPill`, `from_text()`, `address`, `is_address` | `core/compose/recipients.rs`: `a_word_that_is_no_address_becomes_a_warned_pill_when_ended`, `typed_text_becomes_a_pill_only_as_an_address` |
+| `NeedsName`, `SetName()` | `needs_name()`, `set_name()` | `core/compose/recipients.rs`: `a_found_name_replaces_only_a_bare_address` |
+| `HasWarning`, `IsExternal`, `ShowInitials` | `has_warning()`, `is_external()`, `shows_initials()` | `core/compose/recipients.rs`: `a_picked_suggestion_and_marks`, `a_word_that_is_no_address_becomes_a_warned_pill_when_ended` |
+| `Display`, `Tooltip` | XAML'e özgü: etiket `address.display()`, ipucu adres (`app/compose/recipient_box.rs`) | doğrudan test yok — görünüm |
+| etiket kutusunun tuşları (`RecipientBox.xaml.cs`) | `RecipientField::{from_value, value, type_text, commit, backspace, remove, add, apply_marks}` | `core/compose/recipients.rs`: `typing_a_semicolon_makes_pills_and_keeps_the_rest`, `enter_makes_a_pill_only_of_an_address`, `backspace_removes_the_last_pill_only_when_nothing_is_typed`; gerçek pencere: `compose_probe` |
+| etikete tıklayınca kişi kartı (`RecipientBox.xaml.cs`) | Aşama 5 (kişi kartı): bu aşamada etikete tıklamak bir şey yapmaz | — (bu aşamada yok) |
+
 ### `SearchQuery.cs`
 
 | C# üyesi | Rust | Testler |
@@ -570,7 +651,7 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | `UserPreferences.RefreshIntervalSeconds` | `refresh_interval_seconds` (`core/preferences.rs`) | `core/preferences.rs`: `missing_preference_fields_take_defaults` |
 | `UserPreferences.AlwaysShowRemoteImages` | `always_show_remote_images` (`core/preferences.rs`) | `core/mail/main.rs`: `always_showing_pictures_allows_them_at_once` |
 | `UserPreferences.Signature` | `signature` (`core/preferences.rs`) | `core/message_html/dark.rs`: `dark_text_turns_light_and_keeps_its_hue` |
-| `UserPreferences.SignatureHtml` | `signature_html` (`core/preferences.rs`) — kullanımı Aşama 3 (yazma, yanıt, iletme) | `core/preferences.rs`: `missing_preference_fields_take_defaults` |
+| `UserPreferences.SignatureHtml` | `signature_html` (`core/preferences.rs`); yeni iletide `compose::html::signature_html()` | `core/preferences.rs`: `missing_preference_fields_take_defaults` |
 | `UserPreferences.Theme` | `theme` (`core/preferences.rs`) | `core/preferences.rs`: `missing_preference_fields_take_defaults`, `the_defaults_match_the_windows_version` |
 | `UserPreferences.DarkMessageBodies` | `dark_message_bodies` (`core/preferences.rs`) | `core/preferences.rs`: `missing_preference_fields_take_defaults` |
 | `UserPreferences.ShowNotifications` | `show_notifications` (`core/preferences.rs`) | `core/preferences.rs`: `missing_preference_fields_take_defaults` |
@@ -581,7 +662,7 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | `UserPreferences.ContactsListPaneWidth` | `contacts_list_pane_width` (`core/preferences.rs`) — kullanımı Aşama 5 (kişi kartı) | `core/preferences.rs`: `missing_preference_fields_take_defaults` |
 | `UserPreferences.QuietStart` | `quiet_start` (`core/preferences.rs`) | `core/preferences.rs`: `missing_preference_fields_take_defaults` |
 | `UserPreferences.QuietEnd` | `quiet_end` (`core/preferences.rs`) | `core/preferences.rs`: `missing_preference_fields_take_defaults` |
-| `UserPreferences.GetSignatureHtml()` | Aşama 3 (yazma, yanıt, iletme) — imza yeni iletide | — (bu aşamada yok) |
+| `UserPreferences.GetSignatureHtml()` | `compose::html::signature_html()` (`core/compose/html.rs`) | `core/compose/html.rs`: `a_legacy_plain_signature_becomes_html`, `the_html_signature_wins`; `core/compose/view_model.rs`: `new_message_starts_with_html_signature_or_converted_legacy_signature` |
 
 ## C# testleri
 
@@ -609,19 +690,19 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `A_start_for_the_tray_never_shows_the_window` | Aşama 7 (bildirim, oturumla başlatma) |
 | `The_demo_shows_no_Windows_notifications` | Aşama 7 (bildirim, oturumla başlatma) |
 
-### `AttachmentReminderTests.cs` — Aşama 3 (yazma, yanıt, iletme)
+### `AttachmentReminderTests.cs`
 
 | C# testi | Rust karşılığı |
 |---|---|
-| `Finds_the_words` | Aşama 3 (yazma, yanıt, iletme) |
-| `Ignores_other_words` | Aşama 3 (yazma, yanıt, iletme) |
-| `The_subject_counts` | Aşama 3 (yazma, yanıt, iletme) |
-| `The_quoted_original_does_not_count` | Aşama 3 (yazma, yanıt, iletme) |
-| `The_signature_does_not_count` | Aşama 3 (yazma, yanıt, iletme) |
-| `Cancel_keeps_the_message` | Aşama 3 (yazma, yanıt, iletme) |
-| `Add_attachment_asks_the_window_and_does_not_send` | Aşama 3 (yazma, yanıt, iletme) |
-| `Send_anyway_sends` | Aşama 3 (yazma, yanıt, iletme) |
-| `Not_asked_with_an_attachment_or_when_turned_off` | Aşama 3 (yazma, yanıt, iletme) |
+| `Finds_the_words` | `core/compose/reminder.rs`: `finds_the_words` |
+| `Ignores_other_words` | `core/compose/reminder.rs`: `ignores_other_words` |
+| `The_subject_counts` | `core/compose/reminder.rs`: `the_subject_counts` |
+| `The_quoted_original_does_not_count` | `core/compose/reminder.rs`: `the_quoted_original_does_not_count` |
+| `The_signature_does_not_count` | `core/compose/reminder.rs`: `the_signature_does_not_count` |
+| `Cancel_keeps_the_message` | `core/compose/view_model.rs`: `cancel_keeps_the_message` |
+| `Add_attachment_asks_the_window_and_does_not_send` | `core/compose/view_model.rs`: `add_attachment_asks_the_window_and_does_not_send` |
+| `Send_anyway_sends` | `core/compose/view_model.rs`: `send_anyway_sends` |
+| `Not_asked_with_an_attachment_or_when_turned_off` | `core/compose/view_model.rs`: `not_asked_with_an_attachment_or_when_turned_off` |
 
 ### `CalendarContactsTests.cs` — Aşama 4 (takvim, toplantı) / Aşama 5 (kişi kartı) (EWS tarafı Aşama 1, `docs/ews-eslesme.md`)
 
@@ -732,14 +813,14 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `A_bad_color_names_its_key` | `core/theme.rs`: `a_bad_color_names_its_key` |
 | `A_broken_file_is_a_format_error` | `core/theme.rs`: `a_broken_file_is_an_error` |
 
-### `ComposeWindowStateTests.cs` — Aşama 3 (yazma, yanıt, iletme)
+### `ComposeWindowStateTests.cs`
 
 | C# testi | Rust karşılığı |
 |---|---|
-| `Typed_recipients_subject_or_importance_count_as_changes_to_ask_about` | Aşama 3 (yazma, yanıt, iletme) |
-| `Saving_the_draft_makes_the_fields_unchanged_again` | Aşama 3 (yazma, yanıt, iletme) |
-| `The_attachment_area_shows_only_with_something_in_it` | Aşama 3 (yazma, yanıt, iletme) |
-| `A_reply_shows_the_area_to_offer_the_originals_files` | Aşama 3 (yazma, yanıt, iletme) |
+| `Typed_recipients_subject_or_importance_count_as_changes_to_ask_about` | `core/compose/view_model.rs`: `typed_recipients_subject_or_importance_count_as_changes_to_ask_about` |
+| `Saving_the_draft_makes_the_fields_unchanged_again` | `core/compose/view_model.rs`: `saving_the_draft_makes_the_fields_unchanged_again` |
+| `The_attachment_area_shows_only_with_something_in_it` | `core/compose/view_model.rs`: `the_attachment_area_shows_only_with_something_in_it` |
+| `A_reply_shows_the_area_to_offer_the_originals_files` | `core/compose/view_model.rs`: `a_reply_shows_the_area_to_offer_the_originals_files` |
 
 ### `ContactActionsTests.cs` — Aşama 5 (kişi kartı)
 
@@ -812,7 +893,7 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `Conversations_bring_replies_from_other_folders` | `postaci-demo/src/transport.rs`: `conversations_bring_replies_from_other_folders` |
 | `Messages_can_be_read_and_marked` | `postaci-demo/src/transport.rs`: `messages_can_be_read_and_marked` |
 | `Calendar_week_contact_list_and_directory_are_filled` | Aşama 4 (takvim, toplantı) / Aşama 5 (kişi kartı) — Görev 11 kararı |
-| `A_forward_draft_keeps_the_original_and_its_files` | Aşama 3 (yazma, yanıt, iletme) |
+| `A_forward_draft_keeps_the_original_and_its_files` | `postaci-demo/src/transport.rs`: `a_forward_draft_keeps_the_original_and_its_files` |
 
 ### `DesignGuidelineTests.cs` — XAML'e özgü (XAML kaynak dosyalarını denetler; Rust'ta renkler palet anahtarlarından, `theme.rs` `css_variables_name_every_key`)
 
@@ -868,15 +949,15 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `A_pill_typed_as_an_address_takes_the_directorys_name` | XAML'e özgü (XAML yerleşimi ve stilleri; görünüş `--demo` önizlemesiyle denetlendi) |
 | `The_automatic_reply_card_says_what_the_server_has` | XAML'e özgü (XAML yerleşimi ve stilleri; görünüş `--demo` önizlemesiyle denetlendi) |
 
-### `EmojiChoicesTests.cs` — Aşama 3 (yazma, yanıt, iletme)
+### `EmojiChoicesTests.cs`
 
 | C# testi | Rust karşılığı |
 |---|---|
-| `Without_recent_emoji_the_box_shows_the_common_ones_in_order` | Aşama 3 (yazma, yanıt, iletme) |
-| `The_last_picked_come_first_without_repeats` | Aşama 3 (yazma, yanıt, iletme) |
-| `A_recent_emoji_no_longer_in_the_box_is_left_out` | Aşama 3 (yazma, yanıt, iletme) |
-| `Picking_moves_the_emoji_to_the_front_and_keeps_at_most_eight` | Aşama 3 (yazma, yanıt, iletme) |
-| `Recent_emoji_are_kept_with_the_preferences` | Aşama 3 (yazma, yanıt, iletme) |
+| `Without_recent_emoji_the_box_shows_the_common_ones_in_order` | `core/compose/emoji.rs`: `without_recent_emoji_the_box_shows_the_common_ones_in_order` |
+| `The_last_picked_come_first_without_repeats` | `core/compose/emoji.rs`: `the_last_picked_come_first_without_repeats` |
+| `A_recent_emoji_no_longer_in_the_box_is_left_out` | `core/compose/emoji.rs`: `a_recent_emoji_no_longer_in_the_box_is_left_out` |
+| `Picking_moves_the_emoji_to_the_front_and_keeps_at_most_eight` | `core/compose/emoji.rs`: `picking_moves_the_emoji_to_the_front_and_keeps_at_most_eight` |
+| `Recent_emoji_are_kept_with_the_preferences` | `core/compose/emoji.rs`: `recent_emoji_are_kept_with_the_preferences` |
 
 ### `EmptyListTests.cs`
 
@@ -921,12 +1002,12 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 |---|---|
 | `Saving_an_existing_draft_overwrites_it_and_removes_attachments` | `postaci-ews/src/ops/send.rs`: `saving_an_existing_draft_overwrites_it_and_removes_attachments` |
 | `Sending_an_existing_draft_does_not_create_a_new_item` | `postaci-ews/src/ops/send.rs`: `sending_an_existing_draft_does_not_create_a_new_item` |
-| `Compose_saves_once_then_updates_the_same_draft` | Aşama 3 (yazma, yanıt, iletme) |
-| `Saving_a_reply_loads_the_quoted_original_into_the_editor` | Aşama 3 (yazma, yanıt, iletme) |
-| `Editing_a_draft_prefills_fields_and_existing_attachments` | Aşama 3 (yazma, yanıt, iletme) |
-| `Cc_and_Bcc_rows_show_when_chosen_or_filled` | Aşama 3 (yazma, yanıt, iletme) |
-| `Pasted_pictures_become_inline_attachments` | Aşama 3 (yazma, yanıt, iletme) |
-| `A_picture_is_attached_once_and_removed_from_the_draft_with_its_image` | Aşama 3 (yazma, yanıt, iletme) |
+| `Compose_saves_once_then_updates_the_same_draft` | `core/compose/view_model.rs`: `compose_saves_once_then_updates_the_same_draft` |
+| `Saving_a_reply_loads_the_quoted_original_into_the_editor` | `core/compose/view_model.rs`: `saving_a_reply_loads_the_quoted_original_into_the_editor` |
+| `Editing_a_draft_prefills_fields_and_existing_attachments` | `core/compose/view_model.rs`: `editing_a_draft_prefills_fields_and_existing_attachments` |
+| `Cc_and_Bcc_rows_show_when_chosen_or_filled` | `core/compose/view_model.rs`: `cc_and_bcc_rows_show_when_chosen_or_filled` |
+| `Pasted_pictures_become_inline_attachments` | `core/compose/html.rs`: `pasted_pictures_become_inline_attachments` |
+| `A_picture_is_attached_once_and_removed_from_the_draft_with_its_image` | `core/compose/view_model.rs`: `a_picture_is_attached_once_and_removed_from_the_draft_with_its_image` |
 | `Auto_reply_settings_are_read_and_written` | Aşama 6 (ayarlar sayfası) (EWS tarafı Aşama 1; bu aşamada şerit: `core/auto_reply.rs`: `turning_off_from_the_banner_disables_auto_reply_and_hides_the_banner`) |
 | `Scheduled_auto_reply_is_active_only_inside_its_window` | `core/auto_reply.rs`: `no_banner_when_replies_are_off_or_their_time_is_over` |
 | `Updating_a_meeting_notifies_attendees_and_keeps_body_unless_changed` | `postaci-ews/src/ops/calendar.rs`: `updating_a_meeting_notifies_attendees_and_keeps_body_unless_changed` |
@@ -972,7 +1053,7 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `PrepareForDisplay_wraps_plain_text_and_allows_remote_when_asked` | `core/message_html.rs`: `a_plain_text_body_is_shown_as_written`; `core/message_html.rs`: `remote_pictures_load_once_allowed` |
 | `PlainTextToHtml_encodes_and_keeps_line_breaks` | `core/message_html.rs`: `a_plain_text_body_is_shown_as_written` |
 | `ReplaceContentId_substitutes_data_uri` | değişti: cid → `postaci://cid/…` (Görev 10 kararı) — `core/message_html.rs`: `cid_images_are_served_from_the_app_protocol` |
-| `ReplyAll_prefill_excludes_own_address_and_prefixes_subject` | Aşama 3 (yazma, yanıt, iletme) |
+| `ReplyAll_prefill_excludes_own_address_and_prefixes_subject` | `core/compose/view_model.rs`: `reply_all_prefill_excludes_own_address_and_prefixes_subject` |
 
 ### `LocalizationTests.cs` — kısmen
 
@@ -1005,19 +1086,19 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `A_missing_password_is_told_under_the_password` | `core/login.rs`: `a_missing_password_is_shown_under_the_password_field` |
 | `A_server_not_found_opens_its_address_with_the_error` | `core/login.rs`: `a_server_not_found_opens_its_address_with_the_error` |
 
-### `MailTipsTests.cs` — Aşama 3 (yazma, yanıt, iletme)
+### `MailTipsTests.cs`
 
 | C# testi | Rust karşılığı |
 |---|---|
 | `Reads_every_tip_for_every_recipient` | `postaci-ews/src/ops/contacts.rs`: `reads_every_tip_for_every_recipient` |
-| `Says_what_matters_with_names` | Aşama 3 (yazma, yanıt, iletme) |
-| `Small_lists_and_quiet_recipients_say_nothing` | Aşama 3 (yazma, yanıt, iletme) |
-| `Size_limit_only_when_exceeded` | Aşama 3 (yazma, yanıt, iletme) |
-| `Problems_come_first_and_the_list_is_capped` | Aşama 3 (yazma, yanıt, iletme) |
-| `Long_automatic_replies_are_shortened` | Aşama 3 (yazma, yanıt, iletme) |
-| `Shows_the_warnings_for_the_recipients` | Aşama 3 (yazma, yanıt, iletme) |
-| `The_same_recipients_are_not_asked_again` | Aşama 3 (yazma, yanıt, iletme) |
-| `No_recipients_no_warnings_and_errors_stay_quiet` | Aşama 3 (yazma, yanıt, iletme) |
+| `Says_what_matters_with_names` | `core/compose/mail_tips.rs`: `says_what_matters_with_names` |
+| `Small_lists_and_quiet_recipients_say_nothing` | `core/compose/mail_tips.rs`: `small_lists_and_quiet_recipients_say_nothing` |
+| `Size_limit_only_when_exceeded` | `core/compose/mail_tips.rs`: `size_limit_only_when_exceeded` |
+| `Problems_come_first_and_the_list_is_capped` | `core/compose/mail_tips.rs`: `problems_come_first_and_the_list_is_capped` |
+| `Long_automatic_replies_are_shortened` | `core/compose/mail_tips.rs`: `long_automatic_replies_are_shortened` |
+| `Shows_the_warnings_for_the_recipients` | `core/compose/view_model.rs`: `shows_the_warnings_for_the_recipients` |
+| `The_same_recipients_are_not_asked_again` | `core/compose/view_model.rs`: `the_same_recipients_are_not_asked_again` |
+| `No_recipients_no_warnings_and_errors_stay_quiet` | `core/compose/view_model.rs`: `no_recipients_no_warnings_and_errors_stay_quiet` |
 
 ### `MainViewModelTests.cs`
 
@@ -1130,13 +1211,13 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `External_addresses_have_no_directory_entry` | Aşama 5 (kişi kartı) |
 | `Card_walks_the_manager_chain_to_the_top` | Aşama 5 (kişi kartı) |
 | `Card_stops_when_the_directory_loops` | Aşama 5 (kişi kartı) |
-| `Forward_loads_the_original_with_images_and_attachments_into_the_editor` | Aşama 3 (yazma, yanıt, iletme) |
+| `Forward_loads_the_original_with_images_and_attachments_into_the_editor` | `core/compose/view_model.rs`: `forward_loads_the_original_with_images_and_attachments_into_the_editor` |
 | `Sender_photos_are_fetched_once_per_address` | `core/session.rs`: `a_photo_is_looked_up_once_per_address` |
 | `Folder_list_density_is_a_preference` | `core/preferences.rs`: `the_defaults_match_the_windows_version` |
-| `A_second_send_while_the_first_is_preparing_is_ignored` | Aşama 3 (yazma, yanıt, iletme) |
-| `A_reply_can_take_the_original_attachments_along` | Aşama 3 (yazma, yanıt, iletme) |
-| `Sending_restores_cid_images_and_the_original_styles` | Aşama 3 (yazma, yanıt, iletme) |
-| `Discarding_removes_the_automatic_draft_but_a_saved_one_stays` | Aşama 3 (yazma, yanıt, iletme) |
+| `A_second_send_while_the_first_is_preparing_is_ignored` | `core/compose/view_model.rs`: `a_second_send_while_the_first_is_preparing_is_ignored` |
+| `A_reply_can_take_the_original_attachments_along` | `core/compose/view_model.rs`: `a_reply_can_take_the_original_attachments_along` |
+| `Sending_restores_cid_images_and_the_original_styles` | `core/compose/view_model.rs`: `sending_restores_cid_images_and_the_original_styles` |
+| `Discarding_removes_the_automatic_draft_but_a_saved_one_stays` | `core/compose/view_model.rs`: `discarding_removes_the_automatic_draft_but_a_saved_one_stays` |
 
 ### `PersonCardTests.cs` — Aşama 5 (kişi kartı)
 
@@ -1187,17 +1268,17 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `A_header_has_the_short_date_with_the_full_one_on_hover_and_the_recipients_joined` | `core/message_html.rs`: `a_header_has_the_short_date_with_the_full_one_on_hover_and_the_recipients_joined` |
 | `Expanding_a_conversation_keeps_its_loaded_pictures` | yok: resimler protokolden gelir, ayrıca yüklenmez — Görev 10 kararı |
 | `Several_attachments_are_counted_and_summed` | `core/mail/items.rs`: `several_attachments_are_counted_and_summed` |
-| `A_printout_starts_with_the_header_that_the_screen_hides` | `core/message_html.rs`: `a_printout_starts_with_the_header`; `core/mail/items.rs`: `the_body_starts_with_a_header_only_printing_shows` (yazdırma Aşama 3 (yazma, yanıt, iletme)) |
+| `A_printout_starts_with_the_header_that_the_screen_hides` | `core/message_html.rs`: `a_printout_starts_with_the_header`; `core/mail/items.rs`: `the_body_starts_with_a_header_only_printing_shows` (yazdırma Aşama 7: WebKitGTK'nin yazdırması wry'dan açılmıyor) |
 
-### `RecipientTokenTests.cs` — Aşama 3 (yazma, yanıt, iletme)
+### `RecipientTokenTests.cs`
 
 | C# testi | Rust karşılığı |
 |---|---|
-| `Text_becomes_pills_and_back` | Aşama 3 (yazma, yanıt, iletme) |
-| `A_typed_word_that_is_no_address_stays_text` | Aşama 3 (yazma, yanıt, iletme) |
-| `Typed_text_becomes_a_pill_only_as_an_address` | Aşama 3 (yazma, yanıt, iletme) |
-| `Warnings_mark_their_pills` | Aşama 3 (yazma, yanıt, iletme) |
-| `Same_addresses_ignore_order_names_and_case` | Aşama 3 (yazma, yanıt, iletme) |
+| `Text_becomes_pills_and_back` | `core/compose/recipients.rs`: `text_becomes_pills_and_back` |
+| `A_typed_word_that_is_no_address_stays_text` | `core/compose/recipients.rs`: `a_typed_word_that_is_no_address_stays_text` |
+| `Typed_text_becomes_a_pill_only_as_an_address` | `core/compose/recipients.rs`: `typed_text_becomes_a_pill_only_as_an_address` |
+| `Warnings_mark_their_pills` | `core/compose/recipients.rs`: `warnings_mark_their_pills` |
+| `Same_addresses_ignore_order_names_and_case` | `core/compose/recipients.rs`: `same_addresses_ignore_order_names_and_case` |
 
 ### `ReminderTimingTests.cs` — Aşama 4 (takvim, toplantı) — hatırlatıcılar
 
@@ -1325,7 +1406,7 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 |---|---|
 | `Preferences_round_trip_through_settings_store` | `core/settings.rs`: `preferences_round_trip_with_enum_names` |
 | `Settings_changes_are_saved_immediately` | Aşama 6 (ayarlar sayfası) (bu aşamada değişen tercihler — klasör açıklığı, sütun genişliği, yakınlaştırma — değiştiği an kaydedilir; doğrudan test yok) |
-| `New_message_starts_with_html_signature_or_converted_legacy_signature` | Aşama 3 (yazma, yanıt, iletme) |
+| `New_message_starts_with_html_signature_or_converted_legacy_signature` | `core/compose/view_model.rs`: `new_message_starts_with_html_signature_or_converted_legacy_signature` |
 | `Week_range_starts_on_culture_first_day` | `core/format/groups.rs`: `a_us_week_starts_on_sunday` |
 | `Tray_and_startup_settings_are_applied_and_saved` | Aşama 7 (bildirim, oturumla başlatma) |
 | `Startup_turned_off_in_Windows_cannot_be_turned_on_here` | Aşama 7 (bildirim, oturumla başlatma) |

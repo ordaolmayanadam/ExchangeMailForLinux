@@ -166,3 +166,59 @@ Kullanıcı uygulamayı WSL'de açar ve kendi parolasıyla oturum açar (`cargo 
 | Bir ek kaydediliyor | bekliyor |
 | Kendine gönderilmiş bir deneme iletisi siliniyor, Geri al ile geri geliyor | bekliyor |
 | Kendine yeni bir ileti gönderilince listeye kendiliğinden düşüyor | bekliyor |
+
+## Aşama 3: Yazma penceresi
+
+"Yeni posta" (Ctrl+N), Yanıtla (Ctrl+R), Tümünü yanıtla (Ctrl+Shift+R), İlet (Ctrl+F) ve Taslaklar'da "Taslağı düzenle" (ya da iletiye çift tıklama) ayrı bir yazma penceresi açar. Yazdır Aşama 7'de: WebKitGTK'nin yazdırması wry'dan açılmıyor, düğme devre dışı.
+
+```bash
+cargo run -q -p postaci-app --example preview -- compose light /tmp/yazma.html            # light|dark
+cargo run -q -p postaci-app --example preview -- compose dark /tmp/y.html attachments    # reply|attachments|tips|error
+cargo run -q -p postaci-app --example editor_probe        # düzenleyici çerçevesi: köprü, komutlar, kötü niyetli HTML
+cargo run -q -p postaci-app --example compose_probe       # yazma penceresi gerçek WebKitGTK'de, demo posta kutusuyla
+cargo run -q -p postaci-app --example compose_probe -- reply    # alıntılanan özgün ileti düzenleyiciye geliyor
+cargo run -q -p postaci-app --example compose_probe -- window   # ayrı pencere açılıp çalışıyor
+gcc -O2 -o ~/.cache/postaci-target/xkeys tools/xkeys.c -lX11 -lXtst
+GDK_BACKEND=x11 POSTACI_XKEYS=~/.cache/postaci-target/xkeys cargo run -q -p postaci-app --example compose_probe -- keys
+```
+
+`compose_probe` pencereyi açar, içinde betikle tıklar ve yazar, her denetim için bir satır basar; hepsi geçerse 0 ile çıkar. Düzenleyici ayrı kökenli bir çerçevedir (üst sayfa içine erişemez), bu yüzden çerçevenin içindeki tuşlar betikle gönderilemez: `keys` kipi uygulamayı X11'de (WSLg'de XWayland) açar ve `tools/xkeys.c` XTEST ile gerçek tuş basımı gönderir.
+
+### Gerçek pencere denetimi (`--demo`, WSLg)
+
+2026-12-13, WSLg, `compose_probe` ile. Ekran görüntüsü yalnızca demo önizlemelerinden alındı.
+
+| Adım | Sonuç |
+|---|---|
+| Ayrı yazma penceresi açılıyor ve çalışıyor (`compose::window::open`) | geçti (`window`) |
+| Ctrl+N / Ctrl+R / Ctrl+Shift+R / Ctrl+F pencereyi açıyor | kısayol eşlemesi ve karar testle (`shortcuts_open_compose_only_when_there_is_something_to_answer`); tuşa basılarak ana pencereden denenmedi |
+| Kime'ye ad yazınca öneri geliyor, ↓ + Enter etiket yapıyor | geçti |
+| `;` etiket yapıyor, Backspace son etiketi siliyor | geçti |
+| Otomatik yanıtlı kişinin etiketi uyarı renginde, uyarı şeridi çıkıyor | geçti |
+| Düzenleyicide yazı, Ctrl+A, Ctrl+B (gerçek tuşlarla) | geçti (`keys`) |
+| Araç çubuğu: madde işaretli liste, renk, bağlantı kutusu, ifade kutusu | geçti |
+| Ctrl+S "Taslak kaydedildi" (alanlardan ve düzenleyiciden) | geçti |
+| Kapatırken soru: başlık çubuğunun ve masaüstünün kapat düğmesi; İptal yazmaya döndürüyor, pencere görünür kalıyor | geçti (masaüstü düğmesi `keys` kipinde WM_DELETE_WINDOW ile) |
+| Yanıtla'da alıntı düzenleyiciye yükleniyor | geçti (`reply`) |
+| Gönder ve düzenleyiciden Ctrl+Enter: ileti Gönderilmiş Öğeler'de | geçti |
+| Pencerenin üstünden geçen bir sürükleme bitince bırakma alanı kapanıyor | geçti |
+| Özgün ileti yüklenirken metin yazı almıyor; yüklenince alıyor ve yanıtta imleç başta | geçti (varsayılan kip ve `reply`) |
+| Bir resim yapıştırma, Resim ekle düğmesi, dosya sürükleyip bırakma | denenmedi: pano resmi, masaüstünün dosya seçicisi (portal) ve dosya yöneticisinden sürükleme buradan sürülemiyor. Çekirdek tarafı testli (`a_picture_over_ten_megabytes_goes_as_a_file`, `pasted_pictures_become_inline_attachments`, `an_unreadable_file_is_reported_by_name`); kullanıcı denetimine kaldı |
+
+### Görsel denetim
+
+Yazma penceresinin önizlemeleri (yeni, yanıt, ekler, uyarı ve hata açık temada; ekler koyu temada; yanıt İngilizce) 920×760'ta `ComposeView.xaml` ile karşılaştırıldı: araç çubuğu, hata şeridi, Kime (sonunda "Bilgi · Gizli"), Bilgi, Gizli, uyarı şeridi, Konu, düzenleyici ve ek alanı XAML'deki sırada. Ek kartları 220 px.
+
+### Aşama 3 gerçek sunucu denetimi
+
+Kullanıcı uygulamayı WSL'de açar ve kendi parolasıyla oturum açar (`cargo run -p postaci-app --release`). Yalnızca kendine gönderilen iletiler ve deneme için açılan taslaklar kullanılır. Ekran görüntüsü alınmaz; her satıra yalnızca geçti/kaldı ve süre yazılır, ileti içeriği, adres ya da konu yazılmaz. Bir adım kalırsa önce kırmızı bir testle gösterilip düzeltilir.
+
+| Adım | Sonuç |
+|---|---|
+| Kendine eksiz yeni ileti gönder; Gelen Kutusu'na ve Gönderilmiş Öğeler'e düşüyor | bekliyor |
+| Kendine ekli yeni ileti gönder; ek açılıyor | bekliyor |
+| Kendine gelen bir iletiyi yanıtla; alıntı ve imza doğru | bekliyor |
+| Kendine gelen bir iletiyi ilet (ekleriyle) | bekliyor |
+| Bir taslak kaydet, Taslaklar'dan "Taslağı düzenle" ile aç ve gönder | bekliyor |
+| Bir yanıt açılıp gönderilmeden kapatılınca ("Kaydetme") kendiliğinden oluşan taslağı silinmiş | bekliyor |
+| Kendi adresine MailTips isteği hata vermiyor (uyarı şeridi çıkmıyor ya da doğru bilgiyle çıkıyor) | bekliyor |

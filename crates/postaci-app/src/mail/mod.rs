@@ -205,8 +205,10 @@ fn run(mail: &Shared<MainViewModel>, mut ui: MailUi, command: MailCommand, e: &K
         spawn(f(mail));
     };
     match command {
-        // Replying, forwarding, a new message and printing open windows of their own: the next stage.
-        NewMail | Reply | ReplyAll | Forward | Print => {}
+        NewMail | Reply | ReplyAll | Forward => match compose_for(command, &state) {
+            Some(kind) => open_compose(mail, kind),
+            None => return,
+        },
         Delete if state.has_selection() => go(|m| Box::pin(async move { m.delete().await })),
         Move if state.has_selection() => ui.move_open.set(true),
         MarkRead if state.can_mark_read() => go(|m| Box::pin(async move { m.mark_read().await })),
@@ -278,7 +280,7 @@ fn Splitter(column: Column, width: Signal<f64>, label: String, on_start: EventHa
 
 /// The question before what cannot be undone: Enter keeps everything (Cancel is the default), as on Windows.
 #[component]
-fn ConfirmDialog(question: Confirmation, on_answer: EventHandler<bool>) -> Element {
+pub fn ConfirmDialog(question: Confirmation, on_answer: EventHandler<bool>) -> Element {
     rsx! {
         div { class: "scrim",
             div { class: "dialog", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "dialog-title",
@@ -298,5 +300,88 @@ fn ConfirmDialog(question: Confirmation, on_answer: EventHandler<bool>) -> Eleme
                 }
             }
         }
+    }
+}
+
+/// Which compose window a page shortcut opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ComposeKind {
+    New,
+    Reply,
+    ReplyAll,
+    Forward,
+    EditDraft,
+}
+
+/// The compose window `command` opens now: a new message always, a reply or forward only with a message open.
+pub fn compose_for(command: MailCommand, state: &postaci_core::mail::list::MailState) -> Option<ComposeKind> {
+    match command {
+        MailCommand::NewMail => Some(ComposeKind::New),
+        MailCommand::Reply if state.can_respond() => Some(ComposeKind::Reply),
+        MailCommand::ReplyAll if state.can_respond() => Some(ComposeKind::ReplyAll),
+        MailCommand::Forward if state.can_respond() => Some(ComposeKind::Forward),
+        _ => None,
+    }
+}
+
+/// Opens the compose window for `kind`; nothing when the page has nothing to answer or no draft open.
+pub fn open_compose(mail: &MainViewModel, kind: ComposeKind) {
+    let compose = match kind {
+        ComposeKind::New => Some(mail.new_mail()),
+        ComposeKind::Reply => mail.reply(),
+        ComposeKind::ReplyAll => mail.reply_all(),
+        ComposeKind::Forward => mail.forward(),
+        ComposeKind::EditDraft => mail.edit_draft(),
+    };
+    if let Some(compose) = compose {
+        crate::compose::window::open(compose);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use postaci_core::mail::items::MessageDetailViewModel;
+    use postaci_core::mail::list::MailState;
+    use postaci_ews::model::{Importance, ItemId, MailDetail};
+
+    fn open_message() -> MessageDetailViewModel {
+        MessageDetailViewModel::new(
+            MailDetail {
+                item_id: ItemId::new("1", None),
+                subject: "Rapor".into(),
+                from: None,
+                to: vec![],
+                cc: vec![],
+                bcc: vec![],
+                sent: None,
+                received: None,
+                body: String::new(),
+                is_html: true,
+                is_read: true,
+                importance: Importance::Normal,
+                attachments: vec![],
+                item_class: None,
+            },
+            None,
+        )
+    }
+
+    #[test]
+    fn shortcuts_open_compose_only_when_there_is_something_to_answer() {
+        let empty = MailState::default();
+        assert_eq!(compose_for(MailCommand::NewMail, &empty), Some(ComposeKind::New));
+        assert_eq!(compose_for(MailCommand::Reply, &empty), None);
+        assert_eq!(compose_for(MailCommand::ReplyAll, &empty), None);
+        assert_eq!(compose_for(MailCommand::Forward, &empty), None);
+
+        let open = MailState { current: Some(open_message()), ..MailState::default() };
+        assert_eq!(compose_for(MailCommand::Reply, &open), Some(ComposeKind::Reply));
+        assert_eq!(compose_for(MailCommand::ReplyAll, &open), Some(ComposeKind::ReplyAll));
+        assert_eq!(compose_for(MailCommand::Forward, &open), Some(ComposeKind::Forward));
+        assert_eq!(compose_for(MailCommand::NewMail, &open), Some(ComposeKind::New));
+        // Printing stays off (stage 7); other commands are not compose windows.
+        assert_eq!(compose_for(MailCommand::Print, &open), None);
+        assert_eq!(compose_for(MailCommand::Delete, &open), None);
     }
 }

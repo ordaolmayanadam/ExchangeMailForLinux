@@ -122,6 +122,10 @@ mod demo {
         if args.demo_incoming.is_some() {
             preferences.show_notifications = false;
         }
+        // A sample signature, so new mail shows how one looks; kept in memory, the settings file stays as it is.
+        if preferences.signature_html.trim().is_empty() && preferences.signature.trim().is_empty() {
+            preferences.signature_html = postaci_demo::signature_html(language());
+        }
         MailSession::new(demo.client_with(&options(args)), account, preferences, Clock::system())
     }
 
@@ -143,5 +147,20 @@ mod locale_tests {
         assert_eq!(interface_locale("en", Some("tr_TR.UTF-8"), Some("en_US.UTF-8")), (Lang::En, Culture::EnUs)); // LC_TIME first
         assert_eq!(interface_locale("tr", Some("en_US.UTF-8"), None), (Lang::Tr, Culture::Tr));
         assert_eq!(interface_locale("", Some("tr_TR.UTF-8"), None), (Lang::Tr, Culture::Tr));
+    }
+}
+
+#[cfg(all(test, feature = "demo"))]
+mod demo_tests {
+    use super::*;
+    use postaci_core::settings::SettingsStore;
+
+    #[tokio::test]
+    async fn the_demo_signs_its_mail_without_writing_the_settings() {
+        let folder = std::env::temp_dir().join(format!("postaci-demo-signature-{}", std::process::id()));
+        let store = SettingsStore::new(folder.clone());
+        let session = demo::session(&Args { demo: true, ..Args::default() }, &store);
+        assert!(session.preferences.read(|p| p.signature_html.contains("<p>")));
+        assert!(!folder.exists(), "nothing is written");
     }
 }

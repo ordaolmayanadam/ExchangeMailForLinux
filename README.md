@@ -18,7 +18,7 @@ Uygulama henüz kullanıma hazır değil.
 | 0 | Deneme: WebKitGTK arayüzü, NTLM ve kanal bağlama | Bitti |
 | 1 | EWS istemci katmanı (`crates/postaci-ews`) | Bitti, gerçek sunucuda denendi |
 | 2 | Kabuk, oturum açma, posta okuma (`postaci-core`, `postaci-app`, `--demo`) | Bitti; gerçek sunucu denetimi bekliyor |
-| 3 | Yazma penceresi | Sırada |
+| 3 | Yazma penceresi: yeni ileti, yanıt, iletme, taslak, ekler, alıcı uyarıları | Bitti; gerçek sunucu denetimi bekliyor. Yazdır Aşama 7'de |
 | 4–8 | Takvim, kişiler, ayarlar, masaüstü uyumu, paketleme | |
 
 ## Depo yapısı
