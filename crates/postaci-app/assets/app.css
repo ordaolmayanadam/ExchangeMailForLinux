@@ -559,3 +559,42 @@ button:disabled{opacity:.45}
 .catt-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
 .catt button{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;color:var(--icon);flex:none}
 .catt button:hover{background:var(--hover)}
+/* Names that open a person's card: the reading pane's sender and recipients, recipient pills. */
+.name-link{display:inline;color:var(--accent-text);text-align:left}
+.name-link:hover{text-decoration:underline}
+.name-link.from-name{color:var(--text)}
+.av-link{flex:none;cursor:pointer}
+.rcp-name.link:hover{text-decoration:underline}
+/* The person card (C# PersonCard): 440 px floating, the page's width embedded. */
+.card-scrim{position:fixed;inset:0;z-index:80}
+.card-float{position:fixed;left:0;top:0;z-index:81;visibility:hidden;max-height:560px;overflow:auto;padding:16px 12px 16px 16px;border-radius:10px;background:var(--panel-solid);border:1px solid var(--panel-edge);box-shadow:0 12px 32px -12px color-mix(in srgb,var(--text) 35%,transparent);outline:none}
+.person-card{width:440px;display:flex;flex-direction:column;gap:12px;font-size:14px}
+.person-card.embedded{width:auto;gap:16px}
+.pc-part{display:flex;flex-direction:column;gap:12px}
+.pc-head{display:flex;align-items:center;gap:12px}
+.pc-names-head{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pc-name{font-size:16px;user-select:text;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pc-title{font-size:14px}
+.pc-secondary{font-size:12px;color:var(--muted)}
+.pc-error{font-size:12px}
+.pc-lines{display:flex;flex-direction:column;gap:6px}
+.pc-line{display:flex;align-items:center;gap:12px;min-width:0}
+.pc-icon{flex:none;display:grid;place-items:center;color:var(--icon)}
+.pc-value{min-width:0;max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;user-select:text}
+.pc-phone{color:var(--accent-text);text-decoration:none}
+.pc-phone:hover{text-decoration:underline}
+.pc-line .att-pill{margin-top:0;font-size:12px}
+.pc-copy{width:28px;height:26px;flex:none}
+.pc-actions{display:flex;flex-wrap:wrap;gap:8px}
+.pc-reply{align-items:flex-start;padding:10px 12px}
+.pc-reply p{margin:2px 0 0;white-space:pre-wrap}
+.pc-section{margin:4px 0 0;font-size:14px;font-weight:600}
+.pc-chain{display:flex;flex-direction:column;gap:2px}
+.pc-names{display:flex;flex-direction:column}
+.pc-link{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px;padding:2px 4px;border-radius:6px;color:var(--accent-text);text-align:left}
+.pc-link:hover{background:var(--hover)}
+.pc-link-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pc-self{display:flex;align-items:center;gap:8px;margin:4px 0}
+.pc-self-text{display:flex;flex-direction:column}
+.pc-av{width:20px;height:20px;font-size:8px}
+.pc-ph{margin-top:2px;margin-bottom:2px}

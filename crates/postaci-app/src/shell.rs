@@ -5,6 +5,7 @@
 use crate::args::Args;
 use crate::bind::use_model;
 use crate::calendar::CalendarPage;
+use crate::contacts::card::{CardHost, CardLayer};
 use crate::icons::{svg, Icon};
 use crate::mail::MailPage;
 use crate::pages::login::LoginPage;
@@ -104,6 +105,9 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
     let calendar = use_hook(|| Shared(Arc::new(CalendarViewModel::new(session.0.clone()))));
     let mut page = use_signal(|| Page::Mail);
     let mut nav_open = use_signal(|| false);
+    // Names on every page open their card here, over the page.
+    use_context_provider(|| CardHost(Signal::new(None)));
+    let photos = use_hook(|| Shared(Arc::new(session.photos.clone())));
     let (m, a, s, c) = (mail.clone(), auto_reply.clone(), session.clone(), calendar.clone());
     // Kept for as long as the shell is shown; dropping it stops the streaming connection.
     let _watcher = use_hook(move || {
@@ -263,6 +267,7 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
                     }
                 }
             }
+            CardLayer { session: session.clone(), photos: Some(photos.clone()), actions: None }
         }
     }
 }

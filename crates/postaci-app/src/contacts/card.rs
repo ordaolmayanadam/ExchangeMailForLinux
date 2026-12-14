@@ -1,0 +1,455 @@
+//! The person card (C# `PersonCard`): directory details, today's free/busy, the automatic reply, the manager chain
+//! above the person (top first, each level further in), direct reports, and a distribution list's members. It floats
+//! under the name it opened from ([`CardLayer`]); embedded in the Contacts page it leaves out what the page shows
+//! itself (photo, name, addresses, buttons).
+
+use crate::bind::use_model;
+use crate::calendar::list::attendance_class;
+use crate::icons::Icon;
+use crate::mail::row::{photo_url, Avatar};
+use crate::pages::Shared;
+use dioxus::prelude::*;
+use postaci_core::contacts::card::{PersonCardState, PersonCardViewModel};
+use postaci_core::contacts::text::phone_uri;
+use postaci_core::format::avatar::{color_index, initials};
+use postaci_core::format::compare_text;
+use postaci_core::session::{DirectoryPhotos, MailSession};
+use postaci_core::strings::{fmt, text, S};
+use postaci_ews::model::{DirectoryPerson, MailboxAddress};
+use std::sync::Arc;
+use std::time::Duration;
+
+/// How far each level of the chain steps in.
+const INDENT_STEP: usize = 14;
+/// A name's hover area reaches this far past its picture.
+const LINK_PADDING: i64 = 4;
+/// How long the copy button shows its check mark.
+const COPIED_FOR: Duration = Duration::from_secs(2);
+
+/// What the card's buttons do; without them the card shows none (the compose window, the event dialog).
+#[derive(Clone, Copy, PartialEq)]
+pub struct CardActions {
+    pub mail: EventHandler<MailboxAddress>,
+    pub send_file: EventHandler<MailboxAddress>,
+    pub schedule: EventHandler<MailboxAddress>,
+}
+
+#[component]
+pub fn PersonCard(
+    card: Shared<PersonCardViewModel>,
+    photos: Option<Shared<DirectoryPhotos>>,
+    actions: Option<CardActions>,
+    /// Part of the Contacts page: no header, contact lines or buttons.
+    #[props(default)]
+    embedded: bool,
+    /// A name in the chain, the reports or the members.
+    on_open: EventHandler<MailboxAddress>,
+) -> Element {
+    let s = use_model(card.state());
+    let person = s.person.as_ref();
+    let failed = s.error_message.is_some();
+    let listed = !s.is_loading && !failed && person.is_some();
+    let address_known = person.and_then(|p| p.email.clone()).or_else(|| s.address.as_ref().map(|a| a.address.clone()));
+    // Today's place is held with a faint bar while it loads, so nothing below moves when it comes.
+    let expects_status = (s.is_loading || s.is_loading_today) && !failed && address_known.is_some_and(|a| a.contains('@'));
+    let is_list = listed && person.is_some_and(|p| p.is_distribution_list);
+    let is_person = listed && !is_list;
+    let chain_loading = is_person && s.is_loading_managers;
+    let shows_chain = is_person && (chain_loading || !s.managers.is_empty());
+    let mut reports: Vec<MailboxAddress> =
+        if is_person && !chain_loading { person.map(|p| p.direct_reports.clone()).unwrap_or_default() } else { Vec::new() };
+    reports.sort_by(|a, b| compare_text(a.display(), b.display()));
+    let reply = (listed && s.automatic_reply.is_some()).then(|| (s.automatic_reply_title(), s.automatic_reply_text()));
+    let today = s.today.as_ref().filter(|_| listed).map(|(kind, status)| (format!("att-dot {}", attendance_class(*kind)), status.clone()));
+
+    rsx! {
+        div { class: if embedded { "person-card embedded" } else { "person-card" },
+            if !embedded {
+                CardHeader { state: s.clone(), photos }
+            }
+            if expects_status {
+                div { class: "pc-part", Placeholder { width: 150, height: 18, indent: 28 } }
+            } else if let Some((dot, status)) = today {
+                div { class: "pc-line",
+                    span { class: "pc-icon", Icon { name: "calendar-days", size: 16 } }
+                    span { class: "att-pill", "aria-label": "{status}",
+                        span { class: "{dot}" }
+                        "{status}"
+                    }
+                }
+            }
+            if !embedded {
+                CardDetails { state: s.clone(), actions }
+            }
+            if let Some((title, message)) = reply {
+                div { class: "info-bar pc-reply", role: "note",
+                    Icon { name: "info", size: 16 }
+                    div { b { "{title}" } p { "{message}" } }
+                }
+            }
+            if shows_chain {
+                div { class: "pc-part",
+                    h3 { class: "pc-section", {text(S::Person_Organization)} }
+                    div { class: "pc-chain",
+                        if chain_loading {
+                            Placeholder { width: 200, height: 16, indent: 0 }
+                            Placeholder { width: 150, height: 16, indent: INDENT_STEP }
+                        } else {
+                            for (level, manager) in s.managers.iter().enumerate() {
+                                NameLink { key: "{level}", text: chain_text(manager), target: mailbox_of(manager), indent: level * INDENT_STEP,
+                                    group: false, on_open }
+                            }
+                            if let Some(p) = person {
+                                SelfRow { person: p.clone(), indent: s.managers.len() * INDENT_STEP }
+                            }
+                        }
+                    }
+                }
+            }
+            if !reports.is_empty() {
+                div { class: "pc-part",
+                    h3 { class: "pc-section", {fmt(S::Person_DirectReports, &[&reports.len()])} }
+                    div { class: "pc-names",
+                        for (i, report) in reports.iter().enumerate() {
+                            NameLink { key: "{i}", text: report.display().to_owned(), target: report.clone(), indent: 0, group: false, on_open }
+                        }
+                    }
+                }
+            }
+            if is_list {
+                div { class: "pc-part",
+                    if s.is_loading_members {
+                        for i in 0..3 {
+                            Placeholder { key: "{i}", width: 180 - i * 30, height: 16, indent: 0 }
+                        }
+                    } else if let Some(list) = &s.members {
+                        h3 { class: "pc-section", {fmt(S::Person_Members, &[&list.total_count])} }
+                        div { class: "pc-names",
+                            for (i, member) in s.shown_members().into_iter().enumerate() {
+                                NameLink { key: "{i}", text: member.address.display().to_owned(), target: member.address.clone(), indent: 0,
+                                    group: member.is_group, on_open }
+                            }
+                        }
+                        if let Some(more) = s.more_members() {
+                            p { class: "pc-secondary", "{more}" }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// "Elif Yıldız · Operasyon Müdürü": a manager's line in the chain.
+fn chain_text(p: &DirectoryPerson) -> String {
+    match &p.job_title {
+        Some(title) => format!("{} · {title}", p.display_name),
+        None => p.display_name.clone(),
+    }
+}
+
+fn mailbox_of(p: &DirectoryPerson) -> MailboxAddress {
+    MailboxAddress { name: Some(p.display_name.clone()), address: p.email.clone().unwrap_or_default() }
+}
+
+/// The photo (56 px), the name, the title, and department and company on one line.
+#[component]
+fn CardHeader(state: std::rc::Rc<PersonCardState>, photos: Option<Shared<DirectoryPhotos>>) -> Element {
+    let person = state.person.as_ref();
+    let address = state.address.as_ref();
+    let name = person.map(|p| p.display_name.clone()).or_else(|| address.map(|a| a.display().to_owned())).unwrap_or_default();
+    let email = person.and_then(|p| p.email.clone()).or_else(|| address.map(|a| a.address.clone())).filter(|e| !e.is_empty());
+    let key = email.clone().unwrap_or_else(|| name.clone());
+    let (title, organization) = (state.title(), state.organization());
+    rsx! {
+        div { class: "pc-head",
+            if let Some(photo) = person.and_then(|p| p.photo.as_ref()) {
+                span { class: "av", style: "width:56px;height:56px", "aria-hidden": "true", img { src: "{photo_url(photo)}", alt: "" } }
+            } else {
+                Avatar { name: name.clone(), color_key: key, address: email, photos, size: 56 }
+            }
+            div { class: "pc-names-head",
+                b { class: "pc-name", "{name}" }
+                if !title.is_empty() { span { class: "pc-title", "{title}" } }
+                if !organization.is_empty() { span { class: "pc-secondary", "{organization}" } }
+            }
+        }
+    }
+}
+
+/// The address (with its copy button beside it), office and phones (links that call), then the buttons; while
+/// loading their faint bars, and outside the directory a line saying so.
+#[component]
+fn CardDetails(state: std::rc::Rc<PersonCardState>, actions: Option<CardActions>) -> Element {
+    if state.is_loading {
+        return rsx! {
+            div { class: "pc-part",
+                Placeholder { width: 220, height: 14, indent: 28 }
+                Placeholder { width: 160, height: 14, indent: 28 }
+                Placeholder { width: 260, height: 30, indent: 0 }
+            }
+        };
+    }
+    if let Some(error) = &state.error_message {
+        return rsx! { p { class: "pc-error", "{error}" } };
+    }
+    let person = state.person.as_ref();
+    let address = state.address.as_ref();
+    let email = person.and_then(|p| p.email.clone()).or_else(|| address.map(|a| a.address.clone())).unwrap_or_default();
+    let can_write = email.contains('@');
+    let email_label = format!("{}, {email}", text(S::Common_Email));
+    let target = MailboxAddress {
+        name: person.map(|p| p.display_name.clone()).or_else(|| address.and_then(|a| a.name.clone())),
+        address: email.clone(),
+    };
+    let office = person.and_then(|p| p.office.clone()).filter(|o| !o.trim().is_empty());
+    let business = person.and_then(|p| p.business_phone.clone()).filter(|n| !n.trim().is_empty());
+    let mobile = person.and_then(|p| p.mobile_phone.clone()).filter(|n| !n.trim().is_empty());
+    let buttons = actions.filter(|_| can_write);
+    rsx! {
+        div { class: "pc-part",
+            div { class: "pc-lines",
+                if can_write {
+                    div { class: "pc-line",
+                        span { class: "pc-icon", Icon { name: "mail", size: 16 } }
+                        span { class: "pc-value", "aria-label": "{email_label}", "{email}" }
+                        CopyButton { value: email.clone() }
+                    }
+                } else if !email.trim().is_empty() {
+                    div { class: "pc-line", span { class: "pc-icon", Icon { name: "mail", size: 16 } } span { class: "pc-value", "{email}" } }
+                }
+                if let Some(office) = office {
+                    div { class: "pc-line", span { class: "pc-icon", Icon { name: "building", size: 16 } } span { class: "pc-value", "{office}" } }
+                }
+                if let Some(number) = business {
+                    PhoneLine { icon: "phone", number, label: text(S::Contacts_BusinessPhone) }
+                }
+                if let Some(number) = mobile {
+                    PhoneLine { icon: "smartphone", number, label: text(S::Contacts_MobilePhone) }
+                }
+            }
+            if let Some(actions) = buttons {
+                div { class: "pc-actions",
+                    button { class: "btn accent", "aria-label": text(S::Contacts_SendEmail),
+                        onclick: { let t = target.clone(); move |_| actions.mail.call(t.clone()) },
+                        Icon { name: "mail", size: 14 } span { {text(S::Contacts_SendEmail)} } }
+                    button { class: "btn", "aria-label": text(S::Person_SendFile),
+                        onclick: { let t = target.clone(); move |_| actions.send_file.call(t.clone()) },
+                        Icon { name: "paperclip", size: 14 } span { {text(S::Person_SendFile)} } }
+                    button { class: "btn", "aria-label": text(S::Person_ScheduleMeeting),
+                        onclick: { let t = target.clone(); move |_| actions.schedule.call(t.clone()) },
+                        Icon { name: "calendar-days", size: 14 } span { {text(S::Person_ScheduleMeeting)} } }
+                }
+            }
+            if person.is_none() {
+                p { class: "pc-secondary", {text(S::Person_NotInDirectory)} }
+            }
+        }
+    }
+}
+
+/// A phone number as a link that calls it, as on the Contacts page.
+#[component]
+pub fn PhoneLine(icon: &'static str, number: String, label: &'static str) -> Element {
+    rsx! {
+        div { class: "pc-line",
+            span { class: "pc-icon", Icon { name: icon, size: 16 } }
+            if let Some(uri) = phone_uri(&number) {
+                a { class: "pc-value pc-phone", href: "{uri}", "aria-label": "{label}, {number}", "{number}" }
+            } else {
+                span { class: "pc-value", "{number}" }
+            }
+        }
+    }
+}
+
+/// The person themself at the foot of the chain: picture, name in bold and title.
+#[component]
+fn SelfRow(person: DirectoryPerson, indent: usize) -> Element {
+    rsx! {
+        div { class: "pc-self", style: "margin-left:{indent}px",
+            SmallPicture { name: person.display_name.clone(), key_text: person.email.clone().unwrap_or_else(|| person.display_name.clone()), group: false }
+            div { class: "pc-self-text",
+                b { "{person.display_name}" }
+                if let Some(title) = &person.job_title { span { class: "pc-secondary", "{title}" } }
+            }
+        }
+    }
+}
+
+/// A name that opens that person's card, after their initials in their color (or the group picture).
+#[component]
+fn NameLink(text: String, target: MailboxAddress, indent: usize, group: bool, on_open: EventHandler<MailboxAddress>) -> Element {
+    let margin = indent as i64 - LINK_PADDING;
+    let key = if target.address.trim().is_empty() { text.clone() } else { target.address.clone() };
+    rsx! {
+        button { class: "pc-link", style: "margin-left:{margin}px", title: "{text}",
+            onclick: { let t = target.clone(); move |_| on_open.call(t.clone()) },
+            SmallPicture { name: target.display().to_owned(), key_text: key, group }
+            span { class: "pc-link-name", "{text}" }
+        }
+    }
+}
+
+/// 20 px initials (or the group picture) beside a name; the name is what screen readers hear.
+#[component]
+fn SmallPicture(name: String, key_text: String, group: bool) -> Element {
+    let n = color_index(&key_text.to_lowercase());
+    rsx! {
+        span { class: "av pc-av", "aria-hidden": "true", style: "background:var(--avatar-fill-{n});color:var(--avatar-text-{n})",
+            if group { Icon { name: "users", size: 12 } } else { {initials(&name)} }
+        }
+    }
+}
+
+/// A faint rounded bar standing for a line still loading.
+#[component]
+fn Placeholder(width: usize, height: usize, indent: usize) -> Element {
+    rsx! { span { class: "ph-bar pc-ph", style: "width:{width}px;height:{height}px;margin-left:{indent}px" } }
+}
+
+/// Copies the address; for two seconds the icon is a check mark and the tooltip says it was copied.
+#[component]
+fn CopyButton(value: String) -> Element {
+    let mut clicks = use_signal(|| 0u32);
+    let mut copied = use_signal(|| false);
+    let label = if copied() { text(S::Person_AddressCopied) } else { text(S::Person_CopyAddress) };
+    let icon = if copied() { "check" } else { "copy" };
+    rsx! {
+        button { class: "btn ghost icon pc-copy", title: label, "aria-label": label,
+            onclick: move |_| {
+                copy_to_clipboard(value.clone());
+                let n = clicks() + 1;
+                clicks.set(n);
+                copied.set(true);
+                spawn(async move {
+                    tokio::time::sleep(COPIED_FOR).await;
+                    if clicks() == n {
+                        copied.set(false);
+                    }
+                });
+            },
+            Icon { name: icon, size: 16 }
+        }
+    }
+}
+
+/// The page's clipboard; WebKitGTK may refuse it outside a secure context, then a hidden text box is copied.
+const COPY_JS: &str = "const value = await dioxus.recv();
+try { await navigator.clipboard.writeText(value); }
+catch (_) {
+  const back = document.activeElement;
+  const area = document.createElement('textarea');
+  area.value = value; area.setAttribute('readonly', ''); area.style.position = 'fixed'; area.style.opacity = '0';
+  document.body.appendChild(area); area.select(); document.execCommand('copy'); area.remove();
+  if (back) back.focus();
+}";
+
+pub fn copy_to_clipboard(value: String) {
+    let eval = document::eval(COPY_JS);
+    let _ = eval.send(value);
+}
+
+/// A card to show: whose, under which element, and whether with its buttons.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CardRequest {
+    pub address: MailboxAddress,
+    pub anchor_id: String,
+    pub actions: bool,
+}
+
+/// Where names open their card: one floating card per window (the shell's, the compose window's).
+#[derive(Clone, Copy)]
+pub struct CardHost(pub Signal<Option<CardRequest>>);
+
+impl CardHost {
+    pub fn open(&self, address: MailboxAddress, anchor_id: impl Into<String>, actions: bool) {
+        let mut request = self.0;
+        request.set(Some(CardRequest { address, anchor_id: anchor_id.into(), actions }));
+    }
+
+    /// Closes the card; the focus goes back to the name it opened from.
+    pub fn close(&self) {
+        let mut request = self.0;
+        let anchor = request.peek().as_ref().map(|r| r.anchor_id.clone());
+        request.set(None);
+        if let Some(id) = anchor {
+            document::eval(&format!("document.getElementById({id:?})?.focus();"));
+        }
+    }
+}
+
+pub fn use_card_host() -> Option<CardHost> {
+    try_use_context::<CardHost>()
+}
+
+/// Puts the card under its name, left-aligned, kept inside the window (above the name when there is no room
+/// below), and again whenever its size changes as its parts come in.
+fn place_js(anchor_id: &str) -> String {
+    format!(
+        "const anchor = document.getElementById({anchor_id:?});
+const card = document.getElementById('person-card');
+if (card) {{
+  const place = () => {{
+    const r = anchor && anchor.isConnected ? anchor.getBoundingClientRect() : {{ left: 8, top: 8, bottom: 8 }};
+    const w = card.offsetWidth, h = card.offsetHeight, gap = 4, edge = 8;
+    const left = Math.max(edge, Math.min(r.left, innerWidth - w - edge));
+    let top = r.bottom + gap;
+    if (top + h > innerHeight - edge && r.top - gap - h >= edge) top = r.top - gap - h;
+    top = Math.max(edge, Math.min(top, innerHeight - h - edge));
+    card.style.left = left + 'px'; card.style.top = top + 'px'; card.style.visibility = 'visible';
+  }};
+  place();
+  new ResizeObserver(place).observe(card);
+  card.focus();
+}}"
+    )
+}
+
+/// The floating card of a window: shown while its [`CardHost`] has a request. A click outside or Esc closes it; a
+/// name in it opens that person's card in its place.
+#[component]
+pub fn CardLayer(session: Shared<MailSession>, photos: Option<Shared<DirectoryPhotos>>, actions: Option<CardActions>) -> Element {
+    let host = use_card_host().expect("a CardLayer sits under a CardHost");
+    let card = use_hook(|| Shared(Arc::new(PersonCardViewModel::new(session.0.clone()))));
+    let loads = card.clone();
+    use_effect(move || {
+        if let Some(request) = host.0() {
+            let card = loads.clone();
+            spawn(async move { card.load(request.address).await });
+            document::eval(&place_js(&request.anchor_id));
+        }
+    });
+    let Some(request) = host.0() else { return rsx! {} };
+    // Each button closes the card first.
+    let shown = actions.filter(|_| request.actions).map(|a| CardActions {
+        mail: EventHandler::new(move |p| {
+            host.close();
+            a.mail.call(p);
+        }),
+        send_file: EventHandler::new(move |p| {
+            host.close();
+            a.send_file.call(p);
+        }),
+        schedule: EventHandler::new(move |p| {
+            host.close();
+            a.schedule.call(p);
+        }),
+    });
+    rsx! {
+        div { class: "card-scrim", onclick: move |_| host.close() }
+        div { id: "person-card", class: "card-float", role: "dialog", tabindex: "-1", "aria-label": "{request.address.display()}",
+            onkeydown: move |e: KeyboardEvent| {
+                if e.key() == Key::Escape {
+                    e.stop_propagation();
+                    host.close();
+                }
+            },
+            PersonCard { card: card.clone(), photos, actions: shown,
+                on_open: { let card = card.clone(); move |a: MailboxAddress| {
+                    let card = card.clone();
+                    spawn(async move { card.load(a).await });
+                } } }
+        }
+    }
+}

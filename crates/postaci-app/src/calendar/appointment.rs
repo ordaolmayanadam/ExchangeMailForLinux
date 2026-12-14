@@ -7,6 +7,7 @@ use super::fields::{DateBox, TimeSelect};
 use super::grid::status_class;
 use crate::bind::use_model;
 use crate::compose::recipient_box::{source_of, RecipientBox};
+use crate::contacts::card::use_card_host;
 use crate::pages::Shared;
 use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 use dioxus::prelude::*;
@@ -18,7 +19,7 @@ use postaci_core::calendar::form::{suggested_start, AppointmentForm, SHOW_AS};
 use postaci_core::calendar::format::StatusKind;
 use postaci_core::calendar::view_model::{CalendarState, CalendarViewModel};
 use postaci_core::strings::{fmt, text, S};
-use postaci_ews::model::FreeBusyStatus;
+use postaci_ews::model::{FreeBusyStatus, MailboxAddress};
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -163,6 +164,8 @@ pub fn AppointmentDialog(
         f
     });
     let source = use_hook(|| source_of(calendar.0.as_ref().clone()));
+    // An attendee's name opens the card, without its buttons (C# `AppointmentDialog`).
+    let on_pill_open = use_card_host().map(|host| EventHandler::new(move |(person, anchor): (MailboxAddress, String)| host.open(person, anchor, false)));
     // Its own save under way: the dialog stays until it is over (closing would drop the write half-sent).
     let mut in_flight = use_signal(|| false);
     let mut saving = {
@@ -318,7 +321,7 @@ pub fn AppointmentDialog(
                     }
                     RecipientBox { source: source.clone(), value: f.attendees.clone(), marks: HashMap::new(), id: "attendees",
                         on_change: move |v: String| form.write().attendees = v,
-                        label: text(S::Appointment_Attendees), placeholder: Some(text(S::Compose_RecipientsPlaceholder).to_owned()) }
+                        label: text(S::Appointment_Attendees), placeholder: Some(text(S::Compose_RecipientsPlaceholder).to_owned()), on_pill_open }
 
                     label { class: "check group",
                         input { r#type: "checkbox", checked: f.all_day, onchange: move |e| form.write().all_day = e.checked() }

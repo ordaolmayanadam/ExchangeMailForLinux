@@ -157,6 +157,8 @@ pub fn RecipientBox(
     label: String,
     placeholder: Option<String>,
     trailing: Option<Element>,
+    /// A pill's name opens the person's card: the address and the id of the element it opens under.
+    on_pill_open: Option<EventHandler<(MailboxAddress, String)>>,
 ) -> Element {
     let mut field = use_signal(|| RecipientField::from_value(&value));
     let mut written = use_signal(|| value.clone());
@@ -213,7 +215,17 @@ pub fn RecipientBox(
                         } else if pill.is_external() {
                             Icon { name: "globe", size: 12 }
                         }
-                        span { class: "rcp-name", "{pill.address.display()}" }
+                        if let Some(open) = on_pill_open {
+                            button { class: "rcp-name link", id: "pill-{id}-{i}", r#type: "button",
+                                onclick: {
+                                    let (address, anchor) = (pill.address.clone(), format!("pill-{id}-{i}"));
+                                    move |_| open.call((address.clone(), anchor.clone()))
+                                },
+                                "{pill.address.display()}"
+                            }
+                        } else {
+                            span { class: "rcp-name", "{pill.address.display()}" }
+                        }
                         button { class: "rcp-x", "aria-label": "{text(S::Common_Remove)} {pill.address.display()}",
                             title: text(S::Common_Remove),
                             onclick: move |_| {

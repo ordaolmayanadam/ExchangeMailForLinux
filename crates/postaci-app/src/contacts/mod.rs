@@ -1,0 +1,4 @@
+//! The Contacts page and the person card (C# `ContactsPage`, `ContactDialog`, `PersonCard`): they draw the core's
+//! `contacts` view models.
+
+pub mod card;

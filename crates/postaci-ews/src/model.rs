@@ -386,7 +386,7 @@ impl ContactInfo {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct DirectoryPerson {
     pub display_name: String,
     pub email: Option<String>,

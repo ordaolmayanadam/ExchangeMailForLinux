@@ -82,7 +82,7 @@ pub fn Marked(value: String, terms: Vec<String>) -> Element {
 /// Photos as `data:` URLs, made once per address and session: rows come and go as the list scrolls.
 static PHOTO_URLS: LazyLock<Mutex<HashMap<String, Option<String>>>> = LazyLock::new(Mutex::default);
 
-fn photo_url(bytes: &[u8]) -> String {
+pub(crate) fn photo_url(bytes: &[u8]) -> String {
     let kind = if bytes.starts_with(b"\x89PNG") { "png" } else { "jpeg" };
     format!("data:image/{kind};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))
 }
