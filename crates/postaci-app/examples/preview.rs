@@ -285,7 +285,7 @@ async fn settle(mail: &MainViewModel) {
 /// dates); the campaign meeting with its attendees' availability; or a new event with a failed save.
 async fn appointment(calendar: &Shared<CalendarViewModel>, state: Option<&str>) -> (EditorRequest, bool, Option<String>) {
     let today = calendar.session().clock.now().date_naive();
-    let new = EditorRequest::New { start: today.and_hms_opt(10, 0, 0).unwrap() };
+    let new = EditorRequest::New { start: today.and_hms_opt(10, 0, 0).unwrap(), attendees: None };
     let pick = |subjects: [&str; 2]| calendar.state().read(|s| s.events.iter().find(|e| subjects.contains(&e.event.subject.as_str())).map(|e| e.event.item_id.id.clone()));
     let edit = |id: Option<String>| async move {
         calendar.select(id.as_deref()).await;

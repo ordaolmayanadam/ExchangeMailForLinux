@@ -233,7 +233,7 @@ mod tests {
         #[component]
         fn Host(calendar: Shared<CalendarViewModel>) -> Element {
             let start = NaiveDate::from_ymd_opt(2026, 12, 14).unwrap().and_hms_opt(10, 0, 0).unwrap();
-            rsx! { AppointmentDialog { calendar, request: EditorRequest::New { start }, on_close: |_| {} } }
+            rsx! { AppointmentDialog { calendar, request: EditorRequest::New { start, attendees: None }, on_close: |_| {} } }
         }
 
         #[tokio::test]
@@ -401,12 +401,12 @@ mod tests {
         fn Host() -> Element {
             let editor = use_hook(|| Editor(Signal::new(None)));
             use_hook(move || {
-                editor.open(EditorRequest::New { start: at(10) });
+                editor.open(EditorRequest::New { start: at(10), attendees: None });
                 // A late request (an edit whose details came in) while the dialog is open.
-                editor.open(EditorRequest::New { start: at(11) });
+                editor.open(EditorRequest::New { start: at(11), attendees: None });
             });
             let shown = match editor.0() {
-                Some(EditorRequest::New { start }) => start.format("%H:%M").to_string(),
+                Some(EditorRequest::New { start, .. }) => start.format("%H:%M").to_string(),
                 _ => String::new(),
             };
             rsx! { span { "{shown}" } }
@@ -417,6 +417,68 @@ mod tests {
             let mut dom = VirtualDom::new(Host);
             dom.rebuild_in_place();
             assert!(dioxus_ssr::render(&dom).contains("10:00"));
+        }
+    }
+
+    /// The event dialog as the shell opens it: from any page, and from a card with the person invited.
+    mod shell_editor {
+        use crate::calendar::appointment::{AppointmentDialog, Editor, EditorLayer, EditorRequest};
+        use crate::pages::Shared;
+        use chrono::{NaiveDate, TimeZone};
+        use dioxus::prelude::*;
+        use postaci_core::calendar::view_model::CalendarViewModel;
+        use postaci_core::clock::Clock;
+        use postaci_core::preferences::UserPreferences;
+        use postaci_core::session::MailSession;
+        use postaci_core::settings::AccountSettings;
+        use postaci_core::strings::{text, S};
+        use postaci_ews::fake::FakeEwsServer;
+        use std::sync::Arc;
+
+        fn calendar() -> Shared<CalendarViewModel> {
+            let server = FakeEwsServer::new();
+            let now = chrono::FixedOffset::east_opt(3 * 3600).unwrap().with_ymd_and_hms(2026, 12, 14, 9, 0, 0).unwrap();
+            let session = MailSession::new(server.client(), AccountSettings::default(), UserPreferences::default(), Clock::fixed(now));
+            Shared(Arc::new(CalendarViewModel::new(Arc::new(session))))
+        }
+
+        fn ten() -> chrono::NaiveDateTime {
+            NaiveDate::from_ymd_opt(2026, 12, 14).unwrap().and_hms_opt(10, 0, 0).unwrap()
+        }
+
+        #[component]
+        fn Invite(calendar: Shared<CalendarViewModel>) -> Element {
+            let request = EditorRequest::New { start: ten(), attendees: Some("Elif Kaya <elif@sirket.com>; ".into()) };
+            rsx! { AppointmentDialog { calendar, request, on_close: |_| {} } }
+        }
+
+        #[tokio::test]
+        async fn a_meeting_request_opens_with_the_person_invited() {
+            let mut dom = VirtualDom::new_with_props(Invite, InviteProps { calendar: calendar() });
+            dom.rebuild_in_place();
+            let html = dioxus_ssr::render(&dom);
+            assert!(html.contains(text(S::Calendar_NewEvent)));
+            let attendees = html.find(r#"id="recipients-attendees""#).expect("the attendees box");
+            let pill = html.find(r#"class="rcp""#).expect("a pill");
+            assert!(pill < attendees && html[pill..attendees].contains("Elif Kaya"));
+        }
+
+        #[component]
+        fn MailShell(calendar: Shared<CalendarViewModel>) -> Element {
+            let editor = use_context_provider(|| Editor(Signal::new(None)));
+            use_hook(move || editor.open(EditorRequest::New { start: ten(), attendees: None }));
+            rsx! {
+                div { class: "page-host", "posta" }
+                EditorLayer { calendar }
+            }
+        }
+
+        #[tokio::test]
+        async fn the_event_dialog_opens_on_the_mail_page() {
+            let mut dom = VirtualDom::new_with_props(MailShell, MailShellProps { calendar: calendar() });
+            dom.rebuild_in_place();
+            let html = dioxus_ssr::render(&dom);
+            assert!(html.contains("posta") && html.contains(r#"role="dialog""#));
         }
     }
 

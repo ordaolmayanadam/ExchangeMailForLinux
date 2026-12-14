@@ -26,8 +26,9 @@ use std::time::Duration;
 /// What the dialog opens on.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EditorRequest {
-    /// A new event, suggested to start here (rounded up to the half hour).
-    New { start: NaiveDateTime },
+    /// A new event, suggested to start here (rounded up to the half hour); from a person card ("Toplantı ayarla")
+    /// with that person invited ("Ad <adres>; ").
+    New { start: NaiveDateTime, attendees: Option<String> },
     Edit(Box<CalendarDetail>),
 }
 
@@ -35,7 +36,7 @@ impl EditorRequest {
     /// What the dialog is for: the new event's start or the edited event's id.
     pub fn key(&self) -> String {
         match self {
-            EditorRequest::New { start } => format!("new-{start}"),
+            EditorRequest::New { start, attendees } => format!("new-{start}-{}", attendees.as_deref().unwrap_or_default()),
             EditorRequest::Edit(detail) => format!("edit-{}", detail.event().item_id.id),
         }
     }
@@ -59,7 +60,7 @@ impl Editor {
     pub fn open_new(self, calendar: &CalendarViewModel) {
         let now = calendar.session().clock.now().naive_local();
         let anchor = calendar.state().read(|s| s.anchor);
-        self.open(EditorRequest::New { start: suggested_start(anchor, now) });
+        self.open(EditorRequest::New { start: suggested_start(anchor, now), attendees: None });
     }
 
     /// Edit on the details: the event, or for a recurring one this occurrence or the series, as asked.
@@ -97,9 +98,20 @@ impl Editor {
     }
 }
 
-/// The page's editor, for the grid and the details inside it; none outside the page.
+/// The shell's editor: the calendar's grid and details open it, and so does a person card on any page.
 pub fn use_editor() -> Option<Editor> {
     try_use_context::<Editor>()
+}
+
+/// The event dialog over whatever page is shown, while the shell's [`Editor`] has a request.
+#[component]
+pub fn EditorLayer(calendar: Shared<CalendarViewModel>) -> Element {
+    let Some(editor) = use_editor() else { return rsx! {} };
+    let Some(request) = editor.0() else { return rsx! {} };
+    rsx! {
+        // Keyed by its request: the form is made from the request it was opened on, never another's.
+        AppointmentDialog { key: "{request.key()}", calendar, request, on_close: move |_| editor.0.clone().set(None) }
+    }
 }
 
 /// The availability under the times: none shown until asked for.
@@ -157,7 +169,7 @@ pub fn AppointmentDialog(
     let zone = calendar.session().clock.now().timezone();
     let mut form = use_signal(|| {
         let mut f = match &request {
-            EditorRequest::New { start } => AppointmentForm::new(*start, None),
+            EditorRequest::New { start, attendees } => AppointmentForm::new(*start, attendees.as_deref()),
             EditorRequest::Edit(detail) => AppointmentForm::for_edit(detail, zone),
         };
         f.error = error.clone();
