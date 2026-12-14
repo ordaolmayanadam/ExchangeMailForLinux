@@ -99,6 +99,35 @@ impl Culture {
         if self == Culture::Tr { ',' } else { '.' }
     }
 
+    /// Two texts in the culture's alphabetical order, case aside (C# `StringComparison.CurrentCultureIgnoreCase`):
+    /// Turkish puts Ç after C, Ğ after G, I before İ, Ö after O, Ş after S and Ü after U; English reads accented
+    /// letters as their plain ones. Signs and digits come before letters.
+    pub fn compare_text(self, a: &str, b: &str) -> std::cmp::Ordering {
+        // The letters first; an accent only decides between otherwise equal texts.
+        let (ka, kb) = (a.chars().map(|c| self.sort_weight(c)), b.chars().map(|c| self.sort_weight(c)));
+        ka.clone().map(|w| w.0).cmp(kb.clone().map(|w| w.0)).then_with(|| ka.map(|w| w.1).cmp(kb.map(|w| w.1)))
+    }
+
+    /// Where a character sorts: (primary place, the character itself as a tie-break).
+    fn sort_weight(self, c: char) -> (u32, u32) {
+        const TR_ALPHABET: &str = "abcçdefgğhıijklmnoöpqrsştuüvwxyz";
+        const EN_ALPHABET: &str = "abcdefghijklmnopqrstuvwxyz";
+        const LETTERS: u32 = 0x10000;
+        let lower = match (self, c) {
+            (Culture::Tr, 'I') => 'ı',
+            (Culture::Tr, 'İ') => 'i',
+            _ => c.to_lowercase().next().unwrap_or(c),
+        };
+        if !lower.is_alphabetic() {
+            return (u32::from(lower), 0);
+        }
+        let (alphabet, letter) = if self == Culture::Tr { (TR_ALPHABET, lower) } else { (EN_ALPHABET, fold_accent(lower)) };
+        match alphabet.chars().position(|l| l == letter) {
+            Some(at) => (LETTERS + at as u32, u32::from(lower)),
+            None => (LETTERS + 100 + u32::from(fold_accent(lower)), u32::from(lower)),
+        }
+    }
+
     /// Upper case as the culture writes it: Turkish "i" is "İ".
     pub(crate) fn upper(self, c: char) -> String {
         if self == Culture::Tr && c == 'i' {
@@ -112,9 +141,46 @@ impl Culture {
     }
 }
 
+/// A Latin letter without its accent ("é" → "e", "ç" → "c"), for English sorting.
+fn fold_accent(c: char) -> char {
+    match c {
+        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' => 'a',
+        'ç' => 'c',
+        'è' | 'é' | 'ê' | 'ë' => 'e',
+        'ì' | 'í' | 'î' | 'ï' | 'ı' => 'i',
+        'ñ' => 'n',
+        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' => 'o',
+        'ù' | 'ú' | 'û' | 'ü' => 'u',
+        'ý' | 'ÿ' => 'y',
+        'ğ' => 'g',
+        'ş' => 's',
+        _ => c,
+    }
+}
+
+/// [`Culture::compare_text`] in the culture in use.
+pub fn compare_text(a: &str, b: &str) -> std::cmp::Ordering {
+    culture().compare_text(a, b)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cmp::Ordering::{Greater, Less};
+
+    #[test]
+    fn turkish_letters_sort_in_alphabet_order() {
+        let tr = Culture::Tr;
+        assert_eq!(tr.compare_text("Can", "Çağrı"), Less);
+        assert_eq!(tr.compare_text("Çağrı", "Deniz"), Less);
+        assert_eq!(tr.compare_text("Irmak", "İlker"), Less);
+        assert_eq!(tr.compare_text("İlker", "Jale"), Less);
+        assert_eq!(tr.compare_text("Selin", "Şule"), Less);
+        assert_eq!(tr.compare_text("Şule", "Tuna"), Less);
+        assert_eq!(tr.compare_text("cem", "Can"), Greater); // case does not count
+        assert_eq!(tr.compare_text("#", "A"), Less);
+        assert_eq!(Culture::EnGb.compare_text("Zoe", "émile"), Greater);
+    }
 
     #[test]
     fn english_follows_a_us_time_locale_and_is_british_otherwise() {

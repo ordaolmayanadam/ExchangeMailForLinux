@@ -364,7 +364,7 @@ impl Default for NewAppointment {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ContactInfo {
     pub item_id: Option<ItemId>,
     pub display_name: String,

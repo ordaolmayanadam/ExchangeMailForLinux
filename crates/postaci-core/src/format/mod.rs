@@ -9,7 +9,7 @@ pub mod recipients;
 
 mod culture;
 
-pub use culture::{culture, culture_for, set_culture, Culture};
+pub use culture::{compare_text, culture, culture_for, set_culture, Culture};
 
 /// The non-empty parts, comma-separated: names read out for list rows (screen readers pause at commas).
 pub fn accessible_join(parts: &[&str]) -> String {
