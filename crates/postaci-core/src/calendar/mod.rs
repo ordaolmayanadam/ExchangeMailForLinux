@@ -3,6 +3,7 @@
 
 pub mod availability;
 pub mod band;
+pub mod drag;
 pub mod entry;
 pub mod form;
 pub mod format;
