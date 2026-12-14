@@ -116,7 +116,7 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | `RespondCommand` | `respond()` | `core/calendar/view_model.rs`: `answering_reloads_and_says_what_was_sent`, `an_answer_already_given_is_not_sent_again`, `a_failed_answer_shows_and_the_buttons_keep_the_answer_that_holds`, `a_double_click_on_an_answer_sends_one_answer` (C# `AsyncRelayCommand` bir seferde bir kez çalışır: `CalendarState::is_acting`) |
 | `DownloadAttachmentAsync` | `download_attachment()`; kaydetme `app/mail/attachments.rs` `save_as_with` | — (dosya seçici; elle) |
 | Şifre reddi | `notices()` → `CalendarNotice::PasswordRefused` | `core/calendar/view_model.rs`: `a_refused_password_is_told_once_and_nothing_more_is_sent` |
-| `CreateAsync`, `UpdateAsync`, `MoveAsync`, `ResizeAsync`, `EditRequested`, `IsBusy`, `GetAvailabilityAsync`, `SuggestAttendeesAsync`, `FindNameAsync`, `FindNamesAsync` | Aşama 4b (etkinlik oluşturma ve değiştirme) | — |
+| `CreateAsync`, `UpdateAsync`, `MoveAsync`, `ResizeAsync`, `EditRequested`, `IsBusy`, `GetAvailabilityAsync`, `SuggestAttendeesAsync`, `FindNameAsync`, `FindNamesAsync`, `AccountEmail` | `create()`, `update()`, `move_event()`, `resize_event()`, `begin_edit()` (C#'taki `EditRequested` olayı yerine düzenlenecek ayrıntıyı döndürür; diyaloğu `app/calendar/appointment.rs` `Editor` açar), `set_dragging()`, `availability()`, `suggest_attendees()`, `find_name()`, `find_names()`, `account_email()` | `core/calendar/view_model.rs`: `an_update_writes_only_what_changed`, `a_write_waits_for_the_one_under_way`, `availability_asks_for_the_user_first_once`; `demo/calendar_tests.rs`: aşağıdaki `CalendarEditingTests`, `CalendarSyncTests` ve `DeleteUndoTests` satırları |
 | `CalendarDay.Header` | `CalendarEntry::day_header()` (`core/calendar/entry.rs`) | `core/calendar/entry.rs`: `an_entry_reads_its_times_and_answer` |
 | `CalendarEntryViewModel` (`TimeText`, `StartText`, `Subject`, `RestingOpacity`, `ChipOpacity`, `Location`, `ResponseText`, `HasResponsePill`, `HasResponseLine`, `AccessibleName`, `CanEdit`, `Status`) | `CalendarEntry` (`core/calendar/entry.rs`) | `core/calendar/entry.rs`: `an_entry_reads_its_times_and_answer`, `a_cancelled_entry_says_so_and_fades`, `a_cancelled_subject_that_already_says_so_is_not_prefixed_again` |
 | `ResponsePillStyle`, `ResponseDotStyle` | `list::attendance_class()` (`app/calendar/list.rs`), `.att-dot.*` | `app/lib.rs`: `every_attendance_kind_has_its_colors` |
@@ -777,17 +777,17 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `SearchDirectory_parses_full_contact_data` | `postaci-ews/src/ops/contacts.rs`: `search_directory_parses_full_contact_data` |
 | `CreateContact_writes_fields_in_schema_order` | `postaci-ews/src/ops/contacts.rs`: `create_contact_writes_fields_in_schema_order` |
 
-### `CalendarEditingTests.cs` — Aşama 4a (silme) / Aşama 4b (düzenleme)
+### `CalendarEditingTests.cs` — Aşama 4a (silme) ve 4b (düzenleme)
 
 | C# testi | Rust karşılığı |
 |---|---|
-| `Editing_the_series_of_an_occurrence_changes_every_occurrence` | Aşama 4b (etkinlik oluşturma ve değiştirme) |
-| `Choosing_the_occurrence_edits_only_that_occurrence` | Aşama 4b (etkinlik oluşturma ve değiştirme) |
-| `Cancelling_the_choice_opens_no_editor_and_deletes_nothing` | silme yarısı: `core/calendar/view_model.rs`: `cancelling_the_scope_question_deletes_nothing`; düzenleyici yarısı Aşama 4b |
+| `Editing_the_series_of_an_occurrence_changes_every_occurrence` | `demo/calendar_tests.rs`: `editing_the_series_of_an_occurrence_changes_every_occurrence` |
+| `Choosing_the_occurrence_edits_only_that_occurrence` | `demo/calendar_tests.rs`: `choosing_the_occurrence_edits_only_that_occurrence` |
+| `Cancelling_the_choice_opens_no_editor_and_deletes_nothing` | silme yarısı: `core/calendar/view_model.rs`: `cancelling_the_scope_question_deletes_nothing`; düzenleyici yarısı `demo/calendar_tests.rs`: `cancelling_the_choice_opens_no_editor_and_deletes_nothing` |
 | `Cancelling_a_recurring_meeting_series_removes_every_occurrence` | `core/calendar/view_model.rs`: `cancelling_a_recurring_meeting_series_removes_every_occurrence` |
-| `Resizing_an_event_keeps_its_start_and_sets_the_new_end` | Aşama 4b (etkinlik oluşturma ve değiştirme) |
+| `Resizing_an_event_keeps_its_start_and_sets_the_new_end` | `demo/calendar_tests.rs`: `resizing_an_event_keeps_its_start_and_sets_the_new_end` |
 | `A_new_series_sends_its_recurrence_from_the_start_date` | `postaci-ews/src/ops/calendar.rs`: `a_new_series_sends_its_recurrence_from_the_start_date` |
-| `A_new_weekday_series_shows_its_occurrences_as_one_series` | Aşama 4b (etkinlik oluşturma ve değiştirme) |
+| `A_new_weekday_series_shows_its_occurrences_as_one_series` | `demo/calendar_tests.rs`: `a_new_weekday_series_shows_its_occurrences_as_one_series` |
 | `Series_master_is_requested_by_occurrence_id` | `postaci-ews/src/ops/calendar.rs`: `series_master_is_requested_by_occurrence_id` |
 | `Unchanged_times_are_not_written` | `postaci-ews/src/ops/calendar.rs`: `unchanged_times_are_not_written` |
 
@@ -799,7 +799,7 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `Nothing_is_redrawn_when_nothing_changed` | `core/calendar/view_model.rs`: `nothing_is_redrawn_when_nothing_changed` |
 | `The_selected_event_stays_selected_with_its_details_when_another_changes` | `core/calendar/view_model.rs`: `the_selected_event_stays_selected_with_its_details_when_another_changes` |
 | `The_details_come_back_when_the_list_dropped_the_selection_while_reloading` | `core/calendar/view_model.rs`: `the_details_come_back_when_the_selected_event_changed` (Linux'ta liste seçimi bırakmaz; seçili etkinlik değişince ayrıntı yeniden okunur) |
-| `Changes_wait_while_an_event_is_being_dragged` | Aşama 4b (etkinlik oluşturma ve değiştirme) |
+| `Changes_wait_while_an_event_is_being_dragged` | `demo/calendar_tests.rs`: `changes_wait_while_an_event_is_being_dragged` |
 | `Nothing_is_read_before_the_calendar_was_opened` | `core/calendar/view_model.rs`: `nothing_is_read_before_the_calendar_was_opened` |
 | `Only_changes_in_the_calendar_folder_concern_it` | `core/calendar/view_model.rs`: `only_changes_in_the_calendar_folder_concern_it` |
 
@@ -930,7 +930,7 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `Deleting_a_contact_asks_nothing_and_undo_brings_it_back_selected` | Aşama 5 (kişi kartı) |
 | `Deleting_an_own_event_asks_nothing_and_undo_puts_it_back` | `demo/calendar_tests.rs`: `deleting_an_own_event_asks_nothing_and_undo_puts_it_back` |
 | `Cancelling_a_meeting_still_asks_with_the_action_on_the_button_and_offers_no_undo` | `demo/calendar_tests.rs`: `cancelling_a_meeting_still_asks_with_the_action_on_the_button_and_offers_no_undo` |
-| `Moving_a_meeting_asks_with_send_update_on_the_button` | Aşama 4b (etkinlik oluşturma ve değiştirme) |
+| `Moving_a_meeting_asks_with_send_update_on_the_button` | `demo/calendar_tests.rs`: `moving_a_meeting_asks_with_send_update_on_the_button` |
 | `Moving_to_a_distinguished_folder_names_it_and_returns_the_new_id` | `postaci-ews/src/ops/items.rs`: `moving_to_a_distinguished_folder_names_it_and_returns_the_new_id` |
 
 ### `DemoArrivalTests.cs`

@@ -345,7 +345,7 @@ Her ekranın düzeni Windows sürümündeki XAML dosyasından alınır. Aşağı
 - Konu; Katılımcılar (yazma penceresindeki etiketli kutu).
 - Tüm gün.
 - Başlangıç ve bitiş (tarih ve 15 dakikalık saat), bitişin yanında süre.
-- "Uygunluğu göster": sizin ve katılımcıların 08–18 meşgul blokları, önerilen saat tüm satırları kesen bant, altında renk açıklaması.
+- "Uygunluğu göster": sizin ve katılımcıların 07–20 meşgul blokları, önerilen saat tüm satırları kesen bant, altında renk açıklaması.
 - Konum; Yinele (Yinelenmez, Her gün, Her iş günü, Her hafta, Her ay, Her yıl) ve Son tekrar.
 - Anımsatıcı; Durumum (renk karesiyle); Açıklama.
 - Düğme: katılımcı varsa "Gönder" (düzenlemede "Güncellemeyi gönder"), yoksa "Kaydet"; ayrıca İptal.
