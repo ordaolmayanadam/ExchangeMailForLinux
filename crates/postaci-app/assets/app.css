@@ -559,3 +559,85 @@ button:disabled{opacity:.45}
 .catt-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
 .catt button{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;color:var(--icon);flex:none}
 .catt button:hover{background:var(--hover)}
+/* Names that open a person's card: the reading pane's sender and recipients, recipient pills. */
+.name-link{display:inline;color:var(--accent-text);text-align:left}
+.name-link:hover{text-decoration:underline}
+.name-link.from-name{color:var(--text)}
+.av-link{flex:none;cursor:pointer}
+.rcp-name.link:hover{text-decoration:underline}
+/* The person card (C# PersonCard): 440 px floating, the page's width embedded. */
+.card-scrim{position:fixed;inset:0;z-index:80}
+.card-float{position:fixed;left:0;top:0;z-index:81;visibility:hidden;max-height:560px;overflow:auto;padding:16px 12px 16px 16px;border-radius:10px;background:var(--panel-solid);border:1px solid var(--panel-edge);box-shadow:0 12px 32px -12px color-mix(in srgb,var(--text) 35%,transparent);outline:none}
+.person-card{width:440px;display:flex;flex-direction:column;gap:12px;font-size:14px}
+.person-card.embedded{width:auto;gap:16px}
+.pc-part{display:flex;flex-direction:column;gap:12px}
+.pc-head{display:flex;align-items:center;gap:12px}
+.pc-names-head{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pc-name{font-size:16px;user-select:text;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pc-title{font-size:14px}
+.pc-secondary{font-size:12px;color:var(--muted)}
+.pc-error{font-size:12px}
+.pc-lines{display:flex;flex-direction:column;gap:6px}
+.pc-line{display:flex;align-items:center;gap:12px;min-width:0}
+.pc-icon{flex:none;display:grid;place-items:center;color:var(--icon)}
+.pc-value{min-width:0;max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;user-select:text}
+.pc-phone{color:var(--accent-text);text-decoration:none}
+.pc-phone:hover{text-decoration:underline}
+.pc-line .att-pill{margin-top:0;font-size:12px}
+.pc-copy{width:28px;height:26px;flex:none}
+.pc-actions{display:flex;flex-wrap:wrap;gap:8px}
+.pc-actions .btn{padding:0 10px}
+.pc-reply{align-items:flex-start;padding:10px 12px}
+.pc-reply p{margin:2px 0 0;white-space:pre-wrap}
+.pc-section{margin:4px 0 0;font-size:14px;font-weight:600}
+.pc-chain{display:flex;flex-direction:column;gap:2px}
+.pc-names{display:flex;flex-direction:column}
+.pc-link{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px;padding:2px 4px;border-radius:6px;color:var(--accent-text);text-align:left}
+.pc-link:hover{background:var(--hover)}
+.pc-link-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pc-self{display:flex;align-items:center;gap:8px;margin:4px 0}
+.pc-self-text{display:flex;flex-direction:column}
+.pc-av{width:20px;height:20px;font-size:8px}
+.pc-ph{margin-top:2px;margin-bottom:2px}
+/* The Contacts page (C# ContactsPage): the list column, then the selected contact. */
+.contacts-page{flex:1;min-width:0;min-height:0;display:grid;position:relative}
+.contacts-list,.contacts-detail{min-width:0}
+.cl-top{display:flex;flex-direction:column;gap:8px;padding:12px 12px 4px}
+.cl-new-line{display:flex;align-items:center;gap:12px}
+.cl-source{align-self:stretch}
+.cl-source button{flex:1}
+.cl-hint{margin:-4px 0 0 2px;font-size:12px;color:var(--muted)}
+.cl-scroll{flex:1;min-height:0;overflow:auto;padding:0 8px 8px}
+.cl-list{outline:none}
+.cl-letter{margin:10px 12px 2px 8px;font-size:12px;font-weight:600;color:var(--accent-text)}
+.cl-row{display:flex;align-items:center;gap:12px;padding:6px 8px;border-radius:8px}
+.cl-row:hover{background:var(--hover)}
+.cl-row.on{background:var(--accent-soft)}
+.cl-list:focus-visible .cl-row.on{box-shadow:inset 0 0 0 2px var(--accent)}
+.cl-text{display:flex;flex-direction:column;min-width:0}
+.cl-name,.cl-second{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cl-second{font-size:12px;color:var(--muted)}
+.more-row{display:grid;place-items:center;padding:8px 0 16px}
+.ct-bar{justify-content:flex-start;flex-wrap:wrap}
+.ct-scroll{flex:1;min-height:0;overflow:auto;padding:4px 24px 24px}
+.ct-card{max-width:640px;display:flex;flex-direction:column;gap:16px;padding:20px 24px;border-radius:var(--ir);border:1px solid var(--line);background:var(--panel-solid)}
+.ct-head{display:flex;gap:16px;align-items:center}
+.ct-names{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ct-name{font-size:20px;font-weight:600;user-select:text;overflow-wrap:anywhere}
+.ct-title{user-select:text;overflow-wrap:anywhere}
+.ct-org{user-select:text}
+.ct-divider{height:1px;background:var(--line)}
+.ct-lines{display:flex;flex-direction:column;gap:12px}
+.ct-value{min-width:0;overflow-wrap:anywhere;user-select:text}
+.ct-kind{font-size:12px;color:var(--muted)}
+/* The contact dialog (C# ContactDialog): 460 px of fields in three groups. */
+.dialog.ctd{width:508px;max-width:calc(100% - 48px);max-height:calc(100% - 48px);padding:24px 0;display:flex;flex-direction:column}
+.ctd h2{padding:0 24px;margin-bottom:16px}
+.ctd-body{flex:1;min-height:0;overflow-y:auto;padding:0 24px;display:flex;flex-direction:column;gap:24px}
+.ctd .dialog-buttons{padding:16px 24px 0}
+.ctd-names{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:end}
+.ctd-names .ctd-group{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.ctd-preview{width:48px;height:48px;font-size:18px}
+.ctd-group{display:flex;flex-direction:column;gap:12px}
+.ctd-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ctd .field input{min-width:0}

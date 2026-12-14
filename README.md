@@ -21,7 +21,8 @@ Uygulama henüz kullanıma hazır değil.
 | 3 | Yazma penceresi: yeni ileti, yanıt, iletme, taslak, ekler, alıcı uyarıları | Bitti; gerçek sunucu denetimi bekliyor. Yazdır Aşama 7'de |
 | 4a | Takvim: hafta, gün ve ay görünümü, ayrıntı, yanıt, silme; okuma bölmesinde toplantı şeridi | 4a bitti; gerçek sunucu denetimi bekliyor |
 | 4b | Takvime yazmak: etkinlik diyaloğu, yeni etkinlik, düzenleme, sürükleyerek taşıma, uygunluk | 4b bitti; gerçek sunucu denetimi bekliyor |
-| 5–8 | Kişiler, ayarlar, masaüstü uyumu, paketleme | |
+| 5 | Kişiler: Kişiler sayfası, kişi diyaloğu, kişi kartı | Bitti; gerçek sunucu denetimi bekliyor |
+| 6–8 | Ayarlar, masaüstü uyumu, paketleme | |
 
 ## Depo yapısı
 

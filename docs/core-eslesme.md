@@ -178,6 +178,23 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | `SaveDraftCommand` | `save_draft()` (kaydedildiyse `true`: kapatırken "Taslak olarak kaydet" bekler) | `core/compose/view_model.rs`: `compose_saves_once_then_updates_the_same_draft`, `saving_the_draft_makes_the_fields_unchanged_again` |
 | `FormatRecipient()` | `recipients::format_recipient()` (`core/compose/recipients.rs`) | `core/compose/recipients.rs`: `text_becomes_pills_and_back`, `a_name_with_a_comma_survives_pills_and_back` |
 
+### `ContactsViewModel.cs` (Aşama 5)
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `Contacts`, `Groups`, `Selected`, `HasSelection`, `IsLoading`, `HasMore`, `ErrorMessage`, `StatusText` | `ContactsState::{contacts, groups(), selected, selected_item(), is_loading, has_more, error_message, status_text}` (`core/contacts/view_model.rs`) | `core/contacts/view_model.rs`: `your_contacts_load_under_their_letters_with_a_count`, `more_contacts_load_under_the_first_page`, `an_older_page_does_not_move_where_the_next_one_starts` |
+| `SourceIndex`, `IsDirectory`, `SearchPlaceholder`, `IsEmpty`, `EmptyText` | `set_source()`, `ContactsState::{source, is_directory(), search_placeholder(), is_empty(), empty_text()}` | `core/contacts/view_model.rs`: `the_directory_says_when_there_are_too_many_to_show`, `the_directory_tab_does_not_keep_the_contact_count`; `postaci-app/src/lib.rs`: `contacts_page::the_directory_has_its_hint_and_no_letters` |
+| `SearchText`, `TypingPause`, `MinTypedLetters`, `SearchCommand`, `LoadMoreCommand`, `InitializeAsync` | `set_search_text()` (rehberde yazarken, 400 ms, en az 3 harf), `search()`, `load_more()`, `initialize()` | `core/contacts/view_model.rs`: `the_directory_is_searched_as_you_type_from_three_letters`, `your_own_contacts_are_not_searched_as_you_type`, `a_search_typed_away_leaves_the_list_empty`, `erasing_below_three_letters_while_a_search_runs_ends_the_wait`, `a_first_load_cut_off_runs_again_next_time` |
+| `ShowPersonAsync` | `show_person()` | `core/contacts/view_model.rs`: `someone_in_the_list_is_selected_there`, `someone_else_is_looked_up_in_the_directory` |
+| `SendMailCommand`, `SendFileCommand`, `ScheduleCommand`, `ComposeRequested`, `SendFileRequested`, `ScheduleRequested` | `selected_mailbox()`, `ContactsState::can_send_mail()`; düğmeler kartın `CardActions`'ına gider (`app/shell.rs` `card_actions`) | `core/contacts/view_model.rs`: `the_actions_ask_for_the_selected_person`, `a_contact_without_an_address_has_no_actions`; `postaci-app/src/lib.rs`: `shell_editor::a_meeting_request_opens_with_the_person_invited` |
+| `DeleteCommand`, `Undo`, `AddToContactsCommand` | `delete()`, `undo()`, `dismiss_undo()`, `add_to_contacts()`, `ContactsState::{undo, can_delete(), can_add_to_contacts()}` | `core/contacts/view_model.rs`: `deleting_a_contact_asks_nothing_and_undo_brings_it_back_selected`, `undo_in_the_directory_brings_the_contact_back_without_touching_the_list`, `adding_a_directory_entry_copies_it_into_your_contacts` |
+| `EditCommand`, `EditRequested`, `CreateAsync`, `UpdateAsync` | `ContactsState::can_edit()`, `create()`, `update()`; diyalog `app/contacts/dialog.rs` | `core/contacts/view_model.rs`: `a_new_contact_reloads_your_contacts`, `an_update_keeps_the_contact_selected`, `an_edit_saves_the_contact_it_opened_on_after_the_list_changed`, `a_failed_save_says_why` |
+| `Client`, `AccountEmail`, `GetPhotoAsync`, `ShowPhotos` | `session()` ve oturumun `DirectoryPhotos`'u | — (yalnız aktarır) |
+| `ContactGroup` (`Key`, `HasKey`) | `ContactGroup` (`core/contacts/item.rs`), `groups()` | `core/contacts/item.rs`: `your_contacts_go_under_their_first_letters`, `search_results_have_one_group_without_a_letter`, `turkish_letters_head_their_own_groups_in_alphabet_order` |
+| `ContactItemViewModel` (`DisplayName`, `Letter`, `ListSecondLine`, `AccessibleName`, `AvatarKey`, `PhotoAddress`, `IsGroup`, `IsDirectoryEntry`, telefonlar, `Organization`, `HasContactDetails`) | `ContactItem` (`core/contacts/item.rs`) | `core/contacts/item.rs`: `the_second_line_says_who_the_person_is`, `a_contact_without_a_name_shows_its_address_or_unnamed` |
+| `ContactText.Organization`, `Preview`, `PhoneUri` | `organization()`, `preview()`, `phone_uri()` (`core/contacts/text.rs`) | `core/contacts/text.rs`: `the_organization_joins_what_is_known`, `the_preview_takes_initials_from_the_name_and_color_from_the_address`, `a_phone_link_keeps_the_digits_and_a_leading_plus` |
+| `ContactDialog.xaml.cs` (ad bölme, Kaydet denetimi) | `ContactForm` (`core/contacts/form.rs`), `split_name()` | `core/contacts/form.rs`: `a_contact_with_only_a_display_name_is_split_at_the_first_space`, `save_waits_for_a_first_or_last_name`, `a_mistyped_address_is_refused`, `an_empty_address_is_allowed`, `the_title_says_new_or_edit` |
+
 ### `DarkMessageColors.cs`
 
 | C# üyesi | Rust | Testler |
@@ -527,8 +544,8 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | `MainViewModel.LoadMoreAsync` | `load_more()` (`core/mail/main.rs`) | `core/mail/main.rs`: `more_messages_load_under_the_first_page`; `core/mail/connection.rs`: `load_more_keeps_the_selected_message` |
 | `MainViewModel.NewMail` | `new_mail()` (`core/mail/main.rs`); Ctrl+N ve "Yeni posta" `app/mail/mod.rs` `compose_for` | `app/mail/mod.rs`: `shortcuts_open_compose_only_when_there_is_something_to_answer`; gerçek pencere: `compose_probe -- window` |
 | `MainViewModel.GetPhotoAsync()` | `DirectoryPhotos::get` (`core/session.rs`); satırda `app/mail/mod.rs` önbelleği | `core/session.rs`: `a_photo_is_looked_up_once_per_address`, `no_lookup_for_what_is_not_an_address` |
-| `MainViewModel.GetAccountPersonAsync()` | Aşama 5 (kişi kartı) — hesap adı ayrıca `load_account_name` ile okunur | — (bu aşamada yok) |
-| `MainViewModel.NewMailTo()` | Aşama 5 (kişi kartı) — kişi kartından "Posta gönder" ile gelir | — (bu aşamada yok) |
+| `MainViewModel.GetAccountPersonAsync()` | Ayrı üye yok: hesap adı `load_account_name` (`core/mail/main.rs`), resmi oturumun `DirectoryPhotos`'u ile klasör bölmesinin başında okunur | `core/mail/main.rs`: `the_account_name_is_the_address_when_the_directory_knows_no_one`; `core/session.rs`: `a_photo_is_looked_up_once_per_address` |
+| `MainViewModel.NewMailTo()` | `MainViewModel::new_mail_to` (`core/mail/main.rs`); kartın "E-posta gönder" ve "Dosya gönder" düğmeleri (`app/shell.rs` `card_actions`) | `core/mail/main.rs`: `a_new_message_to_a_person_with_files` |
 | `MainViewModel.IsDraftsFolder` | `MailState::is_drafts_folder()` (`core/mail/list.rs`) | doğrudan test yok — klasörün `well_known`'ını okur; "Taslağı düzenle" düğmesi `MailState::can_edit_draft()`'e bağlı (`core/mail/list.rs`) |
 | `MainViewModel.EditDraft` | `edit_draft()` (`core/mail/main.rs`); listede çift tıklama `app/mail/list.rs` | `core/mail/main.rs`: `edit_draft_only_in_drafts` |
 | `MainViewModel.Reply` | `reply()` (`core/mail/main.rs`); kısayol `app/mail/mod.rs` `compose_for` | `core/mail/main.rs`: `replying_starts_from_the_open_message`, `nothing_to_reply_to_without_an_open_message`; `app/mail/mod.rs`: `shortcuts_open_compose_only_when_there_is_something_to_answer` |
@@ -635,6 +652,17 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | `MoveTargets.Entries()` | `entries()` (`core/mail/move_targets.rs`) | `core/mail/move_targets.rs`: `move_offers_the_folders_mail_can_go_to` |
 | `MoveTargets.Remember()` | `remember()` (`core/mail/move_targets.rs`) | `core/mail/move_targets.rs`: `move_offers_the_folders_mail_can_go_to` |
 
+### `PersonCardViewModel.cs` (Aşama 5)
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `LoadAsync`, `Address`, `Person`, `IsLoading`, `ErrorMessage` | `load()`, `PersonCardState::{address, person, is_loading, error_message}` (`core/contacts/card.rs`) | `core/contacts/card.rs`: `a_failed_lookup_says_why` |
+| `IsInDirectory`, `Title`, `Organization` | `PersonCardState::{is_in_directory(), title(), organization(), shows_not_in_directory()}` | `core/contacts/card.rs`: `an_outside_address_says_it_is_not_in_the_directory` |
+| `Managers`, `IsLoadingManagers` | `PersonCardState::{managers, is_loading_managers}` | `core/contacts/card.rs`: `card_walks_the_manager_chain_to_the_top`, `card_stops_when_the_directory_loops` |
+| `Members`, `IsLoadingMembers` | `PersonCardState::{members, is_loading_members, shown_members(), more_members()}` | `core/contacts/card.rs`: `a_group_card_shows_its_members_instead_of_a_day_or_an_organization`, `many_members_end_in_a_count_of_the_rest` |
+| `AutomaticReply`, `AutomaticReplyTitle`, `AutomaticReplyText` | `PersonCardState::{automatic_reply, automatic_reply_title(), automatic_reply_text()}` | `core/contacts/card.rs`: `a_person_card_shows_the_automatic_reply` |
+| `TodayStatus`, `TodayKind`, `TodayPill`, `IsLoadingToday`, `Now`, `TodayStatusText`, `TodayStatusKind` | `PersonCardState::{today, is_loading_today}`, `today_status_text()`, `today_status_kind()`; saat oturumun `Clock`'u | `core/contacts/card.rs`: `the_day_is_asked_from_local_midnight_and_shown_as_a_pill`, `today_reads_as_busy_away_or_free_with_the_time_that_matters`, `today_ignores_what_is_not_today`, `today_is_colored_by_what_the_person_is_doing_now` |
+
 ### `ReadingCache.cs`
 
 | C# üyesi | Rust | Testler |
@@ -664,7 +692,7 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | `HasWarning`, `IsExternal`, `ShowInitials` | `has_warning()`, `is_external()`, `shows_initials()` | `core/compose/recipients.rs`: `a_picked_suggestion_and_marks`, `a_word_that_is_no_address_becomes_a_warned_pill_when_ended` |
 | `Display`, `Tooltip` | XAML'e özgü: etiket `address.display()`, ipucu adres (`app/compose/recipient_box.rs`) | doğrudan test yok — görünüm |
 | etiket kutusunun tuşları (`RecipientBox.xaml.cs`) | `RecipientField::{from_value, value, type_text, commit, backspace, remove, add, apply_marks}` | `core/compose/recipients.rs`: `typing_a_semicolon_makes_pills_and_keeps_the_rest`, `enter_makes_a_pill_only_of_an_address`, `backspace_removes_the_last_pill_only_when_nothing_is_typed`; gerçek pencere: `compose_probe` |
-| etikete tıklayınca kişi kartı (`RecipientBox.xaml.cs`) | Aşama 5 (kişi kartı): bu aşamada etikete tıklamak bir şey yapmaz | — (bu aşamada yok) |
+| etikete tıklayınca kişi kartı (`RecipientBox.xaml.cs`) | `RecipientBox` `on_pill_open` (`app/compose/recipient_box.rs`): etiketin adı kişi kartını açar (yazma penceresi ve etkinlik diyaloğu) | `postaci-app/src/lib.rs`: `recipient_box::a_pill_opens_the_card_when_asked` |
 
 ### `SearchQuery.cs`
 
@@ -715,7 +743,7 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | `UserPreferences.MailListPaneWidth` | `mail_list_pane_width` (`core/preferences.rs`); sürükleme `app/mail/columns.rs` | `app/mail/columns.rs`: `column_widths_are_clamped_to_their_limits` |
 | `UserPreferences.CalendarSidebarWidth` | `calendar_sidebar_width` (`core/preferences.rs`) — kullanımı `app/calendar/mod.rs` (`SIDEBAR`, `DETAIL`) | `core/preferences.rs`: `missing_preference_fields_take_defaults`; `app/lib.rs`: `the_calendar_columns_have_their_limits` |
 | `UserPreferences.CalendarDetailPaneWidth` | `calendar_detail_pane_width` (`core/preferences.rs`) — kullanımı `app/calendar/mod.rs` (`SIDEBAR`, `DETAIL`) | `core/preferences.rs`: `missing_preference_fields_take_defaults`; `app/lib.rs`: `the_calendar_columns_have_their_limits` |
-| `UserPreferences.ContactsListPaneWidth` | `contacts_list_pane_width` (`core/preferences.rs`) — kullanımı Aşama 5 (kişi kartı) | `core/preferences.rs`: `missing_preference_fields_take_defaults` |
+| `UserPreferences.ContactsListPaneWidth` | `contacts_list_pane_width` (`core/preferences.rs`) — Kişiler sayfasının liste sütunu (`app/contacts/page.rs` `LIST`: 400, 320–900) | `core/preferences.rs`: `missing_preference_fields_take_defaults` |
 | `UserPreferences.QuietStart` | `quiet_start` (`core/preferences.rs`) | `core/preferences.rs`: `missing_preference_fields_take_defaults` |
 | `UserPreferences.QuietEnd` | `quiet_end` (`core/preferences.rs`) | `core/preferences.rs`: `missing_preference_fields_take_defaults` |
 | `UserPreferences.GetSignatureHtml()` | `compose::html::signature_html()` (`core/compose/html.rs`) | `core/compose/html.rs`: `a_legacy_plain_signature_becomes_html`, `the_html_signature_wins`; `core/compose/view_model.rs`: `new_message_starts_with_html_signature_or_converted_legacy_signature` |
@@ -730,7 +758,7 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 |---|---|
 | `Message_row_reads_state_sender_subject_and_flags` | `core/mail/items.rs`: `message_row_reads_state_sender_subject_and_flags` |
 | `Read_message_without_flags_reads_only_what_the_row_shows` | `core/mail/items.rs`: `read_message_without_flags_reads_only_what_the_row_shows` |
-| `Folder_and_contact_rows_have_names` | `core/mail/folders.rs`: `folder_rows_have_names`; kişi satırları Aşama 5 (kişi kartı) |
+| `Folder_and_contact_rows_have_names` | `core/mail/folders.rs`: `folder_rows_have_names`; kişi satırları `app/contacts/list.rs` `ContactRow` (`role="option"`, `aria-label`): `postaci-app/src/lib.rs` `contacts_page::letters_head_your_contacts` |
 
 ### `AppInfoTests.cs` — yok: Linux'ta önceki sürüm yok — Görev 3 kararı
 
@@ -760,7 +788,7 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `Send_anyway_sends` | `core/compose/view_model.rs`: `send_anyway_sends` |
 | `Not_asked_with_an_attachment_or_when_turned_off` | `core/compose/view_model.rs`: `not_asked_with_an_attachment_or_when_turned_off` |
 
-### `CalendarContactsTests.cs` — Aşama 4a / Aşama 5 (kişi kartı) (EWS tarafı Aşama 1, `docs/ews-eslesme.md`)
+### `CalendarContactsTests.cs` — Aşama 4a ve 5 (EWS tarafı Aşama 1, `docs/ews-eslesme.md`)
 
 | C# testi | Rust karşılığı |
 |---|---|
@@ -770,7 +798,7 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `CreateAppointment_with_attendees_sends_invitations_in_schema_order` | `postaci-ews/src/ops/calendar.rs`: `create_appointment_with_attendees_sends_invitations_in_schema_order` |
 | `CreateAppointment_rejects_end_before_start` | `postaci-ews/src/ops/calendar.rs`: `create_appointment_rejects_end_before_start` |
 | `RespondToMeeting_accepts_with_fresh_change_key` | `postaci-ews/src/ops/calendar.rs`: `respond_to_meeting_accepts_with_fresh_change_key` |
-| `The_directory_tab_does_not_keep_the_contact_count` | Aşama 5 (kişiler) |
+| `The_directory_tab_does_not_keep_the_contact_count` | `core/contacts/view_model.rs`: `the_directory_tab_does_not_keep_the_contact_count` |
 | `FindContacts_requests_indexed_fields_and_parses_entries` | `postaci-ews/src/ops/contacts.rs`: `find_contacts_requests_indexed_fields_and_parses_entries` |
 | `FindContacts_reads_the_smtp_address_kept_beside_an_exchange_internal_one` | `postaci-ews/src/ops/contacts.rs`: `find_contacts_reads_the_smtp_address_kept_beside_an_exchange_internal_one` |
 | `FindContacts_looks_up_exchange_internal_addresses_saved_without_smtp` | `postaci-ews/src/ops/contacts.rs`: `find_contacts_looks_up_exchange_internal_addresses_saved_without_smtp` |
@@ -878,28 +906,28 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `The_attachment_area_shows_only_with_something_in_it` | `core/compose/view_model.rs`: `the_attachment_area_shows_only_with_something_in_it` |
 | `A_reply_shows_the_area_to_offer_the_originals_files` | `core/compose/view_model.rs`: `a_reply_shows_the_area_to_offer_the_originals_files` |
 
-### `ContactActionsTests.cs` — Aşama 5 (kişi kartı)
+### `ContactActionsTests.cs`
 
 | C# testi | Rust karşılığı |
 |---|---|
-| `The_actions_ask_for_the_selected_person` | Aşama 5 (kişi kartı) |
-| `A_contact_without_an_address_has_no_actions` | Aşama 5 (kişi kartı) |
-| `A_new_message_to_a_person_with_files` | Aşama 5 (kişi kartı) |
+| `The_actions_ask_for_the_selected_person` | `core/contacts/view_model.rs`: `the_actions_ask_for_the_selected_person` |
+| `A_contact_without_an_address_has_no_actions` | `core/contacts/view_model.rs`: `a_contact_without_an_address_has_no_actions`; `postaci-app/src/lib.rs`: `contacts_page::the_toolbar_follows_the_selection` |
+| `A_new_message_to_a_person_with_files` | `core/mail/main.rs`: `a_new_message_to_a_person_with_files` |
 
-### `ContactsListTests.cs` — Aşama 5 (kişi kartı)
-
-| C# testi | Rust karşılığı |
-|---|---|
-| `Your_contacts_go_under_their_first_letters` | Aşama 5 (kişi kartı) |
-| `The_directory_is_searched_as_you_type_from_three_letters` | Aşama 5 (kişi kartı) |
-| `Your_own_contacts_are_not_searched_as_you_type` | Aşama 5 (kişi kartı) |
-
-### `ContactsPersonTests.cs` — Aşama 5 (kişi kartı)
+### `ContactsListTests.cs`
 
 | C# testi | Rust karşılığı |
 |---|---|
-| `Someone_in_the_list_is_selected_there` | Aşama 5 (kişi kartı) |
-| `Someone_else_is_looked_up_in_the_directory` | Aşama 5 (kişi kartı) |
+| `Your_contacts_go_under_their_first_letters` | `core/contacts/item.rs`: `your_contacts_go_under_their_first_letters`, `turkish_letters_head_their_own_groups_in_alphabet_order`; `core/contacts/view_model.rs`: `your_contacts_load_under_their_letters_with_a_count` |
+| `The_directory_is_searched_as_you_type_from_three_letters` | `core/contacts/view_model.rs`: `the_directory_is_searched_as_you_type_from_three_letters` |
+| `Your_own_contacts_are_not_searched_as_you_type` | `core/contacts/view_model.rs`: `your_own_contacts_are_not_searched_as_you_type`; `demo/contacts_tests.rs`: `your_own_contacts_are_searched_on_enter` |
+
+### `ContactsPersonTests.cs`
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Someone_in_the_list_is_selected_there` | `core/contacts/view_model.rs`: `someone_in_the_list_is_selected_there` |
+| `Someone_else_is_looked_up_in_the_directory` | `core/contacts/view_model.rs`: `someone_else_is_looked_up_in_the_directory` |
 
 ### `CurrentColorSetTests.cs` — Aşama 6 (ayarlar sayfası)
 
@@ -927,7 +955,7 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 
 | C# testi | Rust karşılığı |
 |---|---|
-| `Deleting_a_contact_asks_nothing_and_undo_brings_it_back_selected` | Aşama 5 (kişi kartı) |
+| `Deleting_a_contact_asks_nothing_and_undo_brings_it_back_selected` | `core/contacts/view_model.rs`: `deleting_a_contact_asks_nothing_and_undo_brings_it_back_selected`; `demo/contacts_tests.rs`: `deleting_a_contact_asks_nothing_and_undo_brings_it_back_selected` |
 | `Deleting_an_own_event_asks_nothing_and_undo_puts_it_back` | `demo/calendar_tests.rs`: `deleting_an_own_event_asks_nothing_and_undo_puts_it_back` |
 | `Cancelling_a_meeting_still_asks_with_the_action_on_the_button_and_offers_no_undo` | `demo/calendar_tests.rs`: `cancelling_a_meeting_still_asks_with_the_action_on_the_button_and_offers_no_undo` |
 | `Moving_a_meeting_asks_with_send_update_on_the_button` | `demo/calendar_tests.rs`: `moving_a_meeting_asks_with_send_update_on_the_button` |
@@ -948,7 +976,7 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `Folder_tree_has_the_well_known_folders_first` | `postaci-demo/src/transport.rs`: `folder_tree_has_the_well_known_folders_first` |
 | `Conversations_bring_replies_from_other_folders` | `postaci-demo/src/transport.rs`: `conversations_bring_replies_from_other_folders` |
 | `Messages_can_be_read_and_marked` | `postaci-demo/src/transport.rs`: `messages_can_be_read_and_marked` |
-| `Calendar_week_contact_list_and_directory_are_filled` | takvim yarısı: `demo/transport.rs`: `the_calendar_week_is_filled`; kişiler yarısı Aşama 5 |
+| `Calendar_week_contact_list_and_directory_are_filled` | takvim yarısı: `demo/transport.rs`: `the_calendar_week_is_filled`; kişiler yarısı `demo/contacts_tests.rs`: `the_contact_list_and_directory_are_filled` |
 | `A_forward_draft_keeps_the_original_and_its_files` | `postaci-demo/src/transport.rs`: `a_forward_draft_keeps_the_original_and_its_files` |
 
 ### `DesignGuidelineTests.cs` — XAML'e özgü (XAML kaynak dosyalarını denetler; Rust'ta renkler palet anahtarlarından, `theme.rs` `css_variables_name_every_key`)
@@ -1263,10 +1291,10 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 
 | C# testi | Rust karşılığı |
 |---|---|
-| `Directory_lookup_asks_for_all_properties_by_exact_address` | Aşama 5 (kişi kartı) |
-| `External_addresses_have_no_directory_entry` | Aşama 5 (kişi kartı) |
-| `Card_walks_the_manager_chain_to_the_top` | Aşama 5 (kişi kartı) |
-| `Card_stops_when_the_directory_loops` | Aşama 5 (kişi kartı) |
+| `Directory_lookup_asks_for_all_properties_by_exact_address` | `postaci-ews/src/ops/contacts.rs`: `directory_lookup_asks_for_all_properties_by_exact_address` |
+| `External_addresses_have_no_directory_entry` | `postaci-ews/src/ops/contacts.rs`: `external_addresses_have_no_directory_entry`; `core/contacts/card.rs`: `an_outside_address_says_it_is_not_in_the_directory` |
+| `Card_walks_the_manager_chain_to_the_top` | `core/contacts/card.rs`: `card_walks_the_manager_chain_to_the_top` |
+| `Card_stops_when_the_directory_loops` | `core/contacts/card.rs`: `card_stops_when_the_directory_loops` |
 | `Forward_loads_the_original_with_images_and_attachments_into_the_editor` | `core/compose/view_model.rs`: `forward_loads_the_original_with_images_and_attachments_into_the_editor` |
 | `Sender_photos_are_fetched_once_per_address` | `core/session.rs`: `a_photo_is_looked_up_once_per_address` |
 | `Folder_list_density_is_a_preference` | `core/preferences.rs`: `the_defaults_match_the_windows_version` |
@@ -1275,16 +1303,16 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `Sending_restores_cid_images_and_the_original_styles` | `core/compose/view_model.rs`: `sending_restores_cid_images_and_the_original_styles` |
 | `Discarding_removes_the_automatic_draft_but_a_saved_one_stays` | `core/compose/view_model.rs`: `discarding_removes_the_automatic_draft_but_a_saved_one_stays` |
 
-### `PersonCardTests.cs` — Aşama 5 (kişi kartı)
+### `PersonCardTests.cs`
 
 | C# testi | Rust karşılığı |
 |---|---|
 | `The_automatic_reply_comes_from_mail_tips` | `postaci-ews/src/ops/contacts.rs`: `the_automatic_reply_comes_from_mail_tips` |
 | `A_distribution_list_expands_to_its_members` | `postaci-ews/src/ops/contacts.rs`: `a_distribution_list_expands_to_its_members` |
-| `A_group_card_shows_its_members_instead_of_a_day_or_an_organization` | Aşama 5 (kişi kartı) |
-| `A_person_card_shows_the_automatic_reply` | Aşama 5 (kişi kartı) |
-| `Today_reads_as_busy_away_or_free_with_the_time_that_matters` | Aşama 5 (kişi kartı) |
-| `Today_is_colored_by_what_the_person_is_doing_now` | Aşama 5 (kişi kartı) |
+| `A_group_card_shows_its_members_instead_of_a_day_or_an_organization` | `core/contacts/card.rs`: `a_group_card_shows_its_members_instead_of_a_day_or_an_organization`; `postaci-app/src/lib.rs`: `person_card::a_list_shows_members_not_a_day` |
+| `A_person_card_shows_the_automatic_reply` | `core/contacts/card.rs`: `a_person_card_shows_the_automatic_reply` |
+| `Today_reads_as_busy_away_or_free_with_the_time_that_matters` | `core/contacts/card.rs`: `today_reads_as_busy_away_or_free_with_the_time_that_matters` |
+| `Today_is_colored_by_what_the_person_is_doing_now` | `core/contacts/card.rs`: `today_is_colored_by_what_the_person_is_doing_now` |
 
 ### `QuietHoursTests.cs` — Aşama 7 (bildirim, oturumla başlatma)
 

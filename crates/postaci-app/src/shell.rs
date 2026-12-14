@@ -4,7 +4,10 @@
 
 use crate::args::Args;
 use crate::bind::use_model;
+use crate::calendar::appointment::{Editor, EditorLayer, EditorRequest};
 use crate::calendar::CalendarPage;
+use crate::contacts::card::{CardActions, CardHost, CardLayer};
+use crate::contacts::page::ContactsPage;
 use crate::icons::{svg, Icon};
 use crate::mail::MailPage;
 use crate::pages::login::LoginPage;
@@ -17,14 +20,18 @@ use crate::window::ButtonLayout;
 use dioxus::prelude::*;
 use postaci_core::app_info;
 use postaci_core::auto_reply::AutoReplyViewModel;
+use postaci_core::calendar::form::round_up_to_half_hour;
 use postaci_core::calendar::view_model::{CalendarNotice, CalendarViewModel};
+use postaci_core::compose::recipients::format_recipient;
+use postaci_core::contacts::view_model::{ContactsNotice, ContactsViewModel};
 use postaci_core::login::LoginViewModel;
 use postaci_core::mail::main::{MailEvent, MainViewModel};
 use postaci_core::mail::watcher::MailboxWatcher;
 use postaci_core::preferences::UserPreferences;
 use postaci_core::session::MailSession;
-use postaci_core::strings::{text, S};
+use postaci_core::strings::{fmt, text, S};
 use postaci_core::theme::default_palette;
+use postaci_ews::model::MailboxAddress;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -102,12 +109,19 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
     let mail = use_hook(|| Shared(Arc::new(MainViewModel::new(session.0.clone()))));
     let auto_reply = use_hook(|| Shared(Arc::new(AutoReplyViewModel::new(session.0.clone()))));
     let calendar = use_hook(|| Shared(Arc::new(CalendarViewModel::new(session.0.clone()))));
+    let contacts = use_hook(|| Shared(Arc::new(ContactsViewModel::new(session.0.clone()))));
     let mut page = use_signal(|| Page::Mail);
     let mut nav_open = use_signal(|| false);
-    let (m, a, s, c) = (mail.clone(), auto_reply.clone(), session.clone(), calendar.clone());
+    // Names on every page open their card here, over the page; its buttons write, send files or set up a meeting.
+    use_context_provider(|| CardHost(Signal::new(None)));
+    let photos = use_hook(|| Shared(Arc::new(session.photos.clone())));
+    // The event dialog: the calendar's grid and details open it, and a card's "Toplantı ayarla" on any page.
+    let editor = use_context_provider(|| Editor(Signal::new(Option::<EditorRequest>::None)));
+    let actions = use_hook(|| card_actions(mail.clone(), calendar.clone(), editor));
+    let (m, a, s, c, k) = (mail.clone(), auto_reply.clone(), session.clone(), calendar.clone(), contacts.clone());
     // Kept for as long as the shell is shown; dropping it stops the streaming connection.
     let _watcher = use_hook(move || {
-        let (mail, auto_reply, session, calendar) = (m, a, s, c);
+        let (mail, auto_reply, session, calendar, contacts) = (m, a, s, c, k);
         // Preferences the page changes (column widths, conversation view, search scope…) go to disk a moment later,
         // once for a burst of changes.
         let saved = session.preferences.clone();
@@ -148,6 +162,15 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
                     }
                     _ => {}
                 }
+            }
+        });
+        let mut contact_notices = contacts.notices();
+        let told_contacts = refused.clone();
+        spawn(async move {
+            if let Some(ContactsNotice::PasswordRefused) = crate::bind::next_event(&mut contact_notices).await
+                && !told_contacts.swap(true, Ordering::SeqCst)
+            {
+                on_password_refused.call(());
             }
         });
         let mut notices = calendar.notices();
@@ -214,7 +237,8 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
         match command {
             Command::GoTo(Page::Mail) => page.set(Page::Mail),
             Command::GoTo(Page::Calendar) => page.set(Page::Calendar),
-            // Contacts and Settings come with their stages; their keys do nothing until then.
+            Command::GoTo(Page::Contacts) => page.set(Page::Contacts),
+            // Settings comes with its stage; its key does nothing until then.
             Command::GoTo(_) => {}
             Command::GoToInbox => {
                 page.set(Page::Mail);
@@ -238,7 +262,8 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
                 button { class: if page() == Page::Calendar { "rail-item on" } else { "rail-item" }, title: text(S::Nav_Calendar),
                     "aria-current": if page() == Page::Calendar { "page" } else { "false" }, onclick: move |_| page.set(Page::Calendar),
                     Icon { name: "calendar-days", size: 18 } span { class: "rail-label", {text(S::Nav_Calendar)} } }
-                button { class: "rail-item", title: text(S::Nav_Contacts), disabled: true,
+                button { class: if page() == Page::Contacts { "rail-item on" } else { "rail-item" }, title: text(S::Nav_Contacts),
+                    "aria-current": if page() == Page::Contacts { "page" } else { "false" }, onclick: move |_| page.set(Page::Contacts),
                     Icon { name: "users", size: 18 } span { class: "rail-label", {text(S::Nav_Contacts)} } }
                 div { class: "grow" }
                 button { class: "rail-item", title: text(S::Nav_Settings), disabled: true,
@@ -259,11 +284,49 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
                     match page() {
                         Page::Mail => rsx! { MailPage { mail: mail.clone() } },
                         Page::Calendar => rsx! { CalendarPage { calendar: calendar.clone() } },
+                        Page::Contacts => rsx! { ContactsPage { contacts: contacts.clone(), photos: Some(photos.clone()), actions } },
                         _ => rsx! {},
                     }
                 }
             }
+            EditorLayer { calendar: calendar.clone() }
+            CardLayer { session: session.clone(), photos: Some(photos.clone()), actions: Some(actions) }
         }
+    }
+}
+
+/// What a person card's buttons do (C# `MailPage.ShowPersonCard`, `ShellPage.SendFileToAsync`/`ScheduleWithAsync`).
+fn card_actions(mail: Shared<MainViewModel>, calendar: Shared<CalendarViewModel>, editor: Editor) -> CardActions {
+    let writes = mail.clone();
+    CardActions {
+        mail: EventHandler::new(move |person: MailboxAddress| crate::compose::window::open(writes.new_mail_to(&person, Vec::new()))),
+        send_file: EventHandler::new(move |person: MailboxAddress| {
+            let mail = mail.clone();
+            spawn(async move { send_file_to(&mail, &person).await });
+        }),
+        // Now, rounded up to the half hour, with the person invited; a failed save is told in the dialog itself.
+        schedule: EventHandler::new(move |person: MailboxAddress| {
+            let start = round_up_to_half_hour(calendar.session().clock.now().naive_local());
+            editor.open(EditorRequest::New { start, attendees: Some(format!("{}; ", format_recipient(&person))) });
+        }),
+    }
+}
+
+/// "Dosya gönder": files from the desktop's picker in a new message to the person; a file that cannot be read is told
+/// in the mail page's error bar, and with none read no message opens.
+async fn send_file_to(mail: &Shared<MainViewModel>, person: &MailboxAddress) {
+    let Some(picked) = rfd::AsyncFileDialog::new().pick_files().await else { return };
+    let mut files = Vec::new();
+    for file in picked {
+        let path = file.path().to_path_buf();
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        match tokio::fs::read(&path).await {
+            Ok(content) => files.push((name, content)),
+            Err(e) => mail.show_error(fmt(S::Compose_AttachFailed, &[&name, &e.kind()])),
+        }
+    }
+    if !files.is_empty() {
+        crate::compose::window::open(mail.new_mail_to(person, files));
     }
 }
 

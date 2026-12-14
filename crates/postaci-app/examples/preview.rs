@@ -3,10 +3,19 @@
 //! `cargo run -p postaci-app --example preview -- login|mail light|dark out.html [error|conv|search|offline|empty|multi|att|remote]`
 //! `cargo run -p postaci-app --example preview -- compose light|dark out.html [reply|attachments|tips|error]`
 //! `cargo run -p postaci-app --example preview -- calendar light|dark out.html [day|month|detail|empty|error]`
+//! `cargo run -p postaci-app --example preview -- contacts|contacts-directory light|dark out.html`
+//! `cargo run -p postaci-app --example preview -- contact-dialog light|dark out.html [new|edit|error]`
+//! `cargo run -p postaci-app --example preview -- person-card light|dark out.html [person|group|outside]`
 //! (`mail … invite|cancel|reply`: the meeting band of an invitation, a cancellation or an answer.)
 //! Turkish unless `POSTACI_LANG=en`.
 
 use dioxus::prelude::*;
+use postaci_app::contacts::card::{CardActions, PersonCard};
+use postaci_app::contacts::dialog::ContactDialog;
+use postaci_app::contacts::page::ContactsPage;
+use postaci_core::contacts::card::PersonCardViewModel;
+use postaci_core::contacts::view_model::{ContactSource, ContactsViewModel};
+use postaci_ews::model::MailboxAddress;
 use postaci_app::pages::login::LoginPage;
 use postaci_app::pages::Shared;
 use postaci_app::theme::ThemeRoot;
@@ -39,12 +48,17 @@ struct Root {
     calendar: Option<Shared<CalendarViewModel>>,
     /// The event dialog over the calendar page, with its look.
     appointment: Option<(EditorRequest, bool, Option<String>)>,
+    contacts: Option<Shared<ContactsViewModel>>,
+    /// The contact dialog over the Contacts page: the contact it edits and the error it shows.
+    contact_dialog: Option<(Option<postaci_ews::model::ContactInfo>, Option<String>)>,
+    card: Option<Shared<PersonCardViewModel>>,
 }
 
 #[allow(non_snake_case)]
 fn Preview(root: Root) -> Element {
     let saved_html = use_signal(String::new);
     let handle = use_hook(EditorHandle::new);
+    let actions = use_hook(|| CardActions { mail: EventHandler::new(|_| {}), send_file: EventHandler::new(|_| {}), schedule: EventHandler::new(|_| {}) });
     if let Some(compose) = root.compose.clone() {
         let title = compose.0.state().read(|s| s.window_title());
         return rsx! {
@@ -57,7 +71,18 @@ fn Preview(root: Root) -> Element {
     rsx! {
         ThemeRoot { palette: default_palette().clone(), dark: root.dark,
             div { class: "tb", span { class: "logo" } span { class: "name", "Postacı" } }
-            if let Some(calendar) = root.calendar.clone() {
+            if let Some(card) = root.card.clone() {
+                // As it floats over a page: on the page's background, at its own width.
+                div { class: "shell", style: "padding:48px",
+                    div { class: "card-float", style: "position:static;visibility:visible;align-self:flex-start",
+                        PersonCard { card, photos: None, actions: Some(actions), on_open: |_: MailboxAddress| {} } } }
+            } else if let Some(contacts) = root.contacts.clone() {
+                div { class: "shell", div { class: "page-area", div { class: "page-host",
+                    ContactsPage { contacts: contacts.clone(), photos: None, actions } } } }
+                if let Some((editing, error)) = root.contact_dialog.clone() {
+                    ContactDialog { contacts, editing, error, on_close: |_| {} }
+                }
+            } else if let Some(calendar) = root.calendar.clone() {
                 div { class: "shell", div { class: "page-area", div { class: "page-host", CalendarPage { calendar: calendar.clone() } } } }
                 if let Some((request, show_availability, error)) = root.appointment.clone() {
                     AppointmentDialog { calendar, request, on_close: |_| {}, show_availability, error }
@@ -117,7 +142,24 @@ async fn main() {
         _ => None,
     };
     let compose = if page == "compose" { Some(Shared(Arc::new(compose_window(args.get(3).map(String::as_str), dark).await))) } else { None };
-    let mut dom = VirtualDom::new_with_props(Preview, Root { page, dark, login: Shared(Arc::new(login)), mail, compose, calendar, appointment });
+    let contacts = match page.as_str() {
+        "contacts" | "contacts-directory" | "contact-dialog" => Some(Shared(Arc::new(contacts_page(page == "contacts-directory", dark).await))),
+        _ => None,
+    };
+    let contact_dialog = match (page.as_str(), args.get(3).map(String::as_str)) {
+        ("contact-dialog", Some("edit")) => Some((contacts.as_ref().and_then(|c| c.state().read(|s| s.selected_item().map(|i| i.contact.clone()))), None)),
+        ("contact-dialog", Some("error")) => Some((
+            contacts.as_ref().and_then(|c| c.state().read(|s| s.selected_item().map(|i| i.contact.clone()))),
+            Some(postaci_core::strings::fmt(postaci_core::strings::S::Contacts_UpdateFailed, &[&"HTTP 503"])),
+        )),
+        ("contact-dialog", _) => Some((None, None)),
+        _ => None,
+    };
+    let card = if page == "person-card" { Some(Shared(Arc::new(person_card(args.get(3).map(String::as_str), dark).await))) } else { None };
+    let mut dom = VirtualDom::new_with_props(
+        Preview,
+        Root { page, dark, login: Shared(Arc::new(login)), mail, compose, calendar, appointment, contacts, contact_dialog, card },
+    );
     dom.rebuild_in_place();
     // The availability is read by a task of the dialog's: let it run and draw.
     for _ in 0..20 {
@@ -197,6 +239,48 @@ async fn mail_page(state: Option<&str>) -> MainViewModel {
 }
 
 /// The calendar page on the demo mailbox: this week, or `state`'s look.
+/// The Contacts page on the demo mailbox: your contacts with the second one selected, or the directory searched.
+async fn contacts_page(directory: bool, dark: bool) -> ContactsViewModel {
+    let mail = mail_page(Some("empty")).await;
+    let theme = if dark { AppTheme::Dark } else { AppTheme::Light };
+    mail.session().preferences.update(|p| p.theme = theme);
+    let contacts = ContactsViewModel::new(mail.session().clone());
+    contacts.initialize().await;
+    if directory {
+        contacts.set_source(ContactSource::Directory).await;
+        contacts.set_search_text("e");
+        contacts.search().await;
+    }
+    contacts.select(Some(1));
+    contacts
+}
+
+/// The person card: a person with a manager, a group with its members, or an address outside the directory.
+async fn person_card(state: Option<&str>, dark: bool) -> PersonCardViewModel {
+    let mail = mail_page(Some("empty")).await;
+    let theme = if dark { AppTheme::Dark } else { AppTheme::Light };
+    mail.session().preferences.update(|p| p.theme = theme);
+    let me = mail.session().account.email.clone();
+    let domain = me.split_once('@').map(|(_, d)| d.to_owned()).unwrap_or_default();
+    let turkish = postaci_core::strings::language() == postaci_core::strings::Lang::Tr;
+    let (name, local) = match state {
+        Some("group") => (if turkish { "Operasyon Ekibi" } else { "Operations Team" }, if turkish { "operasyon" } else { "operations" }),
+        Some("outside") => ("Jane Doe", "jane.doe"),
+        _ => (if turkish { "Burak Şahin" } else { "Liam Foster" }, ""),
+    };
+    let address = match (state, local) {
+        (Some("outside"), local) => format!("{local}@partner.example"),
+        (_, "") => {
+            let person = mail.session().client.resolve_names(name).await.ok().and_then(|r| r.into_iter().next());
+            person.map(|p| p.address).unwrap_or_default()
+        }
+        (_, local) => format!("{local}@{domain}"),
+    };
+    let card = PersonCardViewModel::new(mail.session().clone());
+    card.load(MailboxAddress { name: Some(name.into()), address }).await;
+    card
+}
+
 async fn calendar_page(state: Option<&str>, dark: bool) -> CalendarViewModel {
     let mail = mail_page(Some("empty")).await;
     let theme = if dark { AppTheme::Dark } else { AppTheme::Light };
@@ -285,7 +369,7 @@ async fn settle(mail: &MainViewModel) {
 /// dates); the campaign meeting with its attendees' availability; or a new event with a failed save.
 async fn appointment(calendar: &Shared<CalendarViewModel>, state: Option<&str>) -> (EditorRequest, bool, Option<String>) {
     let today = calendar.session().clock.now().date_naive();
-    let new = EditorRequest::New { start: today.and_hms_opt(10, 0, 0).unwrap() };
+    let new = EditorRequest::New { start: today.and_hms_opt(10, 0, 0).unwrap(), attendees: None };
     let pick = |subjects: [&str; 2]| calendar.state().read(|s| s.events.iter().find(|e| subjects.contains(&e.event.subject.as_str())).map(|e| e.event.item_id.id.clone()));
     let edit = |id: Option<String>| async move {
         calendar.select(id.as_deref()).await;

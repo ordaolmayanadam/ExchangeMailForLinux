@@ -6,6 +6,7 @@ use crate::bind::{next_event, use_model};
 use crate::compose::dialogs::{Choice, ChoiceDialog};
 use crate::compose::editor::{Editor, EditorEvent, EditorHandle};
 use crate::compose::recipient_box::{source_of, RecipientBox};
+use crate::contacts::card::use_card_host;
 use crate::icons::Icon;
 use crate::mail::attachments::FileIcon;
 use crate::mail::ConfirmDialog;
@@ -15,7 +16,7 @@ use postaci_core::compose::reminder::AttachmentChoice;
 use postaci_core::compose::view_model::{AskAttachmentFn, BodyReaderFn, ComposeEvent, ComposeViewModel};
 use postaci_core::mail::main::{ConfirmFn, Confirmation};
 use postaci_core::strings::{fmt, text, S};
-use postaci_ews::model::ComposeMode;
+use postaci_ews::model::{ComposeMode, MailboxAddress};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -111,6 +112,9 @@ fn connect_questions(compose: &ComposeViewModel, handle: &EditorHandle, mut ques
 pub fn ComposeView(compose: Shared<ComposeViewModel>, handle: EditorHandle, saved_html: Signal<String>, on_sent: EventHandler<()>) -> Element {
     let state = use_model(compose.0.state());
     let source = use_hook(|| source_of(compose.clone()));
+    // A pill's name opens the card, without its buttons (C# `CardFor`: no compose from a compose window).
+    let card_host = use_card_host();
+    let on_pill_open = card_host.map(|host| EventHandler::new(move |(person, anchor): (MailboxAddress, String)| host.open(person, anchor, false)));
     let mut question = use_signal(|| Option::<Question>::None);
     let mut dragging = use_signal(|| false);
     // The drop area shows while drags pass over the window and goes once they stop: no dragleave can be trusted to
@@ -317,16 +321,16 @@ pub fn ComposeView(compose: Shared<ComposeViewModel>, handle: EditorHandle, save
             div { class: "compose-fields",
                 RecipientBox { source: source.clone(), value: state.to.clone(), marks: state.recipient_marks.clone(), id: "to",
                     on_change: { let c = compose.clone(); move |v: String| c.0.set_to(&v) },
-                    label: text(S::Compose_To), placeholder: Some(text(S::Compose_RecipientsPlaceholder).to_owned()), trailing: copies }
+                    label: text(S::Compose_To), placeholder: Some(text(S::Compose_RecipientsPlaceholder).to_owned()), trailing: copies, on_pill_open }
                 if state.show_cc {
                     RecipientBox { source: source.clone(), value: state.cc.clone(), marks: state.recipient_marks.clone(), id: "cc",
                         on_change: { let c = compose.clone(); move |v: String| c.0.set_cc(&v) },
-                        label: text(S::Compose_Cc) }
+                        label: text(S::Compose_Cc), on_pill_open }
                 }
                 if state.show_bcc {
                     RecipientBox { source: source.clone(), value: state.bcc.clone(), marks: state.recipient_marks.clone(), id: "bcc",
                         on_change: { let c = compose.clone(); move |v: String| c.0.set_bcc(&v) },
-                        label: text(S::Compose_Bcc) }
+                        label: text(S::Compose_Bcc), on_pill_open }
                 }
                 // What Exchange says about the recipients: information only, sending is not blocked.
                 if !tips.is_empty() {

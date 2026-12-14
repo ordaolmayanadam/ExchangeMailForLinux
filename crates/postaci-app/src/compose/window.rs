@@ -6,6 +6,7 @@ use crate::bind::use_model;
 use crate::compose::dialogs::{Choice, ChoiceDialog};
 use crate::compose::editor::EditorHandle;
 use crate::compose::view::ComposeView;
+use crate::contacts::card::{CardHost, CardLayer};
 use crate::pages::Shared;
 use crate::shell::Startup;
 use crate::theme::{is_dark, use_system_dark, SystemDark, ThemeRoot};
@@ -93,6 +94,10 @@ pub fn ComposeApp(compose: Shared<ComposeViewModel>) -> Element {
     let title = state.window_title();
     use_effect(use_reactive!(|title| window().set_title(&title)));
 
+    // A recipient's card opens over this window.
+    use_context_provider(|| CardHost(Signal::new(None)));
+    let card_session = use_hook(|| Shared(compose.0.session().clone()));
+    let card_photos = use_hook(|| Shared(Arc::new(compose.0.session().photos.clone())));
     let handle = use_hook(EditorHandle::new);
     let saved_html = use_signal(String::new);
     let mut asking = use_signal(|| false);
@@ -134,6 +139,7 @@ pub fn ComposeApp(compose: Shared<ComposeViewModel>) -> Element {
                 TitleBar { title: state.window_title(), layout, on_close: move |_| request_close() }
             }
             ComposeView { compose: compose.clone(), handle: handle.clone(), saved_html, on_sent: move |_| close_now() }
+            CardLayer { session: card_session.clone(), photos: Some(card_photos.clone()), actions: None }
             if asking() {
                 ChoiceDialog {
                     title: text(S::Compose_DiscardTitle),

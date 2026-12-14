@@ -7,6 +7,7 @@ use super::fields::{DateBox, TimeSelect};
 use super::grid::status_class;
 use crate::bind::use_model;
 use crate::compose::recipient_box::{source_of, RecipientBox};
+use crate::contacts::card::use_card_host;
 use crate::pages::Shared;
 use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 use dioxus::prelude::*;
@@ -18,15 +19,16 @@ use postaci_core::calendar::form::{suggested_start, AppointmentForm, SHOW_AS};
 use postaci_core::calendar::format::StatusKind;
 use postaci_core::calendar::view_model::{CalendarState, CalendarViewModel};
 use postaci_core::strings::{fmt, text, S};
-use postaci_ews::model::FreeBusyStatus;
+use postaci_ews::model::{FreeBusyStatus, MailboxAddress};
 use std::collections::HashMap;
 use std::time::Duration;
 
 /// What the dialog opens on.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EditorRequest {
-    /// A new event, suggested to start here (rounded up to the half hour).
-    New { start: NaiveDateTime },
+    /// A new event, suggested to start here (rounded up to the half hour); from a person card ("Toplantı ayarla")
+    /// with that person invited ("Ad <adres>; ").
+    New { start: NaiveDateTime, attendees: Option<String> },
     Edit(Box<CalendarDetail>),
 }
 
@@ -34,7 +36,7 @@ impl EditorRequest {
     /// What the dialog is for: the new event's start or the edited event's id.
     pub fn key(&self) -> String {
         match self {
-            EditorRequest::New { start } => format!("new-{start}"),
+            EditorRequest::New { start, attendees } => format!("new-{start}-{}", attendees.as_deref().unwrap_or_default()),
             EditorRequest::Edit(detail) => format!("edit-{}", detail.event().item_id.id),
         }
     }
@@ -58,7 +60,7 @@ impl Editor {
     pub fn open_new(self, calendar: &CalendarViewModel) {
         let now = calendar.session().clock.now().naive_local();
         let anchor = calendar.state().read(|s| s.anchor);
-        self.open(EditorRequest::New { start: suggested_start(anchor, now) });
+        self.open(EditorRequest::New { start: suggested_start(anchor, now), attendees: None });
     }
 
     /// Edit on the details: the event, or for a recurring one this occurrence or the series, as asked.
@@ -96,9 +98,20 @@ impl Editor {
     }
 }
 
-/// The page's editor, for the grid and the details inside it; none outside the page.
+/// The shell's editor: the calendar's grid and details open it, and so does a person card on any page.
 pub fn use_editor() -> Option<Editor> {
     try_use_context::<Editor>()
+}
+
+/// The event dialog over whatever page is shown, while the shell's [`Editor`] has a request.
+#[component]
+pub fn EditorLayer(calendar: Shared<CalendarViewModel>) -> Element {
+    let Some(editor) = use_editor() else { return rsx! {} };
+    let Some(request) = editor.0() else { return rsx! {} };
+    rsx! {
+        // Keyed by its request: the form is made from the request it was opened on, never another's.
+        AppointmentDialog { key: "{request.key()}", calendar, request, on_close: move |_| editor.0.clone().set(None) }
+    }
 }
 
 /// The availability under the times: none shown until asked for.
@@ -156,13 +169,15 @@ pub fn AppointmentDialog(
     let zone = calendar.session().clock.now().timezone();
     let mut form = use_signal(|| {
         let mut f = match &request {
-            EditorRequest::New { start } => AppointmentForm::new(*start, None),
+            EditorRequest::New { start, attendees } => AppointmentForm::new(*start, attendees.as_deref()),
             EditorRequest::Edit(detail) => AppointmentForm::for_edit(detail, zone),
         };
         f.error = error.clone();
         f
     });
     let source = use_hook(|| source_of(calendar.0.as_ref().clone()));
+    // An attendee's name opens the card, without its buttons (C# `AppointmentDialog`).
+    let on_pill_open = use_card_host().map(|host| EventHandler::new(move |(person, anchor): (MailboxAddress, String)| host.open(person, anchor, false)));
     // Its own save under way: the dialog stays until it is over (closing would drop the write half-sent).
     let mut in_flight = use_signal(|| false);
     let mut saving = {
@@ -318,7 +333,7 @@ pub fn AppointmentDialog(
                     }
                     RecipientBox { source: source.clone(), value: f.attendees.clone(), marks: HashMap::new(), id: "attendees",
                         on_change: move |v: String| form.write().attendees = v,
-                        label: text(S::Appointment_Attendees), placeholder: Some(text(S::Compose_RecipientsPlaceholder).to_owned()) }
+                        label: text(S::Appointment_Attendees), placeholder: Some(text(S::Compose_RecipientsPlaceholder).to_owned()), on_pill_open }
 
                     label { class: "check group",
                         input { r#type: "checkbox", checked: f.all_day, onchange: move |e| form.write().all_day = e.checked() }

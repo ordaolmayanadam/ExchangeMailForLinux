@@ -6,6 +6,7 @@ pub mod auto_reply;
 pub mod calendar;
 pub mod clock;
 pub mod compose;
+pub mod contacts;
 pub mod diagnostics;
 pub mod error_text;
 pub mod format;

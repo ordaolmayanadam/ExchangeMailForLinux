@@ -157,6 +157,32 @@ pub fn calendar(press: KeyPress<'_>, focus: Focus) -> Option<CalendarCommand> {
     }
 }
 
+/// The Contacts page's commands (C# `ContactsPage`'s accelerators; F6 is the shell's).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContactsCommand {
+    /// Ctrl+N: the contact dialog opens on a new contact.
+    NewContact,
+    /// Ctrl+Z outside a text field, while Undo is offered.
+    Undo,
+    /// ↑ ↓ in the list: the contact above or below.
+    Previous,
+    Next,
+}
+
+/// The Contacts page's command for a key press.
+pub fn contacts(press: KeyPress<'_>, focus: Focus) -> Option<ContactsCommand> {
+    if press.alt || press.shift {
+        return None;
+    }
+    match (press.ctrl, press.key) {
+        (true, "n" | "N") => Some(ContactsCommand::NewContact),
+        (true, "z" | "Z") if focus != Focus::Text => Some(ContactsCommand::Undo),
+        (false, "ArrowUp") if focus == Focus::List => Some(ContactsCommand::Previous),
+        (false, "ArrowDown") if focus == Focus::List => Some(ContactsCommand::Next),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -191,6 +217,19 @@ mod tests {
         assert_eq!(next_pane(&mail, List, false), Folders);
         // A pane the page does not have (the reading pane closed, say) starts from the first.
         assert_eq!(next_pane(&[Navigation, Folders, List], Reading, true), Navigation);
+    }
+
+    #[test]
+    fn contacts_keys() {
+        use ContactsCommand::*;
+        let key = |key: &str, ctrl: bool, focus: Focus| contacts(KeyPress { key, ctrl, shift: false, alt: false }, focus);
+        assert_eq!(key("n", true, Focus::Text), Some(NewContact));
+        assert_eq!(key("z", true, Focus::Other), Some(Undo));
+        // In the search box Ctrl+Z is the box's own.
+        assert_eq!(key("z", true, Focus::Text), None);
+        assert_eq!(key("ArrowDown", false, Focus::List), Some(Next));
+        assert_eq!(key("ArrowUp", false, Focus::List), Some(Previous));
+        assert_eq!(key("ArrowDown", false, Focus::Text), None);
     }
 
     #[test]

@@ -5,6 +5,7 @@ pub mod args;
 pub mod bind;
 pub mod calendar;
 pub mod compose;
+pub mod contacts;
 pub mod desktop;
 pub mod font;
 pub mod icons;
@@ -232,7 +233,7 @@ mod tests {
         #[component]
         fn Host(calendar: Shared<CalendarViewModel>) -> Element {
             let start = NaiveDate::from_ymd_opt(2026, 12, 14).unwrap().and_hms_opt(10, 0, 0).unwrap();
-            rsx! { AppointmentDialog { calendar, request: EditorRequest::New { start }, on_close: |_| {} } }
+            rsx! { AppointmentDialog { calendar, request: EditorRequest::New { start, attendees: None }, on_close: |_| {} } }
         }
 
         #[tokio::test]
@@ -400,12 +401,12 @@ mod tests {
         fn Host() -> Element {
             let editor = use_hook(|| Editor(Signal::new(None)));
             use_hook(move || {
-                editor.open(EditorRequest::New { start: at(10) });
+                editor.open(EditorRequest::New { start: at(10), attendees: None });
                 // A late request (an edit whose details came in) while the dialog is open.
-                editor.open(EditorRequest::New { start: at(11) });
+                editor.open(EditorRequest::New { start: at(11), attendees: None });
             });
             let shown = match editor.0() {
-                Some(EditorRequest::New { start }) => start.format("%H:%M").to_string(),
+                Some(EditorRequest::New { start, .. }) => start.format("%H:%M").to_string(),
                 _ => String::new(),
             };
             rsx! { span { "{shown}" } }
@@ -416,6 +417,590 @@ mod tests {
             let mut dom = VirtualDom::new(Host);
             dom.rebuild_in_place();
             assert!(dioxus_ssr::render(&dom).contains("10:00"));
+        }
+    }
+
+    /// The event dialog as the shell opens it: from any page, and from a card with the person invited.
+    mod shell_editor {
+        use crate::calendar::appointment::{AppointmentDialog, Editor, EditorLayer, EditorRequest};
+        use crate::pages::Shared;
+        use chrono::{NaiveDate, TimeZone};
+        use dioxus::prelude::*;
+        use postaci_core::calendar::view_model::CalendarViewModel;
+        use postaci_core::clock::Clock;
+        use postaci_core::preferences::UserPreferences;
+        use postaci_core::session::MailSession;
+        use postaci_core::settings::AccountSettings;
+        use postaci_core::strings::{text, S};
+        use postaci_ews::fake::FakeEwsServer;
+        use std::sync::Arc;
+
+        fn calendar() -> Shared<CalendarViewModel> {
+            let server = FakeEwsServer::new();
+            let now = chrono::FixedOffset::east_opt(3 * 3600).unwrap().with_ymd_and_hms(2026, 12, 14, 9, 0, 0).unwrap();
+            let session = MailSession::new(server.client(), AccountSettings::default(), UserPreferences::default(), Clock::fixed(now));
+            Shared(Arc::new(CalendarViewModel::new(Arc::new(session))))
+        }
+
+        fn ten() -> chrono::NaiveDateTime {
+            NaiveDate::from_ymd_opt(2026, 12, 14).unwrap().and_hms_opt(10, 0, 0).unwrap()
+        }
+
+        #[component]
+        fn Invite(calendar: Shared<CalendarViewModel>) -> Element {
+            let request = EditorRequest::New { start: ten(), attendees: Some("Elif Kaya <elif@sirket.com>; ".into()) };
+            rsx! { AppointmentDialog { calendar, request, on_close: |_| {} } }
+        }
+
+        #[tokio::test]
+        async fn a_meeting_request_opens_with_the_person_invited() {
+            let mut dom = VirtualDom::new_with_props(Invite, InviteProps { calendar: calendar() });
+            dom.rebuild_in_place();
+            let html = dioxus_ssr::render(&dom);
+            assert!(html.contains(text(S::Calendar_NewEvent)));
+            let attendees = html.find(r#"id="recipients-attendees""#).expect("the attendees box");
+            let pill = html.find(r#"class="rcp""#).expect("a pill");
+            assert!(pill < attendees && html[pill..attendees].contains("Elif Kaya"));
+        }
+
+        #[component]
+        fn MailShell(calendar: Shared<CalendarViewModel>) -> Element {
+            let editor = use_context_provider(|| Editor(Signal::new(None)));
+            use_hook(move || editor.open(EditorRequest::New { start: ten(), attendees: None }));
+            rsx! {
+                div { class: "page-host", "posta" }
+                EditorLayer { calendar }
+            }
+        }
+
+        #[tokio::test]
+        async fn the_event_dialog_opens_on_the_mail_page() {
+            let mut dom = VirtualDom::new_with_props(MailShell, MailShellProps { calendar: calendar() });
+            dom.rebuild_in_place();
+            let html = dioxus_ssr::render(&dom);
+            assert!(html.contains("posta") && html.contains(r#"role="dialog""#));
+        }
+    }
+
+    mod person_card {
+        use crate::contacts::card::{CardActions, PersonCard};
+        use crate::pages::Shared;
+        use chrono::TimeZone;
+        use dioxus::prelude::*;
+        use postaci_core::calendar::format::AttendanceKind;
+        use postaci_core::clock::Clock;
+        use postaci_core::contacts::card::{PersonCardState, PersonCardViewModel};
+        use postaci_core::preferences::UserPreferences;
+        use postaci_core::session::MailSession;
+        use postaci_core::settings::AccountSettings;
+        use postaci_core::strings::{fmt, text, S};
+        use postaci_ews::fake::FakeEwsServer;
+        use postaci_ews::model::{
+            AutomaticReply, DirectoryPerson, DistributionListMember, DistributionListMembers, MailboxAddress,
+        };
+        use std::sync::Arc;
+
+        fn person(name: &str, address: &str, title: &str) -> DirectoryPerson {
+            DirectoryPerson {
+                display_name: name.into(),
+                email: Some(address.into()),
+                job_title: (!title.is_empty()).then(|| title.into()),
+                ..DirectoryPerson::default()
+            }
+        }
+
+        fn address(name: &str, address: &str) -> MailboxAddress {
+            MailboxAddress { name: Some(name.into()), address: address.into() }
+        }
+
+        /// Burak, a warehouse lead: one manager above him, one report under him, away today with a reply on.
+        fn burak(s: &mut PersonCardState) {
+            s.address = Some(address("Burak Şahin", "burak@sirket.com"));
+            s.person = Some(DirectoryPerson {
+                department: Some("Lojistik".into()),
+                company: Some("Kuzey".into()),
+                office: Some("İstanbul Depo".into()),
+                business_phone: Some("+90 212 555 01 01".into()),
+                direct_reports: vec![address("Can Ak", "can@sirket.com")],
+                ..person("Burak Şahin", "burak@sirket.com", "Depo Sorumlusu")
+            });
+            s.managers = vec![person("Elif Yıldız", "elif@sirket.com", "Operasyon Müdürü")];
+            s.today = Some((AttendanceKind::Declined, "Bugün yok".into()));
+            s.automatic_reply = Some(AutomaticReply { message: "Yıllık izindeyim.".into(), start: None, end: None });
+        }
+
+        #[derive(Clone, PartialEq)]
+        struct Shown {
+            card: Shared<PersonCardViewModel>,
+            actions: bool,
+            embedded: bool,
+        }
+
+        #[component]
+        fn Host(shown: Shown) -> Element {
+            let actions = shown.actions.then(|| CardActions {
+                mail: EventHandler::new(|_| {}),
+                send_file: EventHandler::new(|_| {}),
+                schedule: EventHandler::new(|_| {}),
+            });
+            rsx! { PersonCard { card: shown.card.clone(), photos: None, actions, embedded: shown.embedded, on_open: |_| {} } }
+        }
+
+        fn render(fill: impl FnOnce(&mut PersonCardState), actions: bool, embedded: bool) -> String {
+            let server = FakeEwsServer::new();
+            let now = chrono::FixedOffset::east_opt(3 * 3600).unwrap().with_ymd_and_hms(2026, 12, 14, 9, 0, 0).unwrap();
+            let session = MailSession::new(server.client(), AccountSettings::default(), UserPreferences::default(), Clock::fixed(now));
+            let card = PersonCardViewModel::new(Arc::new(session));
+            card.state().update(fill);
+            let mut dom = VirtualDom::new_with_props(Host, HostProps { shown: Shown { card: Shared(Arc::new(card)), actions, embedded } });
+            dom.rebuild_in_place();
+            dioxus_ssr::render(&dom)
+        }
+
+        /// Each of `parts` is found after the one before it.
+        fn in_order(html: &str, parts: &[&str]) {
+            let mut at = 0;
+            for part in parts {
+                let found = html[at..].find(part).unwrap_or_else(|| panic!("{part} not after the one before"));
+                at += found + part.len();
+            }
+        }
+
+        #[tokio::test]
+        async fn a_loaded_card_shows_its_parts_in_order() {
+            let html = render(burak, true, false);
+            in_order(&html, &[
+                r#"class="person-card""#,
+                "Burak Şahin",
+                "Depo Sorumlusu",
+                "Lojistik · Kuzey",
+                r#"class="att-dot declined""#,
+                "Bugün yok",
+                "burak@sirket.com",
+                text(S::Person_CopyAddress),
+                "İstanbul Depo",
+                r#"href="tel:"#,
+                text(S::Contacts_SendEmail),
+                text(S::Person_SendFile),
+                text(S::Person_ScheduleMeeting),
+                text(S::Person_AutomaticReply),
+                "Yıllık izindeyim.",
+                text(S::Person_Organization),
+                "Elif Yıldız · Operasyon Müdürü",
+                "Burak Şahin",
+                &fmt(S::Person_DirectReports, &[&1]),
+                "Can Ak",
+            ]);
+            // The chain steps in by 14 px a level: the manager at the left, Burak under him.
+            assert!(html.contains(r#"class="pc-self" style="margin-left:14px""#), "{html}");
+            assert!(html.contains("margin-left:-4px"));
+        }
+
+        #[tokio::test]
+        async fn embedded_leaves_out_what_the_page_shows() {
+            let html = render(burak, true, true);
+            assert!(!html.contains("burak@sirket.com") && !html.contains("tel:") && !html.contains(text(S::Contacts_SendEmail)));
+            assert!(!html.contains(r#"class="pc-head""#));
+            in_order(&html, &["Bugün yok", "Yıllık izindeyim.", text(S::Person_Organization), "Can Ak"]);
+        }
+
+        #[tokio::test]
+        async fn a_card_without_actions_has_no_buttons() {
+            let html = render(burak, false, false);
+            assert!(html.contains("burak@sirket.com") && html.contains(text(S::Person_CopyAddress)));
+            for s in [S::Contacts_SendEmail, S::Person_SendFile, S::Person_ScheduleMeeting] {
+                assert!(!html.contains(text(s)), "{}", text(s));
+            }
+        }
+
+        #[tokio::test]
+        async fn outside_the_directory_says_so() {
+            let html = render(|s| s.address = Some(address("Dış Kişi", "dis@disari.com")), true, false);
+            in_order(&html, &["Dış Kişi", "dis@disari.com", text(S::Contacts_SendEmail), text(S::Person_NotInDirectory)]);
+            assert!(!html.contains("att-pill") && !html.contains(text(S::Person_Organization)));
+            // Embedded in the Contacts page there is nothing to add.
+            let embedded = render(|s| s.address = Some(address("Dış Kişi", "dis@disari.com")), true, true);
+            assert!(!embedded.contains(text(S::Person_NotInDirectory)) && !embedded.contains("Dış Kişi"));
+        }
+
+        #[tokio::test]
+        async fn a_list_shows_members_not_a_day() {
+            let html = render(
+                |s| {
+                    s.address = Some(address("Depo Ekibi", "depo@sirket.com"));
+                    s.person = Some(DirectoryPerson { is_distribution_list: true, ..person("Depo Ekibi", "depo@sirket.com", "") });
+                    s.members = Some(DistributionListMembers {
+                        members: vec![
+                            DistributionListMember { address: address("Ali Veli", "ali@sirket.com"), is_group: false },
+                            DistributionListMember { address: address("Vardiya", "vardiya@sirket.com"), is_group: true },
+                        ],
+                        total_count: 3,
+                    });
+                },
+                false,
+                false,
+            );
+            in_order(&html, &[&fmt(S::Person_Members, &[&3]), "Vardiya", "Ali Veli", &fmt(S::Person_MoreMembers, &[&"1"])]);
+            assert!(!html.contains("att-pill") && !html.contains(text(S::Person_Organization)));
+        }
+    }
+
+    mod reading_pane {
+        use crate::mail::header::RecipientLinks;
+        use dioxus::prelude::*;
+        use postaci_core::strings::{fmt, S};
+        use postaci_ews::model::MailboxAddress;
+
+        #[component]
+        fn Host(count: usize) -> Element {
+            let people: Vec<MailboxAddress> =
+                (1..=count).map(|i| MailboxAddress { name: Some(format!("Kişi {i}")), address: format!("k{i}@sirket.com") }).collect();
+            rsx! { RecipientLinks { people, id: "to" } }
+        }
+
+        fn render(count: usize) -> String {
+            let mut dom = VirtualDom::new_with_props(Host, HostProps { count });
+            dom.rebuild_in_place();
+            dioxus_ssr::render(&dom)
+        }
+
+        #[test]
+        fn each_recipient_is_a_link_and_long_lists_end_in_more() {
+            let four = render(4);
+            assert_eq!(four.matches(r#"class="name-link""#).count(), 4);
+            assert!(four.contains(r#"id="card-to-3""#) && four.contains("; "));
+            assert!(!four.contains("daha"));
+
+            let six = render(6);
+            assert_eq!(six.matches(r#"class="name-link""#).count(), 3);
+            assert!(!six.contains("Kişi 4"));
+            assert!(six.contains(&fmt(S::Mail_MoreRecipients, &[&3])));
+        }
+    }
+
+    mod recipient_box {
+        use crate::compose::recipient_box::{source_of, RecipientBox, RecipientSource};
+        use dioxus::prelude::*;
+        use postaci_ews::model::MailboxAddress;
+        use std::collections::HashMap;
+        use std::future::Future;
+        use std::pin::Pin;
+
+        struct Nobody;
+
+        impl RecipientSource for Nobody {
+            fn suggest(&self, _: String) -> Pin<Box<dyn Future<Output = Vec<MailboxAddress>>>> {
+                Box::pin(async { Vec::new() })
+            }
+            fn find_name(&self, _: String) -> Pin<Box<dyn Future<Output = Option<String>>>> {
+                Box::pin(async { None })
+            }
+        }
+
+        #[component]
+        fn Host(opens: bool) -> Element {
+            let source = use_hook(|| source_of(Nobody));
+            let on_pill_open = opens.then(|| EventHandler::new(|_: (MailboxAddress, String)| {}));
+            rsx! {
+                RecipientBox { source, value: "Elif Yıldız <elif@sirket.com>; ", on_change: |_| {}, marks: HashMap::new(), id: "to",
+                    label: "Kime", on_pill_open }
+            }
+        }
+
+        fn render(opens: bool) -> String {
+            let mut dom = VirtualDom::new_with_props(Host, HostProps { opens });
+            dom.rebuild_in_place();
+            dioxus_ssr::render(&dom)
+        }
+
+        #[tokio::test]
+        async fn a_pill_opens_the_card_when_asked() {
+            let opens = render(true);
+            assert!(opens.contains(r#"id="pill-to-0""#), "{opens}");
+            assert!(opens.contains(r#"class="rcp-name link""#));
+            let plain = render(false);
+            assert!(!plain.contains("pill-to-0") && plain.contains(r#"class="rcp-name""#));
+        }
+    }
+
+    mod contacts_page {
+        use crate::contacts::card::CardActions;
+        use crate::contacts::page::ContactsPage;
+        use crate::pages::Shared;
+        use chrono::TimeZone;
+        use dioxus::prelude::*;
+        use postaci_core::clock::Clock;
+        use postaci_core::contacts::item::ContactItem;
+        use postaci_core::contacts::view_model::{ContactSource, ContactsState, ContactsViewModel};
+        use postaci_core::preferences::UserPreferences;
+        use postaci_core::session::MailSession;
+        use postaci_core::settings::AccountSettings;
+        use postaci_core::strings::{text, S};
+        use postaci_ews::fake::FakeEwsServer;
+        use postaci_ews::model::{ContactInfo, ItemId};
+        use std::sync::Arc;
+
+        /// One of your contacts (with an id) or a directory entry (without).
+        fn contact(name: &str, email: Option<&str>, mine: bool) -> ContactItem {
+            ContactItem::new(ContactInfo {
+                item_id: mine.then(|| ItemId::new(format!("c-{name}"), None)),
+                display_name: name.into(),
+                email: email.map(str::to_owned),
+                job_title: Some("Uzman".into()),
+                ..ContactInfo::default()
+            })
+        }
+
+        fn mine() -> Vec<ContactItem> {
+            ["Ayşe Kaya", "Ali Veli", "Burak Şahin", "Can Ak", "Çiğdem Er", "Elif Yıldız", "Emre Çelik", "Kemal Aksoy", "Nazlı Erdem", "Zeynep Su"]
+                .iter()
+                .map(|n| contact(n, Some("kisi@sirket.com"), true))
+                .collect()
+        }
+
+        #[component]
+        fn Host(contacts: Shared<ContactsViewModel>) -> Element {
+            let actions = CardActions {
+                mail: EventHandler::new(|_| {}),
+                send_file: EventHandler::new(|_| {}),
+                schedule: EventHandler::new(|_| {}),
+            };
+            rsx! { ContactsPage { contacts, photos: None, actions } }
+        }
+
+        fn render(fill: impl FnOnce(&mut ContactsState)) -> String {
+            let server = FakeEwsServer::new();
+            let now = chrono::FixedOffset::east_opt(3 * 3600).unwrap().with_ymd_and_hms(2026, 12, 14, 9, 0, 0).unwrap();
+            let session = MailSession::new(server.client(), AccountSettings::default(), UserPreferences::default(), Clock::fixed(now));
+            let contacts = ContactsViewModel::new(Arc::new(session));
+            contacts.state().update(fill);
+            let mut dom = VirtualDom::new_with_props(Host, HostProps { contacts: Shared(Arc::new(contacts)) });
+            dom.rebuild_in_place();
+            dioxus_ssr::render(&dom)
+        }
+
+        /// The opening tag of the element with this id.
+        fn tag<'a>(html: &'a str, id: &str) -> &'a str {
+            let at = html.find(&format!(r#"id="{id}""#)).unwrap_or_else(|| panic!("no #{id}"));
+            let start = html[..at].rfind('<').unwrap();
+            &html[start..at + html[at..].find('>').unwrap()]
+        }
+
+        /// Where the element that opens at `at` ends (just after its closing tag).
+        fn element_end(html: &str, at: usize) -> usize {
+            let mut depth = 0;
+            let mut i = at;
+            loop {
+                let open = html[i..].find("<div").map(|p| p + i);
+                let close = html[i..].find("</div>").map(|p| p + i).expect("a closing tag");
+                match open {
+                    Some(o) if o < close => {
+                        depth += 1;
+                        i = o + 4;
+                    }
+                    _ => {
+                        depth -= 1;
+                        i = close + 6;
+                        if depth == 0 {
+                            return i;
+                        }
+                    }
+                }
+            }
+        }
+
+        #[tokio::test]
+        async fn the_listbox_holds_only_its_rows() {
+            let html = render(|s| {
+                s.contacts = mine();
+                s.by_letter = true;
+                s.has_more = true;
+            });
+            // Nothing selected: no empty active row.
+            assert!(!tag(&html, "contact-list").contains("aria-activedescendant"), "{}", tag(&html, "contact-list"));
+            // "Daha fazla yükle" is a button under the list, not an item of it.
+            let list = html.find(r#"id="contact-list""#).unwrap();
+            let list = html[..list].rfind('<').unwrap();
+            let more = html.find(r#"class="more-row""#).expect("the load-more row");
+            assert!(more > element_end(&html, list));
+            let html = render(|s| {
+                s.contacts = mine();
+                s.selected = Some(2);
+            });
+            assert!(tag(&html, "contact-list").contains(r#"aria-activedescendant="contact-2""#));
+        }
+
+        #[tokio::test]
+        async fn letters_head_your_contacts() {
+            let html = render(|s| {
+                s.contacts = mine();
+                s.by_letter = true;
+            });
+            // A, B, C, Ç, E, K, N, Z: the letter alone, apart from the rows.
+            assert_eq!(html.matches(r#"class="cl-letter""#).count(), 8, "{html}");
+            assert_eq!(html.matches(r#"role="option""#).count(), 10);
+            let (a, ali, b) = (html.find(">A<").unwrap(), html.find("Ali Veli").unwrap(), html.find(">B<").unwrap());
+            assert!(a < ali && ali < b);
+        }
+
+        #[tokio::test]
+        async fn the_directory_has_its_hint_and_no_letters() {
+            let html = render(|s| s.source = ContactSource::Directory);
+            assert!(html.contains(text(S::Contacts_DirectorySearchHint)));
+            assert!(html.contains(text(S::Contacts_DirectoryHint)));
+            assert!(html.contains(text(S::Contacts_SearchDirectoryPlaceholder)));
+            assert!(!html.contains("cl-letter") && !html.contains(r#"role="option""#));
+
+            let found = render(|s| {
+                s.source = ContactSource::Directory;
+                s.by_letter = false;
+                s.search_text = "emre".into();
+                s.contacts = vec![contact("Emre Çelik", Some("emre@sirket.com"), false)];
+            });
+            assert!(!found.contains("cl-letter") && found.contains("Emre Çelik"), "{found}");
+        }
+
+        #[tokio::test]
+        async fn the_toolbar_follows_the_selection() {
+            let own = render(|s| {
+                s.contacts = mine();
+                s.selected = Some(0);
+            });
+            assert!(own.contains(text(S::Common_Edit)) && own.contains(text(S::Common_Delete)));
+            assert!(!own.contains(text(S::Contacts_AddToMine)));
+            assert!(!tag(&own, "ct-mail").contains("disabled"), "{}", tag(&own, "ct-mail"));
+
+            let directory = render(|s| {
+                s.source = ContactSource::Directory;
+                s.by_letter = false;
+                s.contacts = vec![contact("Emre Çelik", Some("emre@sirket.com"), false)];
+                s.selected = Some(0);
+            });
+            assert!(directory.contains(text(S::Contacts_AddToMine)));
+            assert!(!directory.contains(text(S::Common_Edit)) && !directory.contains(text(S::Common_Delete)));
+
+            let no_address = render(|s| {
+                s.contacts = vec![contact("Adressiz Kişi", None, true)];
+                s.selected = Some(0);
+            });
+            for id in ["ct-mail", "ct-file", "ct-meeting"] {
+                assert!(tag(&no_address, id).contains("disabled"), "{id}: {}", tag(&no_address, id));
+            }
+        }
+
+        #[tokio::test]
+        async fn no_selection_says_select_a_contact() {
+            let html = render(|s| s.contacts = mine());
+            assert!(html.contains(text(S::Contacts_SelectContact)));
+            assert!(!html.contains(r#"id="ct-mail""#));
+            assert!(html.contains(r#"data-pane="list""#) && html.contains(r#"data-pane="detail""#));
+        }
+
+        #[tokio::test]
+        async fn the_count_strip_shows_only_with_text() {
+            let counted = render(|s| {
+                s.contacts = mine();
+                s.status_text = "10 kişi".into();
+            });
+            assert!(counted.contains(r#"class="status""#) && counted.contains("10 kişi"));
+            let none = render(|s| s.source = ContactSource::Directory);
+            assert!(!none.contains(r#"class="status""#));
+        }
+    }
+
+    mod contact_dialog {
+        use crate::contacts::dialog::ContactDialog;
+        use crate::pages::Shared;
+        use chrono::TimeZone;
+        use dioxus::prelude::*;
+        use postaci_core::clock::Clock;
+        use postaci_core::contacts::item::ContactItem;
+        use postaci_core::contacts::view_model::ContactsViewModel;
+        use postaci_core::preferences::UserPreferences;
+        use postaci_core::session::MailSession;
+        use postaci_core::settings::AccountSettings;
+        use postaci_core::strings::{text, S};
+        use postaci_ews::fake::FakeEwsServer;
+        use postaci_ews::model::{ContactInfo, ItemId};
+        use std::sync::Arc;
+
+        #[component]
+        fn Host(contacts: Shared<ContactsViewModel>, editing: Option<ContactInfo>, error: Option<String>) -> Element {
+            rsx! { ContactDialog { contacts, editing, error, on_close: |_| {} } }
+        }
+
+        fn render(editing: Option<usize>) -> String {
+            render_with(editing, None)
+        }
+
+        fn render_with(editing: Option<usize>, error: Option<String>) -> String {
+            let server = FakeEwsServer::new();
+            let now = chrono::FixedOffset::east_opt(3 * 3600).unwrap().with_ymd_and_hms(2026, 12, 14, 9, 0, 0).unwrap();
+            let session = MailSession::new(server.client(), AccountSettings::default(), UserPreferences::default(), Clock::fixed(now));
+            let contacts = ContactsViewModel::new(Arc::new(session));
+            contacts.state().update(|s| {
+                // Only a display name, as contacts made elsewhere often are.
+                s.contacts = vec![ContactItem::new(ContactInfo {
+                    item_id: Some(ItemId::new("c1", None)),
+                    display_name: "Ayşe Nur Kaya".into(),
+                    email: Some("ayse@sirket.com".into()),
+                    company: Some("Kuzey".into()),
+                    mobile_phone: Some("0532 000 00 00".into()),
+                    ..ContactInfo::default()
+                })];
+            });
+            let editing = editing.and_then(|i| contacts.state().read(|s| s.contacts.get(i).map(|c| c.contact.clone())));
+            let mut dom = VirtualDom::new_with_props(Host, HostProps { contacts: Shared(Arc::new(contacts)), editing, error });
+            dom.rebuild_in_place();
+            dioxus_ssr::render(&dom)
+        }
+
+        #[tokio::test]
+        async fn fields_come_in_three_groups() {
+            let html = render(None);
+            assert!(html.contains(r#"role="dialog""#) && html.contains(r#"aria-modal="true""#));
+            assert!(html.contains(text(S::Contacts_New)));
+            let mut at = html.find("ctd-preview").expect("the preview");
+            let groups = [
+                &[S::Contacts_GivenName, S::Contacts_Surname][..],
+                &[S::Common_Email, S::Contacts_BusinessPhone, S::Contacts_MobilePhone][..],
+                &[S::Contacts_Company, S::Contacts_JobTitle, S::Contacts_Department][..],
+            ];
+            for (i, group) in groups.iter().enumerate() {
+                let start = html[at..].find(r#"class="ctd-group""#).unwrap_or_else(|| panic!("group {i}")) + at;
+                let end = html[start + 1..].find(r#"class="ctd-group""#).map_or(html.len(), |e| e + start + 1);
+                let mut inside = start;
+                for s in *group {
+                    inside = html[inside..end].find(text(*s)).unwrap_or_else(|| panic!("{} in group {i}", text(*s))) + inside;
+                }
+                at = end.min(html.len() - 1);
+            }
+        }
+
+        #[tokio::test]
+        async fn save_is_off_until_a_name() {
+            let html = render(None);
+            let save = html.find(&format!(">{}<", text(S::Common_Save))).unwrap();
+            let tag = &html[html[..save].rfind("<button").unwrap()..save];
+            assert!(tag.contains("disabled"), "{tag}");
+        }
+
+        #[tokio::test]
+        async fn a_save_error_shows_in_the_strip() {
+            let html = render_with(Some(0), Some("Kişi kaydedilemedi: HTTP 503".into()));
+            assert!(html.contains(r#"role="alert""#) && html.contains("Kişi kaydedilemedi: HTTP 503"));
+            assert!(!render(Some(0)).contains(r#"role="alert""#));
+        }
+
+        #[tokio::test]
+        async fn editing_fills_the_fields() {
+            let html = render(Some(0));
+            assert!(html.contains(text(S::Contacts_Edit)));
+            for value in ["Ayşe", "Nur Kaya", "ayse@sirket.com", "Kuzey", "0532 000 00 00"] {
+                assert!(html.contains(&format!(r#"value="{value}""#)), "{value}");
+            }
+            let save = html.find(&format!(">{}<", text(S::Common_Save))).unwrap();
+            assert!(!html[html[..save].rfind("<button").unwrap()..save].contains("disabled"));
         }
     }
 }

@@ -129,7 +129,7 @@ pub fn WeekGrid(calendar: Shared<CalendarViewModel>, state: Rc<CalendarState>, s
                                             ondoubleclick: move |e: MouseEvent| {
                                                 let y = f64::from(h) * HOUR_HEIGHT + e.element_coordinates().y;
                                                 if let Some(editor) = editor {
-                                                    editor.open(EditorRequest::New { start: day.and_time(slot_at(y)) });
+                                                    editor.open(EditorRequest::New { start: day.and_time(slot_at(y)), attendees: None });
                                                 }
                                             },
                                         }

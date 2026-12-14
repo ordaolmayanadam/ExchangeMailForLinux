@@ -19,7 +19,7 @@ use crate::mail::{Asker, ConfirmDialog, Splitter};
 use crate::pages::Shared;
 use crate::shortcuts::{self, CalendarCommand, Focus, KeyPress};
 use agenda::AgendaCard;
-use appointment::{AppointmentDialog, Editor, EditorRequest};
+use appointment::use_editor;
 use detail::DetailPane;
 use dialogs::ScopeDialog;
 use dioxus::prelude::*;
@@ -64,8 +64,8 @@ pub fn CalendarPage(calendar: Shared<CalendarViewModel>) -> Element {
     let state = use_model(calendar.state());
     let prefs = use_model(&calendar.session().preferences);
     let mut focus = use_signal(|| Focus::Other);
-    // The event dialog: the grid and the details open it through the context.
-    let editor = use_context_provider(|| Editor(Signal::new(Option::<EditorRequest>::None)));
+    // The event dialog is the shell's (a person card opens it on any page); the grid and the details reach it too.
+    let editor = use_editor();
 
     // The questions: before cancelling a meeting (yes/no), and this occurrence or the series.
     let mut question = use_signal(|| Option::<(Confirmation, oneshot::Sender<bool>)>::None);
@@ -131,7 +131,10 @@ pub fn CalendarPage(calendar: Shared<CalendarViewModel>) -> Element {
                 CalendarCommand::Undo if c.state().read(|s| s.undo.is_some()) => {
                     spawn(async move { c.undo().await });
                 }
-                CalendarCommand::NewEvent => editor.open_new(&c),
+                CalendarCommand::NewEvent => match editor {
+                    Some(editor) => editor.open_new(&c),
+                    None => return,
+                },
                 _ => return,
             }
             e.prevent_default();
@@ -157,7 +160,7 @@ pub fn CalendarPage(calendar: Shared<CalendarViewModel>) -> Element {
             },
             aside { class: "cal-side", "data-pane": "month", "aria-label": text(S::Calendar_MonthPane),
                 button { class: "btn accent new-event",
-                    onclick: { let c = calendar.clone(); move |_| editor.open_new(&c) },
+                    onclick: { let c = calendar.clone(); move |_| if let Some(editor) = editor { editor.open_new(&c) } },
                     Icon { name: "plus", size: 16 } {text(S::Calendar_NewEvent)} }
                 MiniMonth { calendar: calendar.clone() }
             }
@@ -195,10 +198,6 @@ pub fn CalendarPage(calendar: Shared<CalendarViewModel>) -> Element {
                         let _ = answer.send(yes);
                     }
                 } }
-            }
-            if let Some(request) = editor.0() {
-                // Keyed by its request: the form is made from the request it was opened on, never another's.
-                AppointmentDialog { key: "{request.key()}", calendar: calendar.clone(), request, on_close: move |_| editor.0.clone().set(None) }
             }
             if let Some(((title, asked), _)) = &*scope_question.read() {
                 ScopeDialog { title: title.clone(), question: asked.clone(), on_answer: move |scope: Option<RecurrenceScope>| {
