@@ -586,6 +586,7 @@ button:disabled{opacity:.45}
 .pc-line .att-pill{margin-top:0;font-size:12px}
 .pc-copy{width:28px;height:26px;flex:none}
 .pc-actions{display:flex;flex-wrap:wrap;gap:8px}
+.pc-actions .btn{padding:0 10px}
 .pc-reply{align-items:flex-start;padding:10px 12px}
 .pc-reply p{margin:2px 0 0;white-space:pre-wrap}
 .pc-section{margin:4px 0 0;font-size:14px;font-weight:600}

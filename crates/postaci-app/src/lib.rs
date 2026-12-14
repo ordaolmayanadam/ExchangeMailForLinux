@@ -881,11 +881,15 @@ mod tests {
         use std::sync::Arc;
 
         #[component]
-        fn Host(contacts: Shared<ContactsViewModel>, editing: Option<usize>) -> Element {
-            rsx! { ContactDialog { contacts, editing, on_close: |_| {} } }
+        fn Host(contacts: Shared<ContactsViewModel>, editing: Option<usize>, error: Option<String>) -> Element {
+            rsx! { ContactDialog { contacts, editing, error, on_close: |_| {} } }
         }
 
         fn render(editing: Option<usize>) -> String {
+            render_with(editing, None)
+        }
+
+        fn render_with(editing: Option<usize>, error: Option<String>) -> String {
             let server = FakeEwsServer::new();
             let now = chrono::FixedOffset::east_opt(3 * 3600).unwrap().with_ymd_and_hms(2026, 12, 14, 9, 0, 0).unwrap();
             let session = MailSession::new(server.client(), AccountSettings::default(), UserPreferences::default(), Clock::fixed(now));
@@ -901,7 +905,7 @@ mod tests {
                     ..ContactInfo::default()
                 })];
             });
-            let mut dom = VirtualDom::new_with_props(Host, HostProps { contacts: Shared(Arc::new(contacts)), editing });
+            let mut dom = VirtualDom::new_with_props(Host, HostProps { contacts: Shared(Arc::new(contacts)), editing, error });
             dom.rebuild_in_place();
             dioxus_ssr::render(&dom)
         }
@@ -934,6 +938,13 @@ mod tests {
             let save = html.find(&format!(">{}<", text(S::Common_Save))).unwrap();
             let tag = &html[html[..save].rfind("<button").unwrap()..save];
             assert!(tag.contains("disabled"), "{tag}");
+        }
+
+        #[tokio::test]
+        async fn a_save_error_shows_in_the_strip() {
+            let html = render_with(Some(0), Some("Kişi kaydedilemedi: HTTP 503".into()));
+            assert!(html.contains(r#"role="alert""#) && html.contains("Kişi kaydedilemedi: HTTP 503"));
+            assert!(!render(Some(0)).contains(r#"role="alert""#));
         }
 
         #[tokio::test]

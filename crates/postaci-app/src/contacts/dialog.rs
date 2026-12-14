@@ -66,10 +66,19 @@ impl Field {
 }
 
 #[component]
-pub fn ContactDialog(contacts: Shared<ContactsViewModel>, editing: Option<usize>, on_close: EventHandler<()>) -> Element {
+pub fn ContactDialog(
+    contacts: Shared<ContactsViewModel>,
+    editing: Option<usize>,
+    on_close: EventHandler<()>,
+    /// An error to open with, for the preview.
+    #[props(default)]
+    error: Option<String>,
+) -> Element {
     let mut form = use_signal(|| {
         let existing = editing.and_then(|i| contacts.state().read(|s| s.contacts.get(i).map(|c| c.contact.clone())));
-        existing.map_or_else(ContactForm::new, |c| ContactForm::edit(&c))
+        let mut form = existing.map_or_else(ContactForm::new, |c| ContactForm::edit(&c));
+        form.error = error.clone();
+        form
     });
     let mut in_flight = use_signal(|| false);
     let f = form.read().clone();
