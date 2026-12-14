@@ -2,3 +2,6 @@
 //! `contacts` view models.
 
 pub mod card;
+pub mod detail;
+pub mod list;
+pub mod page;

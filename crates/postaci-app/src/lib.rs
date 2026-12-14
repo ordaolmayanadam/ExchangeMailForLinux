@@ -722,4 +722,145 @@ mod tests {
             assert!(!plain.contains("pill-to-0") && plain.contains(r#"class="rcp-name""#));
         }
     }
+
+    mod contacts_page {
+        use crate::contacts::card::CardActions;
+        use crate::contacts::page::ContactsPage;
+        use crate::pages::Shared;
+        use chrono::TimeZone;
+        use dioxus::prelude::*;
+        use postaci_core::clock::Clock;
+        use postaci_core::contacts::item::ContactItem;
+        use postaci_core::contacts::view_model::{ContactSource, ContactsState, ContactsViewModel};
+        use postaci_core::preferences::UserPreferences;
+        use postaci_core::session::MailSession;
+        use postaci_core::settings::AccountSettings;
+        use postaci_core::strings::{text, S};
+        use postaci_ews::fake::FakeEwsServer;
+        use postaci_ews::model::{ContactInfo, ItemId};
+        use std::sync::Arc;
+
+        /// One of your contacts (with an id) or a directory entry (without).
+        fn contact(name: &str, email: Option<&str>, mine: bool) -> ContactItem {
+            ContactItem::new(ContactInfo {
+                item_id: mine.then(|| ItemId::new(format!("c-{name}"), None)),
+                display_name: name.into(),
+                email: email.map(str::to_owned),
+                job_title: Some("Uzman".into()),
+                ..ContactInfo::default()
+            })
+        }
+
+        fn mine() -> Vec<ContactItem> {
+            ["Ayşe Kaya", "Ali Veli", "Burak Şahin", "Can Ak", "Çiğdem Er", "Elif Yıldız", "Emre Çelik", "Kemal Aksoy", "Nazlı Erdem", "Zeynep Su"]
+                .iter()
+                .map(|n| contact(n, Some("kisi@sirket.com"), true))
+                .collect()
+        }
+
+        #[component]
+        fn Host(contacts: Shared<ContactsViewModel>) -> Element {
+            let actions = CardActions {
+                mail: EventHandler::new(|_| {}),
+                send_file: EventHandler::new(|_| {}),
+                schedule: EventHandler::new(|_| {}),
+            };
+            rsx! { ContactsPage { contacts, photos: None, actions } }
+        }
+
+        fn render(fill: impl FnOnce(&mut ContactsState)) -> String {
+            let server = FakeEwsServer::new();
+            let now = chrono::FixedOffset::east_opt(3 * 3600).unwrap().with_ymd_and_hms(2026, 12, 14, 9, 0, 0).unwrap();
+            let session = MailSession::new(server.client(), AccountSettings::default(), UserPreferences::default(), Clock::fixed(now));
+            let contacts = ContactsViewModel::new(Arc::new(session));
+            contacts.state().update(fill);
+            let mut dom = VirtualDom::new_with_props(Host, HostProps { contacts: Shared(Arc::new(contacts)) });
+            dom.rebuild_in_place();
+            dioxus_ssr::render(&dom)
+        }
+
+        /// The opening tag of the element with this id.
+        fn tag<'a>(html: &'a str, id: &str) -> &'a str {
+            let at = html.find(&format!(r#"id="{id}""#)).unwrap_or_else(|| panic!("no #{id}"));
+            let start = html[..at].rfind('<').unwrap();
+            &html[start..at + html[at..].find('>').unwrap()]
+        }
+
+        #[tokio::test]
+        async fn letters_head_your_contacts() {
+            let html = render(|s| {
+                s.contacts = mine();
+                s.by_letter = true;
+            });
+            // A, B, C, Ç, E, K, N, Z: the letter alone, apart from the rows.
+            assert_eq!(html.matches(r#"class="cl-letter""#).count(), 8, "{html}");
+            assert_eq!(html.matches(r#"role="option""#).count(), 10);
+            let (a, ali, b) = (html.find(">A<").unwrap(), html.find("Ali Veli").unwrap(), html.find(">B<").unwrap());
+            assert!(a < ali && ali < b);
+        }
+
+        #[tokio::test]
+        async fn the_directory_has_its_hint_and_no_letters() {
+            let html = render(|s| s.source = ContactSource::Directory);
+            assert!(html.contains(text(S::Contacts_DirectorySearchHint)));
+            assert!(html.contains(text(S::Contacts_DirectoryHint)));
+            assert!(html.contains(text(S::Contacts_SearchDirectoryPlaceholder)));
+            assert!(!html.contains("cl-letter") && !html.contains(r#"role="option""#));
+
+            let found = render(|s| {
+                s.source = ContactSource::Directory;
+                s.by_letter = false;
+                s.search_text = "emre".into();
+                s.contacts = vec![contact("Emre Çelik", Some("emre@sirket.com"), false)];
+            });
+            assert!(!found.contains("cl-letter") && found.contains("Emre Çelik"), "{found}");
+        }
+
+        #[tokio::test]
+        async fn the_toolbar_follows_the_selection() {
+            let own = render(|s| {
+                s.contacts = mine();
+                s.selected = Some(0);
+            });
+            assert!(own.contains(text(S::Common_Edit)) && own.contains(text(S::Common_Delete)));
+            assert!(!own.contains(text(S::Contacts_AddToMine)));
+            assert!(!tag(&own, "ct-mail").contains("disabled"), "{}", tag(&own, "ct-mail"));
+
+            let directory = render(|s| {
+                s.source = ContactSource::Directory;
+                s.by_letter = false;
+                s.contacts = vec![contact("Emre Çelik", Some("emre@sirket.com"), false)];
+                s.selected = Some(0);
+            });
+            assert!(directory.contains(text(S::Contacts_AddToMine)));
+            assert!(!directory.contains(text(S::Common_Edit)) && !directory.contains(text(S::Common_Delete)));
+
+            let no_address = render(|s| {
+                s.contacts = vec![contact("Adressiz Kişi", None, true)];
+                s.selected = Some(0);
+            });
+            for id in ["ct-mail", "ct-file", "ct-meeting"] {
+                assert!(tag(&no_address, id).contains("disabled"), "{id}: {}", tag(&no_address, id));
+            }
+        }
+
+        #[tokio::test]
+        async fn no_selection_says_select_a_contact() {
+            let html = render(|s| s.contacts = mine());
+            assert!(html.contains(text(S::Contacts_SelectContact)));
+            assert!(!html.contains(r#"id="ct-mail""#));
+            assert!(html.contains(r#"data-pane="list""#) && html.contains(r#"data-pane="detail""#));
+        }
+
+        #[tokio::test]
+        async fn the_count_strip_shows_only_with_text() {
+            let counted = render(|s| {
+                s.contacts = mine();
+                s.status_text = "10 kişi".into();
+            });
+            assert!(counted.contains(r#"class="status""#) && counted.contains("10 kişi"));
+            let none = render(|s| s.source = ContactSource::Directory);
+            assert!(!none.contains(r#"class="status""#));
+        }
+    }
 }

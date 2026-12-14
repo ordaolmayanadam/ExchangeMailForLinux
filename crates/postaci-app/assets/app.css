@@ -598,3 +598,33 @@ button:disabled{opacity:.45}
 .pc-self-text{display:flex;flex-direction:column}
 .pc-av{width:20px;height:20px;font-size:8px}
 .pc-ph{margin-top:2px;margin-bottom:2px}
+/* The Contacts page (C# ContactsPage): the list column, then the selected contact. */
+.contacts-page{flex:1;min-width:0;min-height:0;display:grid;position:relative}
+.contacts-list,.contacts-detail{min-width:0}
+.cl-top{display:flex;flex-direction:column;gap:8px;padding:12px 12px 4px}
+.cl-new-line{display:flex;align-items:center;gap:12px}
+.cl-source{align-self:stretch}
+.cl-source button{flex:1}
+.cl-hint{margin:-4px 0 0 2px;font-size:12px;color:var(--muted)}
+.cl-list{flex:1;min-height:0;overflow:auto;padding:0 8px 8px;outline:none}
+.cl-letter{margin:10px 12px 2px 8px;font-size:12px;font-weight:600;color:var(--accent-text)}
+.cl-row{display:flex;align-items:center;gap:12px;padding:6px 8px;border-radius:8px}
+.cl-row:hover{background:var(--hover)}
+.cl-row.on{background:var(--accent-soft)}
+.cl-list:focus-visible .cl-row.on{box-shadow:inset 0 0 0 2px var(--accent)}
+.cl-text{display:flex;flex-direction:column;min-width:0}
+.cl-name,.cl-second{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cl-second{font-size:12px;color:var(--muted)}
+.more-row{display:grid;place-items:center;padding:8px 0 16px}
+.ct-bar{justify-content:flex-start;flex-wrap:wrap}
+.ct-scroll{flex:1;min-height:0;overflow:auto;padding:4px 24px 24px}
+.ct-card{max-width:640px;display:flex;flex-direction:column;gap:16px;padding:20px 24px;border-radius:var(--ir);border:1px solid var(--line);background:var(--panel-solid)}
+.ct-head{display:flex;gap:16px;align-items:center}
+.ct-names{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ct-name{font-size:20px;font-weight:600;user-select:text;overflow-wrap:anywhere}
+.ct-title{user-select:text;overflow-wrap:anywhere}
+.ct-org{user-select:text}
+.ct-divider{height:1px;background:var(--line)}
+.ct-lines{display:flex;flex-direction:column;gap:12px}
+.ct-value{min-width:0;overflow-wrap:anywhere;user-select:text}
+.ct-kind{font-size:12px;color:var(--muted)}

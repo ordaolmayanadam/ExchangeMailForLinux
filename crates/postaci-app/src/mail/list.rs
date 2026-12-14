@@ -407,7 +407,7 @@ pub fn ListPane(mail: Shared<MainViewModel>, photos: Option<Shared<DirectoryPhot
                 }
             }
             div { class: "list-foot",
-                UndoBar { mail: mail.clone() }
+                UndoBar { offer: state.undo.clone(), on_undo: { let m = mail.clone(); move |_| { let m = m.clone(); spawn(async move { m.undo().await }); } } }
                 if !state.status_text.is_empty() && !state.is_search_active() {
                     div { class: "status", "{state.status_text}" }
                 }

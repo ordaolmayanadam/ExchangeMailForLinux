@@ -7,6 +7,7 @@ use crate::bind::use_model;
 use crate::calendar::appointment::{Editor, EditorLayer, EditorRequest};
 use crate::calendar::CalendarPage;
 use crate::contacts::card::{CardActions, CardHost, CardLayer};
+use crate::contacts::page::ContactsPage;
 use crate::icons::{svg, Icon};
 use crate::mail::MailPage;
 use crate::pages::login::LoginPage;
@@ -22,6 +23,7 @@ use postaci_core::auto_reply::AutoReplyViewModel;
 use postaci_core::calendar::form::round_up_to_half_hour;
 use postaci_core::calendar::view_model::{CalendarNotice, CalendarViewModel};
 use postaci_core::compose::recipients::format_recipient;
+use postaci_core::contacts::view_model::{ContactsNotice, ContactsViewModel};
 use postaci_core::login::LoginViewModel;
 use postaci_core::mail::main::{MailEvent, MainViewModel};
 use postaci_core::mail::watcher::MailboxWatcher;
@@ -107,6 +109,7 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
     let mail = use_hook(|| Shared(Arc::new(MainViewModel::new(session.0.clone()))));
     let auto_reply = use_hook(|| Shared(Arc::new(AutoReplyViewModel::new(session.0.clone()))));
     let calendar = use_hook(|| Shared(Arc::new(CalendarViewModel::new(session.0.clone()))));
+    let contacts = use_hook(|| Shared(Arc::new(ContactsViewModel::new(session.0.clone()))));
     let mut page = use_signal(|| Page::Mail);
     let mut nav_open = use_signal(|| false);
     // Names on every page open their card here, over the page; its buttons write, send files or set up a meeting.
@@ -115,10 +118,10 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
     // The event dialog: the calendar's grid and details open it, and a card's "Toplantı ayarla" on any page.
     let editor = use_context_provider(|| Editor(Signal::new(Option::<EditorRequest>::None)));
     let actions = use_hook(|| card_actions(mail.clone(), calendar.clone(), editor));
-    let (m, a, s, c) = (mail.clone(), auto_reply.clone(), session.clone(), calendar.clone());
+    let (m, a, s, c, k) = (mail.clone(), auto_reply.clone(), session.clone(), calendar.clone(), contacts.clone());
     // Kept for as long as the shell is shown; dropping it stops the streaming connection.
     let _watcher = use_hook(move || {
-        let (mail, auto_reply, session, calendar) = (m, a, s, c);
+        let (mail, auto_reply, session, calendar, contacts) = (m, a, s, c, k);
         // Preferences the page changes (column widths, conversation view, search scope…) go to disk a moment later,
         // once for a burst of changes.
         let saved = session.preferences.clone();
@@ -159,6 +162,15 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
                     }
                     _ => {}
                 }
+            }
+        });
+        let mut contact_notices = contacts.notices();
+        let told_contacts = refused.clone();
+        spawn(async move {
+            if let Some(ContactsNotice::PasswordRefused) = crate::bind::next_event(&mut contact_notices).await
+                && !told_contacts.swap(true, Ordering::SeqCst)
+            {
+                on_password_refused.call(());
             }
         });
         let mut notices = calendar.notices();
@@ -225,7 +237,8 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
         match command {
             Command::GoTo(Page::Mail) => page.set(Page::Mail),
             Command::GoTo(Page::Calendar) => page.set(Page::Calendar),
-            // Contacts and Settings come with their stages; their keys do nothing until then.
+            Command::GoTo(Page::Contacts) => page.set(Page::Contacts),
+            // Settings comes with its stage; its key does nothing until then.
             Command::GoTo(_) => {}
             Command::GoToInbox => {
                 page.set(Page::Mail);
@@ -249,7 +262,8 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
                 button { class: if page() == Page::Calendar { "rail-item on" } else { "rail-item" }, title: text(S::Nav_Calendar),
                     "aria-current": if page() == Page::Calendar { "page" } else { "false" }, onclick: move |_| page.set(Page::Calendar),
                     Icon { name: "calendar-days", size: 18 } span { class: "rail-label", {text(S::Nav_Calendar)} } }
-                button { class: "rail-item", title: text(S::Nav_Contacts), disabled: true,
+                button { class: if page() == Page::Contacts { "rail-item on" } else { "rail-item" }, title: text(S::Nav_Contacts),
+                    "aria-current": if page() == Page::Contacts { "page" } else { "false" }, onclick: move |_| page.set(Page::Contacts),
                     Icon { name: "users", size: 18 } span { class: "rail-label", {text(S::Nav_Contacts)} } }
                 div { class: "grow" }
                 button { class: "rail-item", title: text(S::Nav_Settings), disabled: true,
@@ -270,6 +284,7 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
                     match page() {
                         Page::Mail => rsx! { MailPage { mail: mail.clone() } },
                         Page::Calendar => rsx! { CalendarPage { calendar: calendar.clone() } },
+                        Page::Contacts => rsx! { ContactsPage { contacts: contacts.clone(), photos: Some(photos.clone()), actions } },
                         _ => rsx! {},
                     }
                 }

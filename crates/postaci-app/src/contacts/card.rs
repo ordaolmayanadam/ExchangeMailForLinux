@@ -310,7 +310,7 @@ fn Placeholder(width: usize, height: usize, indent: usize) -> Element {
 
 /// Copies the address; for two seconds the icon is a check mark and the tooltip says it was copied.
 #[component]
-fn CopyButton(value: String) -> Element {
+pub fn CopyButton(value: String) -> Element {
     let mut clicks = use_signal(|| 0u32);
     let mut copied = use_signal(|| false);
     let label = if copied() { text(S::Person_AddressCopied) } else { text(S::Person_CopyAddress) };
