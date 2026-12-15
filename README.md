@@ -38,6 +38,10 @@ mockups/              Buzul görünüm taslakları
 tools/                WSL kurulumu ve yardımcı betikler
 ```
 
+## Kurulum
+
+Paket henüz yok. Fedora'da kaynaktan derleyip kurmak için: [docs/kurulum.md](docs/kurulum.md) (`tools/fedora-kur.sh`).
+
 ## Geliştirme
 
 Geliştirme Windows 11 üstünde WSL 2'de (Ubuntu 24.04) yapılıyor; pencereler WSLg ile görünür. Kurulum ve sorunlar için: [docs/gelistirme.md](docs/gelistirme.md).
