@@ -8,7 +8,7 @@ use crate::strings::S;
 pub struct ShortcutEntry {
     pub action: S,
     pub alternatives: Vec<Vec<&'static str>>,
-    /// Between the alternatives: "ya da" when None, "/" for a pair of opposite keys.
+    /// Between the alternatives: "veya" (`Common_Or`) when None, "/" for a pair of opposite keys.
     pub separator: Option<&'static str>,
 }
 

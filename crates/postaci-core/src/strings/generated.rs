@@ -648,7 +648,6 @@ pub enum S {
     Settings_LinuxColorSamplePanel,
     Settings_LinuxRestartDraftFailed,
     Settings_LinuxRestartFailed,
-    Settings_LinuxShortcutOr,
     Settings_LinuxTitleBar,
     Settings_LinuxTitleBarHint,
     Settings_LinuxTitleBarOwn,
@@ -773,7 +772,7 @@ pub enum S {
     Tray_UnreadTooltip_One,
 }
 
-pub(crate) const COUNT: usize = 767;
+pub(crate) const COUNT: usize = 766;
 
 pub(crate) static ALL: [S; COUNT] = [
     S::A11y_Collapsed,
@@ -1420,7 +1419,6 @@ pub(crate) static ALL: [S; COUNT] = [
     S::Settings_LinuxColorSamplePanel,
     S::Settings_LinuxRestartDraftFailed,
     S::Settings_LinuxRestartFailed,
-    S::Settings_LinuxShortcutOr,
     S::Settings_LinuxTitleBar,
     S::Settings_LinuxTitleBarHint,
     S::Settings_LinuxTitleBarOwn,
@@ -2190,7 +2188,6 @@ pub(crate) static TR: [&str; COUNT] = [
     r#"Örnek panel"#,
     r#"Açık bir iletinin taslağı kaydedilemedi; penceresi açık kaldı."#,
     r#"Uygulama yeniden başlatılamadı: {0}"#,
-    r#"ya da"#,
     r#"Pencere başlığı"#,
     r#"Başlık çubuğunu ve pencere düğmelerini Postacı mı, masaüstü mü çizsin."#,
     r#"Postacı'nın başlık çubuğu"#,
@@ -2960,7 +2957,6 @@ pub(crate) static EN: [&str; COUNT] = [
     r#"Sample panel"#,
     r#"A draft of an open message could not be saved; its window stays open."#,
     r#"The app could not be restarted: {0}"#,
-    r#"or"#,
     r#"Window title bar"#,
     r#"Whether Postacı or the desktop draws the title bar and the window buttons."#,
     r#"Postacı's title bar"#,

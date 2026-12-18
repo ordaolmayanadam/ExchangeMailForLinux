@@ -261,7 +261,17 @@ async fn card() -> bool {
 
     click("#card-from").await;
     wait_js("const n = document.querySelector('#person-card .pc-name'); return !!n && n.textContent === 'Burak Şahin';", Duration::from_secs(8)).await;
-    let asked = click_button("#person-card .pc-actions", text(S::Person_ScheduleMeeting)).await;
+    // Asked again when the answer is lost: by then the card is closed and the dialog open.
+    let label = serde_json::to_string(text(S::Person_ScheduleMeeting)).unwrap();
+    let asked = wait_js(
+        &format!(
+            "if (document.getElementById('appt')) return true;
+             const b = [...document.querySelectorAll('#person-card .pc-actions button')].find(b => !b.disabled && b.textContent.includes({label}));
+             if (b) b.click(); return !!b;"
+        ),
+        Duration::from_secs(5),
+    )
+    .await;
     let invited = wait_js(
         "return !document.getElementById('person-card') && !!document.getElementById('appt')
            && [...document.querySelectorAll('#appt .rcp-name')].some(p => p.textContent.includes('Burak Şahin'));",

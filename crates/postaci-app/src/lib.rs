@@ -1165,6 +1165,7 @@ mod tests {
                 auto_reply: Shared(Arc::new(AutoReplyViewModel::new(session))),
                 colors: Shared(Arc::new(colors)),
                 section: None,
+                search: None,
             }
         }
 

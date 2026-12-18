@@ -67,8 +67,8 @@ fn marked(header: &str, marks: &[(usize, usize)]) -> Element {
 }
 
 #[component]
-pub fn SearchBox(ui: SettingsUi, linux: LinuxCards, account: (String, String)) -> Element {
-    let mut query = use_signal(String::new);
+pub fn SearchBox(ui: SettingsUi, linux: LinuxCards, account: (String, String), #[props(default)] initial_query: Option<String>) -> Element {
+    let mut query = use_signal(|| initial_query.unwrap_or_default());
     let mut chosen = use_signal(|| Option::<usize>::None);
     let q = query();
     let results = if q.trim().is_empty() { Vec::new() } else { search(&q, linux, (&account.0, &account.1)) };

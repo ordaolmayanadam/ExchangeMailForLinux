@@ -69,6 +69,9 @@ pub fn SettingsPage(
     /// The section shown first when the shell keeps none (tests, previews).
     #[props(default)]
     section: Option<Section>,
+    /// Typed in the search box at the start (previews).
+    #[props(default)]
+    search: Option<String>,
 ) -> Element {
     let own = use_hook(|| SettingsUi::starting_at(section.unwrap_or(Section::Mail)));
     let ui = try_use_context::<SettingsUi>().unwrap_or(own);
@@ -121,7 +124,7 @@ pub fn SettingsPage(
         div { class: "settings-page", onkeydown: on_key,
             section { class: "set-nav", "data-pane": "sections", "aria-label": text(S::Nav_Settings),
                 h1 { {text(S::Nav_Settings)} }
-                search::SearchBox { ui, linux: linux_cards(), account }
+                search::SearchBox { ui, linux: linux_cards(), account, initial_query: search }
                 div { class: "set-list", role: "listbox", "aria-label": text(S::Nav_Settings), onkeydown: list_key,
                     for (n, s) in Section::ALL.into_iter().enumerate() {
                         button { id: "section-{n}", class: if s == current { "sli on" } else { "sli" }, role: "option",
