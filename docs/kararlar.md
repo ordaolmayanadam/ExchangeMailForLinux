@@ -127,3 +127,8 @@ Plan: docs/superpowers/plans/2026-12-18-asama-6-ayarlar.md
 - Task 2: Ruling: Model<S> gets PartialEq by identity (Arc::ptr_eq), so a model can be a component property — cost: none.
 - Task 3: Ruling: ReadableOnPage and TextOn are not ported (WinUI-only): Linux sets carry onAccent/accentText/warningText themselves and the CSS tints status colors with color-mix — cost: none.
 - Task 3: Ruling: Buzul's light accent (#2F6BFF) under white text measures 4.498, just below 4.5, so the default set's accent shows "zor okunur"; the palette stays as approved, and the note shows the ratio rounded down to one decimal ("4,4") so it never reads "4,5; en az 4,5" — cost: the note's number can be 0.1 lower than C#'s rounding would show.
+- Task 4: Ruling: an unset accent is a private flag on Palette (unset_accent) while the maps keep Buzul's accent to draw with, instead of leaving the key out (plan) — values()/css_variables stay infallible lookups and the existing tests are unchanged — cost: none.
+- Task 4: Ruling: an accent left out of a set file is unset, as in C# (Windows' default accent is unset) — it draws the same (Buzul's), and the editor shows "Varsayılan vurgu" — cost: none.
+- Task 4: Ruling: file names also replace the characters Windows refuses (\ : * ? " < > |), besides the design's / NUL and control characters — the design wants the file to open on Windows too — cost: none.
+- Task 4: Ruling: a set file is read only when it is a regular file, through take(64 KiB + 1) — a link to a device or a growing file cannot hang startup (Review Focus 4) — cost: none.
+- Task 4: Ruling: KEY_GROUPS puts messageText under "Yazı ve çizgi", so the groups are not contiguous in KEYS order (the shared nine stay first, in Windows' order) — cost: none.
