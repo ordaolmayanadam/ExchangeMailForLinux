@@ -101,7 +101,7 @@ fn keyring() -> Arc<dyn CredentialStore> {
 }
 
 #[cfg(feature = "demo")]
-mod demo {
+pub(crate) mod demo {
     use super::*;
     use crate::args::DEMO_OFFLINE_AFTER;
     use chrono::Local;

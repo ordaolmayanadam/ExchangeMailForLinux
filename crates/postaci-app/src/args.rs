@@ -48,6 +48,34 @@ impl Args {
         }
     }
 
+    /// The command line that parses back to these arguments, for a restart (`demo_latency` is the window tests' own
+    /// and has none).
+    pub fn to_args(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut flag = |on: bool, name: &str| {
+            if on {
+                out.push(name.to_owned());
+            }
+        };
+        flag(self.demo, "--demo");
+        flag(self.demo_login, "--demo-login");
+        flag(self.demo_offline, "--demo-offline");
+        flag(self.demo_large, "--demo-large");
+        flag(self.measure, "--measure");
+        if let Some(language) = &self.demo_language {
+            out.push(format!("--demo-language={language}"));
+        }
+        if let Some(theme) = &self.demo_theme {
+            out.push(format!("--demo-theme={theme}"));
+        }
+        if let Some(every) = self.demo_incoming {
+            out.push(format!("--demo-incoming={}", every.as_secs()));
+        }
+        // The order the command line usually has: --demo first, the values after the flags.
+        out.sort_by_key(|a| (a != "--demo", a.contains('=')));
+        out
+    }
+
     pub fn from_env() -> Args {
         Args::parse(std::env::args().skip(1))
     }
@@ -80,5 +108,13 @@ mod tests {
         let a = parse("--demo --demo-large --measure");
         assert!(a.demo_large && a.measure);
         assert!(!parse("--demo-large").demo_large); // only with the demo
+    }
+
+    #[test]
+    fn restart_keeps_the_arguments() {
+        let all = parse("--demo --demo-language=en --demo-theme=dark --demo-login --demo-offline --demo-incoming=30 --demo-large --measure");
+        assert_eq!(Args::parse(all.to_args()), all);
+        assert_eq!(Args::parse(parse("--demo").to_args()), parse("--demo"));
+        assert!(Args::default().to_args().is_empty(), "the real account: no arguments");
     }
 }

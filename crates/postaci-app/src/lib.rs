@@ -10,6 +10,7 @@ pub mod desktop;
 pub mod font;
 pub mod icons;
 pub mod pages;
+pub mod restart;
 pub mod session;
 #[cfg(target_os = "linux")]
 pub mod keyring_store;
@@ -1079,5 +1080,52 @@ mod tests {
             r.split("font-size:").skip(1).any(|v| !v.starts_with("calc(") && !v.starts_with("inherit") && !v.starts_with("0"))
         }).collect();
         assert!(fixed.is_empty(), "fixed text sizes: {fixed:?}");
+    }
+
+    /// "Oturumu kapat": the password goes, and the sign-in page that follows waits for it (Review Focus 5).
+    mod shell_sign_out {
+        use crate::args::Args;
+        use crate::pages::login::LoginPage;
+        use crate::pages::Shared;
+        use dioxus::prelude::*;
+        use postaci_core::clock::Clock;
+        use postaci_core::login::LoginViewModel;
+        use postaci_core::settings::{CredentialStore, MemoryCredentialStore, SettingsStore};
+        use postaci_core::settings_view::{SettingsNotice, SettingsViewModel};
+        use postaci_core::strings::{text, S};
+        use secrecy::SecretString;
+        use std::sync::Arc;
+
+        #[tokio::test]
+        async fn signing_out_forgets_the_password_and_shows_the_sign_in_page() {
+            let dir = std::env::temp_dir().join(format!("postaci-sign-out-{}", std::process::id()));
+            let store = SettingsStore::new(dir.clone());
+            let args = Args { demo: true, ..Args::default() };
+            let session = crate::session::demo::session(&args, &store);
+            store.save(&session.account).unwrap();
+            let user = session.account.effective_user_name();
+            let credentials = Arc::new(MemoryCredentialStore::default());
+            credentials.save_password(&user, &SecretString::from("parola")).unwrap();
+            let login = |c: Arc<MemoryCredentialStore>| LoginViewModel::new(store.clone(), c, Arc::new(crate::session::ServerTransports), Clock::system());
+            assert!(login(credentials.clone()).can_auto_connect(), "before: the saved account connects by itself");
+
+            let settings = SettingsViewModel::new(Arc::new(session), credentials.clone(), Vec::new(), postaci_core::model::Model::new(None));
+            let mut notices = settings.notices();
+            settings.sign_out();
+            assert_eq!(notices.try_recv().unwrap(), SettingsNotice::SignedOut);
+            assert!(credentials.get_password(&user).is_none());
+
+            let vm = login(credentials);
+            assert!(!vm.can_auto_connect(), "after: it waits for the password");
+            #[component]
+            fn Host(vm: Shared<LoginViewModel>) -> Element {
+                rsx! { LoginPage { vm, on_connected: |_| {} } }
+            }
+            let mut dom = VirtualDom::new_with_props(Host, HostProps { vm: Shared(Arc::new(vm)) });
+            dom.rebuild_in_place();
+            let html = dioxus_ssr::render(&dom);
+            assert!(html.contains(text(S::Login_Password)), "the sign-in page");
+            let _ = std::fs::remove_dir_all(dir);
+        }
     }
 }

@@ -62,5 +62,6 @@
   <data name="Settings_LinuxColorDesktopPicker" xml:space="preserve"><value>Desktop color picker</value></data>
   <data name="Settings_LinuxColorSamplePanel" xml:space="preserve"><value>Sample panel</value></data>
   <data name="Settings_LinuxRestartFailed" xml:space="preserve"><value>The app could not be restarted: {0}</value></data>
+  <data name="Settings_LinuxRestartDraftFailed" xml:space="preserve"><value>A draft of an open message could not be saved; its window stays open.</value></data>
   <data name="Settings_LinuxShortcutOr" xml:space="preserve"><value>or</value></data>
 </root>

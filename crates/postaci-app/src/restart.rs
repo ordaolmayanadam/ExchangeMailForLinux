@@ -1,0 +1,43 @@
+//! "Şimdi yeniden başlat" (design, "Yeniden başlatma"): the preferences are written, the open compose windows keep
+//! their drafts, and the program opens itself again with the same arguments; the old one leaves once the new one has
+//! started. When it cannot start, the settings page says why and the app stays open.
+
+use crate::args::Args;
+use postaci_core::settings::PreferenceSaver;
+use postaci_core::strings::{fmt, text, S};
+use std::path::Path;
+use std::process::Command;
+
+/// The program again, with the same arguments.
+pub fn command(exe: &Path, args: &Args) -> Command {
+    let mut command = Command::new(exe);
+    command.args(args.to_args());
+    command
+}
+
+/// Writes the preferences, has the compose windows save their drafts and close, starts the program again and leaves.
+/// Returns only when it could not: the text says why ("Uygulama yeniden başlatılamadı: …").
+pub async fn restart(saver: &PreferenceSaver, args: &Args) -> Result<(), String> {
+    let failed = |why: &dyn std::fmt::Display| fmt(S::Settings_LinuxRestartFailed, &[why]);
+    saver.flush().map_err(|e| failed(&e))?;
+    if !crate::compose::window::close_all(true).await {
+        return Err(failed(&text(S::Settings_LinuxRestartDraftFailed)));
+    }
+    let exe = std::fs::read_link("/proc/self/exe").or_else(|_| std::env::current_exe()).map_err(|e| failed(&e))?;
+    command(&exe, args).spawn().map_err(|e| failed(&e))?;
+    postaci_core::diagnostics::log("restart", "started");
+    std::process::exit(0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_restart_runs_the_same_program_with_the_same_arguments() {
+        let args = Args { demo: true, demo_language: Some("en".into()), ..Args::default() };
+        let c = command(Path::new("/usr/bin/postaci"), &args);
+        assert_eq!(c.get_program(), "/usr/bin/postaci");
+        assert_eq!(c.get_args().collect::<Vec<_>>(), ["--demo", "--demo-language=en"]);
+    }
+}

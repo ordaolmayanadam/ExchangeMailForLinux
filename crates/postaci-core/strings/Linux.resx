@@ -63,5 +63,6 @@
   <data name="Settings_LinuxColorDesktopPicker" xml:space="preserve"><value>Masaüstünün renk seçicisi</value></data>
   <data name="Settings_LinuxColorSamplePanel" xml:space="preserve"><value>Örnek panel</value></data>
   <data name="Settings_LinuxRestartFailed" xml:space="preserve"><value>Uygulama yeniden başlatılamadı: {0}</value></data>
+  <data name="Settings_LinuxRestartDraftFailed" xml:space="preserve"><value>Açık bir iletinin taslağı kaydedilemedi; penceresi açık kaldı.</value></data>
   <data name="Settings_LinuxShortcutOr" xml:space="preserve"><value>ya da</value></data>
 </root>

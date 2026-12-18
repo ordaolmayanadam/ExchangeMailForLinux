@@ -107,7 +107,14 @@ pub fn App() -> Element {
                 Screen::Signed(session) => rsx! {
                     ShellView { session,
                         // The server refused the password while signed in: back to the sign-in page to type it again.
-                        on_password_refused: move |_| screen.set(Screen::Login(Shared(Arc::new(login_after_refusal(&Startup::get().args))))) }
+                        on_password_refused: move |_| screen.set(Screen::Login(Shared(Arc::new(login_after_refusal(&Startup::get().args))))),
+                        // Signed out: the compose windows close (keeping their changes as drafts), then the sign-in page.
+                        on_signed_out: move |_| {
+                            spawn(async move {
+                                crate::compose::window::close_all(false).await;
+                                screen.set(Screen::Login(Shared(Arc::new(crate::session::login(&Startup::get().args)))));
+                            });
+                        } }
                 },
             }
             if own_title_bar {
@@ -123,7 +130,7 @@ fn poll_interval(preferences: &UserPreferences) -> Duration {
 }
 
 #[component]
-fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>) -> Element {
+fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>, on_signed_out: EventHandler<()>) -> Element {
     let mail = use_hook(|| Shared(Arc::new(MainViewModel::new(session.0.clone()))));
     let auto_reply = use_hook(|| Shared(Arc::new(AutoReplyViewModel::new(session.0.clone()))));
     let calendar = use_hook(|| Shared(Arc::new(CalendarViewModel::new(session.0.clone()))));

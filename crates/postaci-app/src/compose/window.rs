@@ -58,6 +58,39 @@ pub fn config(compose: &ComposeViewModel) -> Config {
         .with_navigation_handler(crate::mail::protocol::allow_navigation)
 }
 
+/// A request to an open compose window to close without asking (a restart, signing out): `true` back when it closed.
+struct CloseRequest {
+    save_draft: bool,
+    done: tokio::sync::oneshot::Sender<bool>,
+}
+
+/// The open compose windows, each by the channel its page listens on.
+static OPEN: std::sync::Mutex<Vec<(u64, tokio::sync::mpsc::UnboundedSender<CloseRequest>)>> = std::sync::Mutex::new(Vec::new());
+
+fn open_windows() -> std::sync::MutexGuard<'static, Vec<(u64, tokio::sync::mpsc::UnboundedSender<CloseRequest>)>> {
+    OPEN.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Closes every compose window without asking; one with changes saves them as a draft first. With `save_drafts`
+/// (a restart) a window whose draft could not be saved stays open, with the error shown, and the result is false;
+/// without it (signing out) the window closes all the same. True when every window closed.
+pub async fn close_all(save_drafts: bool) -> bool {
+    let windows: Vec<_> = open_windows().iter().map(|(_, tx)| tx.clone()).collect();
+    let mut answers = Vec::new();
+    for tx in windows {
+        let (done, answer) = tokio::sync::oneshot::channel();
+        if tx.send(CloseRequest { save_draft: save_drafts, done }).is_ok() {
+            answers.push(answer);
+        }
+    }
+    let mut all = true;
+    for answer in answers {
+        // A window gone meanwhile has closed.
+        all &= answer.await.unwrap_or(true);
+    }
+    all
+}
+
 /// Opens a compose window for `compose` (the mail page's New mail, Reply, Forward, a draft…).
 pub fn open(compose: ComposeViewModel) {
     let config = config(&compose);
@@ -114,6 +147,37 @@ pub fn ComposeApp(compose: Shared<ComposeViewModel>) -> Element {
             }
         });
     };
+
+    // A restart or signing out closes the window without asking (close_all).
+    let registered = use_hook(move || {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let (tx, mut requests) = tokio::sync::mpsc::unbounded_channel::<CloseRequest>();
+        open_windows().push((id, tx));
+        spawn(async move {
+            while let Some(request) = requests.recv().await {
+                let (compose, handle) = shared.read().clone();
+                let html = handle.get_html().await;
+                let changed = compose.0.has_field_changes() || compose.0.has_attachment_changes() || html != *saved_html.peek();
+                let saved = !changed || compose.0.save_draft().await;
+                if !saved && request.save_draft {
+                    let _ = request.done.send(false);
+                    continue;
+                }
+                open_windows().retain(|(other, _)| *other != id);
+                let _ = request.done.send(true);
+                if saved && changed {
+                    window().set_visible(false);
+                    close_now();
+                } else {
+                    finish(&compose.0).await;
+                }
+                break;
+            }
+        });
+        id
+    });
+    use_drop(move || open_windows().retain(|(other, _)| *other != registered));
 
     // The desktop's close button: Dioxus hides the window right after this handler, so the window is shown again and
     // the close goes the title bar's way.
