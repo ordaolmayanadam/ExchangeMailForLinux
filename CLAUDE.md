@@ -25,14 +25,14 @@ Bu proje 2026-12-18'de Windows'taki geliştirme makinesinden (WSL 2) ofisteki Fe
 
 ## Durum
 
-- **Aşama 0–5 bitti** (posta, yazma, takvim, kişiler). Aşama 5 [PR #10](https://github.com/ordaolmayanadam/ExchangeMailForLinux/pull/10)'da (`asama-5` dalı); kullanıcının birleştirmesini bekliyor.
+- **Aşama 0–5 bitti** (posta, yazma, takvim, kişiler) ve main'e birleşti (PR #10, #11).
 - **Sırada:**
   - Aşama 6: Ayarlar sayfası; otomatik yanıt düzenleme ve renk takımı düzenleyicisi dahil.
   - Aşama 7: masaüstü uyumu; bildirimler, tepsi, oturumla başlatma ve yazdırma.
   - Aşama 8: paketleme.
 - **Kalanlar:** `docs/core-eslesme.md`'de "Aşama 6", "Aşama 7" yazan satırlar C# tarafında henüz karşılığı olmayanları listeler.
 - **Gerçek sunucu denetimi:** Aşama 2–5'in kontrol listeleri `docs/gelistirme.md`'de "bekliyor" duruyor. Bunları kullanıcı kendi hesabıyla, kendi parolasıyla yapar; satırlara yalnız geçti/kaldı, süre, sayı ve sunucu sürümü yazılır.
-- **Gerçek masaüstü:** uygulama şimdiye dek yalnız WSLg'de çalıştı. Bu makine ilk gerçek masaüstü (KDE Plasma, Wayland). Fareyle ve klavyeyle yapılan etkileşimler, sürükleyip bırakma, pencere düğmeleri, KWallet ve yazı tipleri burada ilk kez denenecek. Bulunan her hata önce kırmızı bir testle gösterilir.
+- **Gerçek masaüstü:** uygulama önce yalnız WSLg'de çalıştı. Bu makine ilk gerçek masaüstü (KDE Plasma, Wayland; derleyici rustup `stable`). 2026-12-18'de burada `--demo` penceresi açıldı ve gerçek hesapla oturum açılıp posta kutusu yüklendi; ayrıntılı deneme yapılmadı. Fareyle ve klavyeyle yapılan etkileşimler, sürükleyip bırakma, pencere düğmeleri, KWallet ve yazı tipleri burada ilk kez denenecek. Bulunan her hata önce kırmızı bir testle gösterilir.
 - **Kurulum:** paket yok; `tools/fedora-kur.sh` kaynaktan derleyip `~/.local/bin` altına kurar (`docs/kurulum.md`).
 - **Kararlar:** planı uygularken verilen kararlar ve ertelenen küçük bulgular `docs/kararlar.md`'de.
 
