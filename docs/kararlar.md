@@ -141,3 +141,6 @@ Plan: docs/superpowers/plans/2026-12-18-asama-6-ayarlar.md
 - Task 7: Ruling: the tests live in settings_view_tests.rs (#[path]) — the module is long and the tests are a third of it — cost: none.
 - Task 7: Ruling: SettingsState also carries has_saved_password; dismiss_info() and saver_error() are added for the page's bars — the page needs to close the success bar and watch the saver's error — cost: none.
 - Task 7: Ruling: no "PropertyChanged" list as in C#: the page redraws on any change of the preferences model, so summaries and restart bars follow by themselves — cost: none.
+- Task 8: Ruling: status_text() is on the view model and a free status(settings, now) does the work (plan put status_text() on the state) — the status depends on the clock's now — cost: none.
+- Task 8: Ruling: a save before any load loads first, as C#, but stops when that load fails (C# went on and sent the form) — sending an unloaded form would overwrite the server's settings unseen — cost: the user sees the load error and presses Save again.
+- Task 8: Ruling: the demo keeps the sent UserOofSettings element as it came and answers Get with its children — the demo has no OOF model, and the request already has the response's shape — cost: none.
