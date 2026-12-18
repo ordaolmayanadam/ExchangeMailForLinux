@@ -69,25 +69,25 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 
 | C# üyesi | Rust | Testler |
 |---|---|---|
-| `AutoReplyViewModel` | `AutoReplyViewModel` (`core/auto_reply.rs`) — bu aşamada şerit ve Kapat | `core/auto_reply.rs`: `the_banner_shows_while_replies_go_out_and_says_until_when`, `no_banner_when_replies_are_off_or_their_time_is_over`, `turning_off_from_the_banner_disables_auto_reply_and_hides_the_banner` |
-| `AutoReplyViewModel.IsScheduled` | Aşama 6 (ayarlar sayfası) — bu aşamada yalnız şerit ve Kapat (`core/auto_reply.rs`) | — (bu aşamada yok) |
-| `AutoReplyViewModel.StartTime` | Aşama 6 (ayarlar sayfası) — bu aşamada yalnız şerit ve Kapat (`core/auto_reply.rs`) | — (bu aşamada yok) |
-| `AutoReplyViewModel.EndDate` | Aşama 6 (ayarlar sayfası) — bu aşamada yalnız şerit ve Kapat (`core/auto_reply.rs`) | — (bu aşamada yok) |
-| `AutoReplyViewModel.EndTime` | Aşama 6 (ayarlar sayfası) — bu aşamada yalnız şerit ve Kapat (`core/auto_reply.rs`) | — (bu aşamada yok) |
-| `AutoReplyViewModel.InternalMessage` | Aşama 6 (ayarlar sayfası) — bu aşamada yalnız şerit ve Kapat (`core/auto_reply.rs`) | — (bu aşamada yok) |
-| `AutoReplyViewModel.ReplyToExternal` | Aşama 6 (ayarlar sayfası) — bu aşamada yalnız şerit ve Kapat (`core/auto_reply.rs`) | — (bu aşamada yok) |
-| `AutoReplyViewModel.ExternalMessage` | Aşama 6 (ayarlar sayfası) — bu aşamada yalnız şerit ve Kapat (`core/auto_reply.rs`) | — (bu aşamada yok) |
-| `AutoReplyViewModel.IsBusy` | Aşama 6 (ayarlar sayfası) — bu aşamada yalnız şerit ve Kapat (`core/auto_reply.rs`) | — (bu aşamada yok) |
+| `AutoReplyViewModel` | `AutoReplyViewModel` (`core/auto_reply.rs`): şerit, Kapat ve ayarlar sayfasındaki form | `core/auto_reply.rs`: `the_banner_shows_while_replies_go_out_and_says_until_when`, `no_banner_when_replies_are_off_or_their_time_is_over`, `turning_off_from_the_banner_disables_auto_reply_and_hides_the_banner` |
+| `AutoReplyViewModel.IsScheduled` | `AutoReplyForm.is_scheduled` (`core/auto_reply.rs`) | `core/auto_reply.rs`: `the_range_is_filled_only_when_scheduled`, `save_sends_state_times_html_and_audience` |
+| `AutoReplyViewModel.StartTime` | `AutoReplyForm.start_date`, `start_time` (`core/auto_reply.rs`) | `core/auto_reply.rs`: `the_form_starts_today_and_ends_tomorrow_at_nine`, `save_checks_dates_order_and_the_internal_text` |
+| `AutoReplyViewModel.EndDate` | `AutoReplyForm.end_date` (`core/auto_reply.rs`) | `core/auto_reply.rs`: `the_form_starts_today_and_ends_tomorrow_at_nine`, `save_checks_dates_order_and_the_internal_text` |
+| `AutoReplyViewModel.EndTime` | `AutoReplyForm.end_time` (`core/auto_reply.rs`) | `core/auto_reply.rs`: `the_form_starts_today_and_ends_tomorrow_at_nine` |
+| `AutoReplyViewModel.InternalMessage` | `AutoReplyForm.internal_message` (düz metin; kaydederken HTML) (`core/auto_reply.rs`) | `core/auto_reply.rs`: `loading_fills_the_form_as_plain_text`, `save_sends_state_times_html_and_audience` |
+| `AutoReplyViewModel.ReplyToExternal` | `AutoReplyForm.reply_to_external`, `external_audience_index` (`core/auto_reply.rs`) | `core/auto_reply.rs`: `save_sends_state_times_html_and_audience` |
+| `AutoReplyViewModel.ExternalMessage` | `AutoReplyForm.external_message` (`core/auto_reply.rs`) | `core/auto_reply.rs`: `loading_fills_the_form_as_plain_text` |
+| `AutoReplyViewModel.IsBusy` | `AutoReplyState.is_busy` (`core/auto_reply.rs`) | `core/auto_reply.rs`: `save_sends_state_times_html_and_audience` |
 | `AutoReplyViewModel.InfoMessage` | `info_message` (`core/auto_reply.rs`) | `core/auto_reply.rs`: `turning_off_from_the_banner_disables_auto_reply_and_hides_the_banner` |
 | `AutoReplyViewModel.IsActive` | `is_active` (`core/auto_reply.rs`) | `core/auto_reply.rs`: `the_banner_shows_while_replies_go_out_and_says_until_when`, `turning_off_from_the_banner_disables_auto_reply_and_hides_the_banner` |
-| `AutoReplyViewModel.ServerState` | Aşama 6 (ayarlar sayfası) — bu aşamada yalnız şerit ve Kapat (`core/auto_reply.rs`) | — (bu aşamada yok) |
-| `AutoReplyViewModel.CanEditSchedule` | Aşama 6 (ayarlar sayfası) — bu aşamada yalnız şerit ve Kapat (`core/auto_reply.rs`) | — (bu aşamada yok) |
-| `AutoReplyViewModel.CanEditExternal` | Aşama 6 (ayarlar sayfası) — bu aşamada yalnız şerit ve Kapat (`core/auto_reply.rs`) | — (bu aşamada yok) |
-| `AutoReplyViewModel.HasChanges` | Aşama 6 (ayarlar sayfası) — bu aşamada yalnız şerit ve Kapat (`core/auto_reply.rs`) | — (bu aşamada yok) |
-| `AutoReplyViewModel.StatusText` | Aşama 6 (ayarlar sayfası) — bu aşamada yalnız şerit ve Kapat (`core/auto_reply.rs`) | — (bu aşamada yok) |
-| `AutoReplyViewModel.CopyInternalReply` | Aşama 6 (ayarlar sayfası) — bu aşamada yalnız şerit ve Kapat (`core/auto_reply.rs`) | — (bu aşamada yok) |
+| `AutoReplyViewModel.ServerState` | `AutoReplyState.server_state` (`core/auto_reply.rs`) | `core/auto_reply.rs`: `loading_fills_the_form_as_plain_text` |
+| `AutoReplyViewModel.CanEditSchedule` | `AutoReplyForm.is_enabled`; ayarlar sayfasında aralık anahtarı ona bağlı (`app/settings/auto_replies.rs`) (`core/auto_reply.rs`) | `core/auto_reply.rs`: `the_range_is_filled_only_when_scheduled`; `postaci-app/src/lib.rs`: `settings_page::the_range_opens_with_its_switch` |
+| `AutoReplyViewModel.CanEditExternal` | `AutoReplyForm.is_enabled` (`app/settings/auto_replies.rs`) (`core/auto_reply.rs`) | `core/auto_reply.rs`: `turning_a_switch_back_leaves_nothing_to_save` |
+| `AutoReplyViewModel.HasChanges` | `AutoReplyState::has_changes()`, `can_save()` (`core/auto_reply.rs`) | `core/auto_reply.rs`: `turning_a_switch_back_leaves_nothing_to_save`, `a_saved_form_has_nothing_to_save_and_says_saved`; `postaci-app/src/lib.rs`: `settings_page::save_is_off_without_a_change`, `unsaved_changes_say_so` |
+| `AutoReplyViewModel.StatusText` | `status_text()`, `status()` (`core/auto_reply.rs`) | `core/auto_reply.rs`: `the_status_says_until_or_starts_or_ended`, `the_auto_reply_switch_does_not_repeat_on_or_off` |
+| `AutoReplyViewModel.CopyInternalReply` | `copy_internal_reply()` (`core/auto_reply.rs`) | `core/auto_reply.rs`: `copy_internal_reply_copies` |
 | `AutoReplyViewModel.LoadAsync()` | `load()` (`core/auto_reply.rs`) | `core/auto_reply.rs`: `the_banner_shows_while_replies_go_out_and_says_until_when`, `no_banner_when_replies_are_off_or_their_time_is_over`, `turning_off_from_the_banner_disables_auto_reply_and_hides_the_banner` |
-| `AutoReplyViewModel.SaveAsync` | Aşama 6 (ayarlar sayfası) — bu aşamada yalnız şerit ve Kapat (`core/auto_reply.rs`) | — (bu aşamada yok) |
+| `AutoReplyViewModel.SaveAsync` | `save()` (`core/auto_reply.rs`) | `core/auto_reply.rs`: `save_before_a_load_loads_first`, `save_checks_dates_order_and_the_internal_text`, `save_sends_state_times_html_and_audience`, `a_saved_form_has_nothing_to_save_and_says_saved`, `turning_off_from_the_form_says_turned_off`, `a_failed_save_keeps_what_was_typed` |
 | `AutoReplyViewModel.TurnOffAsync` | `turn_off()` (`core/auto_reply.rs`) | `core/auto_reply.rs`: `turning_off_from_the_banner_disables_auto_reply_and_hides_the_banner` |
 
 ### `AvatarColor.cs`
@@ -129,16 +129,16 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 |---|---|---|
 | `ColorSetValues` | `Palette` açık/koyu değer tabloları, `Palette::values(dark)` (`core/theme.rs`) | `core/theme.rs`: `css_variables_name_every_key`, `a_palette_from_windows_with_only_nine_keys_opens` |
 | `ColorSetValues.Status()` | `--status-busy` … `--status-cancelled` palet anahtarları (`core/theme.rs`); takvimde `.blk.*`, `.al-strip.*` (`app/assets/app.css`) | `app/lib.rs`: `blocks_take_a_light_tint_of_their_status` |
-| `ColorSetValues.Get()` | Aşama 6 (ayarlar sayfası) — renk takımı düzenleyicisi, Görev 10 kararı | — (bu aşamada yok) |
-| `ColorSetValues.With()` | Aşama 6 (ayarlar sayfası) — renk takımı düzenleyicisi, Görev 10 kararı | — (bu aşamada yok) |
+| `ColorSetValues.Get()` | `Palette::get(dark, key)` (`core/theme/mod.rs`) | `core/theme/mod.rs`: `keys_and_get_with` |
+| `ColorSetValues.With()` | `Palette::with(dark, key, value)` (`core/theme/mod.rs`) | `core/theme/mod.rs`: `keys_and_get_with`, `accent_on_one_theme_only` |
 | `ColorSet` | `Palette`, `parse()` (`core/theme.rs`) | `core/theme.rs`: `a_palette_from_windows_with_only_nine_keys_opens`, `unknown_palette_keys_are_ignored`, `a_bad_color_names_its_key`, `a_broken_file_is_an_error` |
 | `ColorSet.Keys` | `const KEYS` (`core/theme.rs`) | `core/theme.rs`: `shared_nine_keys_stay_rrggbb`, `a_palette_from_windows_with_only_nine_keys_opens`, `unknown_palette_keys_are_ignored` |
 | `ColorSet.BuiltIns` | `builtin()`: Buzul, Lagün, Kehribar, Grafit (`core/theme.rs`) | `core/theme.rs`: `the_built_in_sets_are_buzul_lagun_kehribar_grafit` |
 | `ColorSet.Default` | `default_palette()` (`core/theme.rs`) | `core/theme.rs`: `the_built_in_sets_are_buzul_lagun_kehribar_grafit`, `shared_nine_keys_stay_rrggbb` |
-| `ColorSet.IsBuiltIn` | Aşama 6 (ayarlar sayfası) — renk takımı düzenleyicisi, Görev 10 kararı | — (bu aşamada yok) |
+| `ColorSet.IsBuiltIn` | `Palette::is_built_in()` (`core/theme/mod.rs`) | `core/theme/editor.rs`: `delete_hidden_for_built_ins_and_returns_to_buzul` |
 | `ColorSet.Values()` | `Palette::values(dark)` (`core/theme.rs`) | `core/theme.rs`: `css_variables_name_every_key` |
 | `ColorSet.Parse()` | `parse()` (`core/theme.rs`) | `core/theme.rs`: `shared_nine_keys_stay_rrggbb`, `a_palette_from_windows_with_only_nine_keys_opens`, `unknown_palette_keys_are_ignored` |
-| `ColorSet.ToJson()` | Aşama 6 (ayarlar sayfası) — renk takımı düzenleyicisi, Görev 10 kararı | — (bu aşamada yok) |
+| `ColorSet.ToJson()` | `Palette::to_json()` (`core/theme/mod.rs`) | `core/theme/mod.rs`: `json_round_trips` |
 
 ### `ComposeViewModel.cs`
 
@@ -585,7 +585,7 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | C# üyesi | Rust | Testler |
 |---|---|---|
 | `MeetingLink.Find()` | `find_meeting_link()` (`core/calendar/link.rs`) | `core/calendar/link.rs`: hepsi |
-| `MeetingLink.ParseHosts()` | `link::parse_hosts()`; tercihlerdeki `meeting_hosts` (düzenlemesi Aşama 6) | `core/calendar/link.rs`: `only_meeting_services_count_and_the_organizations_own_hosts_can_be_added` |
+| `MeetingLink.ParseHosts()` | `link::parse_hosts()`; tercihlerdeki `meeting_hosts` (Ayarlar > Takvim'de düzenlenir: `app/settings/calendar.rs`) | `core/calendar/link.rs`: `only_meeting_services_count_and_the_organizations_own_hosts_can_be_added` |
 
 ### `MeetingPrep.cs` (Aşama 4a)
 
@@ -704,6 +704,45 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | `SearchQuery.FilterNames()` | `filter_names()` (`core/mail/search.rs`) | `core/mail/search.rs`: `filters_are_added_to_the_words_searched_for` |
 | `SearchQuery.HighlightTerms()` | `highlight_terms()` (`core/mail/search.rs`) | `core/mail/search.rs`: `only_plain_words_are_marked`, `a_search_in_all_folders_shows_where_each_result_is`, `another_folder_ends_the_search` |
 | `SearchQuery.HighlightRanges()` | `highlight_ranges()` (`core/mail/search.rs`) | `core/mail/search.rs`: `words_are_marked_where_a_word_starts` |
+
+### `SettingsSearch.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `SettingsSearch.Matches()` | `settings_page::search::matches()` (`core/settings_page/search.rs`) | `core/settings_page/tests.rs`: `matches_regardless_of_case_and_turkish_letters`, `a_match_in_the_description_counts`, `every_word_must_appear`, `an_empty_query_matches_nothing`, `missing_texts_are_skipped` |
+| `SettingsSearch.MatchRanges()` | `match_ranges()` (`core/settings_page/search.rs`); `<mark>` ile `app/settings/search.rs` | `core/settings_page/tests.rs`: `the_searched_words_are_marked_in_a_result_even_without_turkish_letters` |
+| `SettingsSearch.Fold()` | `fold()` (`core/settings_page/search.rs`) | `core/settings_page/tests.rs`: `fold_maps_turkish_letters` |
+| `SettingsPage.Sections.cs` (sonuç listesi) | `search()`, `SearchResult`, `MAX_RESULTS` (`core/settings_page/search.rs`); kartlar `layout::section()` | `core/settings_page/tests.rs`: `results_say_where_the_setting_is`, `the_account_card_is_found_by_its_address_and_description`, `a_shortcut_is_found_by_its_keys_and_action`, `no_more_than_twelve_results`, `every_card_of_the_xaml_is_in_its_section` |
+
+### `SettingsViewModel.cs`
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `SettingsViewModel` | `SettingsViewModel` (`core/settings_view.rs`); sayfa `app/settings/` | `core/settings_view_tests.rs` |
+| `RefreshIntervals`, `UiTextScales`, `ReadingZooms`, `ComposeFontSizes`, `Languages` | `REFRESH_INTERVALS`, `UI_TEXT_SCALES`, `READING_ZOOMS`, `COMPOSE_FONT_SIZES`, `LANGUAGES` | `core/settings_view_tests.rs`: `an_unknown_refresh_interval_is_the_first_choice`, `an_unknown_language_is_the_system` |
+| `DefaultFontLabel`, `FontChoices` | `font_choices()`, `set_fonts()`; liste `font_list::installed()` (`fc-list`) | `core/settings_view_tests.rs`: `font_choices_map_default_label_and_flag_restart_for_interface_changes`, `fc_list_output_becomes_a_sorted_font_list` |
+| `Preferences` | `preferences()` | `core/settings_view_tests.rs`: `indexes_write_their_preferences` |
+| `Colors` | `ColorSetEditor` (`core/theme/editor.rs`), kabukta kurulur | `core/theme/editor.rs` |
+| `AutoReply` | `AutoReplyViewModel` (`core/auto_reply.rs`), kabukta kurulur | `core/auto_reply.rs` |
+| `Startup`, `CanStartWithWindows`, `StartWithWindows`, `LoadStartupAsync()` | Aşama 7 (oturumla başlatma); kart `LinuxCards.start_at_login` ile gizli | `core/settings_page/tests.rs`: `start_at_login_is_hidden_without_a_service`; `postaci-app/src/lib.rs`: `settings_page::start_at_login_is_not_shown_yet` |
+| `MinimizeToTray`, `MonochromeTrayIcon` | tercih anahtarları (`app/settings/controls.rs`); davranış Aşama 7 (tepsi) | `postaci-app/src/lib.rs`: `settings_page::a_switch_says_on_or_off` |
+| `AlwaysShowRemoteImages`, `DarkMessageBodies`, `ShowNotifications`, `QuietHoursEnabled`, `QuietWeekends`, `QuietInMeetings`, `NotifyHighImportance`, `AttachmentReminder`, `ShowReminders`, `ShowSenderPhotos` | `UserPreferences` alanları, anahtar tablosu `app/settings/controls.rs` | `postaci-app/src/lib.rs`: `settings_page::a_switch_says_on_or_off`, `quiet_hours_are_off_while_notifications_are_off` |
+| `MarkAsReadIndex`, `IsDelayEnabled`, `MarkAsReadDelaySeconds` | `mark_as_read_index()`, `is_delay_enabled()`, `set_mark_as_read_delay()` | `core/settings_view_tests.rs`: `the_delay_box_takes_one_to_a_hundred_and_twenty`; `postaci-app/src/lib.rs`: `settings_page::the_delay_box_shows_only_for_after_a_delay` |
+| `RefreshIndex` | `refresh_index()` | `core/settings_view_tests.rs`: `an_unknown_refresh_interval_is_the_first_choice` |
+| `QuietStartTime`, `QuietEndTime`, `QuietHoursSummary` | `quiet_start()`, `quiet_end()`, `quiet_hours_summary()` | `core/settings_view_tests.rs`: `quiet_hours_show_off_or_their_range`, `quiet_times_are_stored_as_hours_and_minutes_and_default_when_unreadable` |
+| `SignatureHtml`, `SaveSignature()` | `save_signature()`; düzenleyici `EditorHost::signature()` (`app/compose/editor.rs`) | `core/settings_view_tests.rs`: `the_signature_is_saved_only_when_it_changed`; `postaci-app/src/compose/editor.rs`: `a_signature_picture_stays_in_the_text` |
+| `MeetingHosts` | `set_meeting_hosts()` | `postaci-app/src/lib.rs`: `settings_page::meeting_hosts_save_on_blur` |
+| `ThemeIndex`, `MessageDensityIndex`, `FolderDensityIndex`, `LanguageIndex` | `theme_index()`, `message_density_index()`, `folder_density_index()`, `language_index()`; Linux'a özgü `title_bar_index()` | `core/settings_view_tests.rs`: `indexes_write_their_preferences`, `the_title_bar_needs_a_restart` |
+| `UiFontChoice`, `UiTextScaleIndex`, `ReadingFontChoice`, `ReadingFontOverride`, `ReadingZoomIndex`, `ComposeFontChoice`, `ComposeFontSizeIndex` | aynı adlı okuyucu ve `set_` yazıcılar | `core/settings_view_tests.rs`: `font_choices_map_default_label_and_flag_restart_for_interface_changes` |
+| `InterfaceSummary`, `ReadingSummary`, `ComposeSummary`, `ZoomLabel()` | `interface_summary()`, `reading_summary()`, `compose_summary()`, `zoom_label()` | `core/settings_view_tests.rs`: `closed_cards_show_what_is_chosen`, `zoom_labels_follow_the_interface_language` |
+| `IsRestartNeeded`, `IsLanguageRestartNeeded` | `is_restart_needed()`, `is_language_restart_needed()`, Linux'a özgü `is_title_bar_restart_needed()` | `core/settings_view_tests.rs`: `the_title_bar_needs_a_restart`; `postaci-app/src/lib.rs`: `settings_page::the_language_restart_bar_shows_after_a_change`, `the_title_bar_restart_bar_shows_after_a_change` |
+| `RestartRequested`, `RestartCommand` | `restart()` → `SettingsNotice::RestartRequested`; `app/restart.rs` | `core/settings_view_tests.rs`: `a_failed_restart_is_told_until_closed` |
+| `AccountEmail`, `ServerUrl`, `AccountName`, `AccountDescription`, `GetAccountPhotoAsync()` | `account_email()`, `server_url()`, `account_name()`, `account_description()`; fotoğraf `Avatar` | `core/settings_view_tests.rs`: `the_accounts_initials_come_from_the_words_of_its_address`, `the_account_description_names_the_user_only_when_it_differs`; `postaci-app/src/lib.rs`: `settings_page::the_account_card_shows_address_and_description` |
+| `ShowPassword`, `HasSavedPassword`, `PasswordDescription`, `ForgetPasswordCommand` | `has_saved_password()`, `password_description()`, `forget_password()` | `core/settings_view_tests.rs`: `the_password_row_says_where_it_is_or_that_there_is_none`; `postaci-app/src/lib.rs`: `settings_page::delete_password_shows_only_when_saved` |
+| `ErrorMessage`, `InfoMessage` | `SettingsState.error_message`, `info_message`; `show_error()`, `dismiss_error()`, `dismiss_info()`; kayıt hatası `saver_error()` | `core/settings_view_tests.rs`: `the_save_error_is_the_savers`; `postaci-app/src/lib.rs`: `settings_page::the_save_error_bar_shows_only_with_text` |
+| `SignedOut`, `SignOutCommand` | `sign_out()` → `SettingsNotice::SignedOut`; kabuk `on_signed_out` | `core/settings_view_tests.rs`: `signing_out_forgets_the_password_and_says_so`; `postaci-app/src/lib.rs`: `shell_sign_out` |
+| `AppVersion` | `Settings_VersionFormat` ile `app/settings/about.rs` | `postaci-app/src/lib.rs`: `settings_page::about_shows_the_version` |
+| `AccountText.Description()`, `AccountText.NameFromAddress()` | `account_text::description()`, `name_from_address()` (`core/settings_view.rs`) | `core/settings_view_tests.rs`: `the_account_description_names_the_user_only_when_it_differs`, `the_accounts_initials_come_from_the_words_of_its_address` |
 
 ### `StatusKind.cs`
 
@@ -831,54 +870,54 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `Nothing_is_read_before_the_calendar_was_opened` | `core/calendar/view_model.rs`: `nothing_is_read_before_the_calendar_was_opened` |
 | `Only_changes_in_the_calendar_folder_concern_it` | `core/calendar/view_model.rs`: `only_changes_in_the_calendar_folder_concern_it` |
 
-### `ColorMathTests.cs` — Aşama 6 (ayarlar sayfası) — renk takımı düzenleyicisi
+### `ColorMathTests.cs` — tamam
 
 | C# testi | Rust karşılığı |
 |---|---|
-| `Contrast_known_pairs` | Aşama 6 (ayarlar sayfası) — renk takımı düzenleyicisi |
-| `Shades_keep_the_chosen_colors` | Aşama 6 (ayarlar sayfası) — renk takımı düzenleyicisi |
-| `Shades_are_ordered` | Aşama 6 (ayarlar sayfası) — renk takımı düzenleyicisi |
-| `Readability_thresholds` | Aşama 6 (ayarlar sayfası) — renk takımı düzenleyicisi |
-| `Status_colors_get_no_note` | Aşama 6 (ayarlar sayfası) — renk takımı düzenleyicisi |
-| `A_status_color_is_moved_only_as_far_as_it_takes_to_read` | Aşama 6 (ayarlar sayfası) — renk takımı düzenleyicisi |
-| `A_solid_badge_gets_the_text_color_that_reads_best` | Aşama 6 (ayarlar sayfası) — renk takımı düzenleyicisi |
+| `Contrast_known_pairs` | `core/theme/color_math.rs`: `contrast_known_pairs` |
+| `Shades_keep_the_chosen_colors` | WinUI'ye özgü (vurgu tonları); taşınmadı |
+| `Shades_are_ordered` | WinUI'ye özgü (vurgu tonları); taşınmadı |
+| `Readability_thresholds` | değişti: Linux anahtar çiftleri — `core/theme/color_math.rs`: `readability_thresholds`, `a_transparent_color_is_measured_over_its_background` |
+| `Status_colors_get_no_note` | `core/theme/color_math.rs`: `status_colors_get_no_note` |
+| `A_status_color_is_moved_only_as_far_as_it_takes_to_read` | WinUI'ye özgü (`ReadableOnPage`); Linux takımları kendi yazı renklerini taşır (Görev 3 kararı) |
+| `A_solid_badge_gets_the_text_color_that_reads_best` | WinUI'ye özgü (`TextOn`); Görev 3 kararı |
 
-### `ColorSetEditorTests.cs` — Aşama 6 (ayarlar sayfası)
-
-| C# testi | Rust karşılığı |
-|---|---|
-| `Starts_with_the_current_set_and_the_rows_in_key_order` | Aşama 6 (ayarlar sayfası) |
-| `Choosing_a_set_selects_it_and_stores_the_preference` | Aşama 6 (ayarlar sayfası) |
-| `Changing_a_built_in_selects_its_copy` | Aşama 6 (ayarlar sayfası) |
-| `Editing_the_copy_again_keeps_one_copy` | Aşama 6 (ayarlar sayfası) |
-| `The_same_color_changes_nothing` | Aşama 6 (ayarlar sayfası) |
-| `Import_error_names_the_key` | Aşama 6 (ayarlar sayfası) |
-| `Import_selects_the_new_set_and_clears_the_error` | Aşama 6 (ayarlar sayfası) |
-| `Delete_hidden_for_built_ins_and_returns_to_windows` | Aşama 6 (ayarlar sayfası) |
-| `Export_writes_the_selected_set` | Aşama 6 (ayarlar sayfası) |
-| `A_failed_save_is_an_error_not_a_crash` | Aşama 6 (ayarlar sayfası) |
-| `Notes_for_checked_keys_only` | Aşama 6 (ayarlar sayfası) |
-
-### `ColorSetLibraryTests.cs` — Aşama 6 (ayarlar sayfası)
+### `ColorSetEditorTests.cs` — tamam
 
 | C# testi | Rust karşılığı |
 |---|---|
-| `Built_ins_come_first_then_user_sets_by_name` | Aşama 6 (ayarlar sayfası) |
-| `Loads_user_sets_and_skips_broken_ones` | Aşama 6 (ayarlar sayfası) |
-| `A_missing_folder_is_only_the_built_ins` | Aşama 6 (ayarlar sayfası) |
-| `Select_unknown_falls_back_to_default` | Aşama 6 (ayarlar sayfası) |
-| `Select_raises_changed_only_on_a_change` | Aşama 6 (ayarlar sayfası) |
-| `Import_names_clash_with_numbers` | Aşama 6 (ayarlar sayfası) |
-| `Import_rejects_large_files_and_bad_sets` | Aşama 6 (ayarlar sayfası) |
-| `CleanName_trims_and_limits` | Aşama 6 (ayarlar sayfası) |
-| `Editing_a_built_in_makes_a_copy` | Aşama 6 (ayarlar sayfası) |
-| `Second_copy_is_numbered` | Aşama 6 (ayarlar sayfası) |
-| `Editing_a_user_set_saves_it_and_raises_changed` | Aşama 6 (ayarlar sayfası) |
-| `Delete_current_returns_to_default` | Aşama 6 (ayarlar sayfası) |
-| `Export_then_import_round_trips` | Aşama 6 (ayarlar sayfası) |
-| `File_names_are_safe` | Aşama 6 (ayarlar sayfası) |
+| `Starts_with_the_current_set_and_the_rows_in_key_order` | `core/theme/editor.rs`: `starts_with_the_current_set_and_the_rows_in_key_order` |
+| `Choosing_a_set_selects_it_and_stores_the_preference` | `core/theme/editor.rs`: `choosing_a_set_selects_it_and_stores_the_preference` |
+| `Changing_a_built_in_selects_its_copy` | `core/theme/editor.rs`: `changing_a_built_in_selects_its_copy` |
+| `Editing_the_copy_again_keeps_one_copy` | `core/theme/editor.rs`: `editing_the_copy_again_keeps_one_copy` |
+| `The_same_color_changes_nothing` | `core/theme/editor.rs`: `the_same_color_changes_nothing` |
+| `Import_error_names_the_key` | `core/theme/editor.rs`: `import_error_names_the_key` |
+| `Import_selects_the_new_set_and_clears_the_error` | `core/theme/editor.rs`: `import_selects_the_new_set_and_clears_the_error` |
+| `Delete_hidden_for_built_ins_and_returns_to_windows` | değişti: Buzul'a döner — `core/theme/editor.rs`: `delete_hidden_for_built_ins_and_returns_to_buzul` |
+| `Export_writes_the_selected_set` | `core/theme/editor.rs`: `export_writes_the_selected_set` |
+| `A_failed_save_is_an_error_not_a_crash` | `core/theme/editor.rs`: `a_failed_save_is_an_error_not_a_crash` |
+| `Notes_for_checked_keys_only` | `core/theme/editor.rs`: `notes_for_checked_keys_only`, `ratios_are_cut_to_one_decimal` |
 
-### `ColorSetTests.cs` — kısmen
+### `ColorSetLibraryTests.cs` — tamam
+
+| C# testi | Rust karşılığı |
+|---|---|
+| `Built_ins_come_first_then_user_sets_by_name` | `core/theme/library.rs`: `built_ins_come_first_then_user_sets_by_name` |
+| `Loads_user_sets_and_skips_broken_ones` | `core/theme/library.rs`: `loads_user_sets_and_skips_broken_ones` |
+| `A_missing_folder_is_only_the_built_ins` | `core/theme/library.rs`: `a_missing_folder_is_only_the_built_ins` |
+| `Select_unknown_falls_back_to_default` | `core/theme/library.rs`: `select_unknown_falls_back_to_default` |
+| `Select_raises_changed_only_on_a_change` | `core/theme/library.rs`: `select_changes_only_on_a_change` |
+| `Import_names_clash_with_numbers` | `core/theme/library.rs`: `import_names_clash_with_numbers` |
+| `Import_rejects_large_files_and_bad_sets` | `core/theme/library.rs`: `import_rejects_large_files_and_bad_sets` |
+| `CleanName_trims_and_limits` | `core/theme/library.rs`: `clean_name_trims_and_limits` |
+| `Editing_a_built_in_makes_a_copy` | `core/theme/library.rs`: `editing_a_built_in_makes_a_copy` |
+| `Second_copy_is_numbered` | `core/theme/library.rs`: `second_copy_is_numbered` |
+| `Editing_a_user_set_saves_it_and_raises_changed` | `core/theme/library.rs`: `editing_a_user_set_saves_it_and_changes_the_current` |
+| `Delete_current_returns_to_default` | `core/theme/library.rs`: `delete_current_returns_to_default` |
+| `Export_then_import_round_trips` | `core/theme/library.rs`: `export_then_import_round_trips` |
+| `File_names_are_safe` | `core/theme/library.rs`: `file_names_are_safe` |
+
+### `ColorSetTests.cs` — tamam
 
 | C# testi | Rust karşılığı |
 |---|---|
@@ -886,12 +925,12 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `The_default_set_keeps_todays_colors` | değişti: varsayılan Buzul — `core/theme.rs`: `the_built_in_sets_are_buzul_lagun_kehribar_grafit` |
 | `New_keys_fall_back_for_older_sets` | `core/theme.rs`: `a_palette_from_windows_with_only_nine_keys_opens` |
 | `Accent_is_optional` | `core/theme.rs`: `a_palette_from_windows_with_only_nine_keys_opens` (Görev 10 kararı: `accent: null` Buzul vurgusunu alır) |
-| `Accent_on_one_theme_only` | Aşama 6 (ayarlar sayfası) — Görev 10 kararı |
+| `Accent_on_one_theme_only` | `core/theme/mod.rs`: `accent_on_one_theme_only` |
 | `Bad_accent_names_its_key` | `core/theme.rs`: `a_bad_color_names_its_key` |
-| `Json_round_trips` | Aşama 6 (ayarlar sayfası) — Görev 10 kararı |
+| `Json_round_trips` | `core/theme/mod.rs`: `json_round_trips` |
 | `Built_ins_are_windows_then_postaci_blue` | değişti: Buzul, Lagün, Kehribar, Grafit — `core/theme.rs`: `the_built_in_sets_are_buzul_lagun_kehribar_grafit` |
 | `Postaci_blue_values` | değişti (Görev 10 kararı) — `core/theme.rs`: `shared_nine_keys_stay_rrggbb` |
-| `Keys_and_get_with` | Aşama 6 (ayarlar sayfası) — Görev 10 kararı |
+| `Keys_and_get_with` | `core/theme/mod.rs`: `keys_and_get_with` |
 | `A_partial_set_takes_the_rest_from_the_default` | `core/theme.rs`: `a_palette_from_windows_with_only_nine_keys_opens` |
 | `Unknown_keys_are_ignored` | `core/theme.rs`: `unknown_palette_keys_are_ignored` |
 | `A_bad_color_names_its_key` | `core/theme.rs`: `a_bad_color_names_its_key` |
@@ -929,11 +968,11 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `Someone_in_the_list_is_selected_there` | `core/contacts/view_model.rs`: `someone_in_the_list_is_selected_there` |
 | `Someone_else_is_looked_up_in_the_directory` | `core/contacts/view_model.rs`: `someone_else_is_looked_up_in_the_directory` |
 
-### `CurrentColorSetTests.cs` — Aşama 6 (ayarlar sayfası)
+### `CurrentColorSetTests.cs` — tamam
 
 | C# testi | Rust karşılığı |
 |---|---|
-| `Page_follows_the_current_set` | Aşama 6 (ayarlar sayfası) |
+| `Page_follows_the_current_set` | `postaci-app/src/lib.rs`: `theme_root::page_follows_the_current_set` |
 
 ### `DarkMessageTests.cs`
 
@@ -1092,7 +1131,7 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `Cc_and_Bcc_rows_show_when_chosen_or_filled` | `core/compose/view_model.rs`: `cc_and_bcc_rows_show_when_chosen_or_filled` |
 | `Pasted_pictures_become_inline_attachments` | `core/compose/html.rs`: `pasted_pictures_become_inline_attachments` |
 | `A_picture_is_attached_once_and_removed_from_the_draft_with_its_image` | `core/compose/view_model.rs`: `a_picture_is_attached_once_and_removed_from_the_draft_with_its_image` |
-| `Auto_reply_settings_are_read_and_written` | Aşama 6 (ayarlar sayfası) (EWS tarafı Aşama 1; bu aşamada şerit: `core/auto_reply.rs`: `turning_off_from_the_banner_disables_auto_reply_and_hides_the_banner`) |
+| `Auto_reply_settings_are_read_and_written` | `core/auto_reply.rs`: `loading_fills_the_form_as_plain_text`, `save_sends_state_times_html_and_audience`; EWS tarafı Aşama 1 |
 | `Scheduled_auto_reply_is_active_only_inside_its_window` | `core/auto_reply.rs`: `no_banner_when_replies_are_off_or_their_time_is_over` |
 | `Updating_a_meeting_notifies_attendees_and_keeps_body_unless_changed` | `postaci-ews/src/ops/calendar.rs`: `updating_a_meeting_notifies_attendees_and_keeps_body_unless_changed` |
 | `Moving_an_appointment_only_changes_start_and_end` | `postaci-ews/src/ops/calendar.rs`: `moving_an_appointment_only_changes_start_and_end` |
@@ -1152,7 +1191,7 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `Counts_pick_singular_or_plural` | `core/strings/mod.rs`: `a_count_picks_the_one_text_for_one` |
 | `Day_and_month_follow_the_culture_order` | `core/format/mail_format.rs`: `day_and_month_follow_the_culture_order` |
 | `A_span_of_days_names_a_shared_month_and_year_once` | `core/format/mail_format.rs`: `a_span_of_days_names_a_shared_month_and_year_once` |
-| `Changing_the_language_asks_for_a_restart` | Aşama 6 (ayarlar sayfası) |
+| `Changing_the_language_asks_for_a_restart` | `core/settings_view_tests.rs`: `an_unknown_language_is_the_system`; `postaci-app/src/lib.rs`: `settings_page::the_language_restart_bar_shows_after_a_change` |
 | `Standard_folders_use_the_interface_language_and_others_keep_the_server_name` | `core/mail/folders.rs`: `standard_folders_use_the_interface_language` |
 
 ### `LoginAuthChoiceTests.cs`
@@ -1400,28 +1439,28 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `A_move_can_be_undone` | `core/mail/actions.rs`: `a_move_can_be_undone` |
 | `A_delete_can_be_undone` | `core/mail/actions.rs`: `a_delete_can_be_undone` |
 
-### `SettingsPolishTests.cs` — Aşama 6 (ayarlar sayfası)
+### `SettingsPolishTests.cs` — tamam
 
 | C# testi | Rust karşılığı |
 |---|---|
-| `The_searched_words_are_marked_in_a_result_even_without_turkish_letters` | Aşama 6 (ayarlar sayfası) |
-| `Closed_cards_show_what_is_chosen` | Aşama 6 (ayarlar sayfası) |
-| `Quiet_hours_show_off_or_their_range` | Aşama 6 (ayarlar sayfası) |
-| `The_signature_is_saved_only_when_it_changed` | Aşama 6 (ayarlar sayfası) |
-| `The_password_row_says_where_it_is_or_that_there_is_none` | Aşama 6 (ayarlar sayfası) |
-| `The_accounts_initials_come_from_the_words_of_its_address` | Aşama 6 (ayarlar sayfası) |
-| `The_auto_reply_switch_does_not_repeat_on_or_off` | Aşama 6 (ayarlar sayfası) |
+| `The_searched_words_are_marked_in_a_result_even_without_turkish_letters` | `core/settings_page/tests.rs`: `the_searched_words_are_marked_in_a_result_even_without_turkish_letters` |
+| `Closed_cards_show_what_is_chosen` | `core/settings_view_tests.rs`: `closed_cards_show_what_is_chosen`; `postaci-app/src/lib.rs`: `settings_page::a_closed_expander_shows_its_value` |
+| `Quiet_hours_show_off_or_their_range` | `core/settings_view_tests.rs`: `quiet_hours_show_off_or_their_range` |
+| `The_signature_is_saved_only_when_it_changed` | `core/settings_view_tests.rs`: `the_signature_is_saved_only_when_it_changed` |
+| `The_password_row_says_where_it_is_or_that_there_is_none` | `core/settings_view_tests.rs`: `the_password_row_says_where_it_is_or_that_there_is_none` |
+| `The_accounts_initials_come_from_the_words_of_its_address` | `core/settings_view_tests.rs`: `the_accounts_initials_come_from_the_words_of_its_address` |
+| `The_auto_reply_switch_does_not_repeat_on_or_off` | `core/auto_reply.rs`: `the_auto_reply_switch_does_not_repeat_on_or_off` |
 
-### `SettingsSearchTests.cs` — Aşama 6 (ayarlar sayfası)
+### `SettingsSearchTests.cs` — tamam
 
 | C# testi | Rust karşılığı |
 |---|---|
-| `Matches_regardless_of_case_and_turkish_letters` | Aşama 6 (ayarlar sayfası) |
-| `A_match_in_the_description_counts` | Aşama 6 (ayarlar sayfası) |
-| `Every_word_must_appear` | Aşama 6 (ayarlar sayfası) |
-| `An_empty_query_matches_nothing` | Aşama 6 (ayarlar sayfası) |
-| `Missing_texts_are_skipped` | Aşama 6 (ayarlar sayfası) |
-| `Fold_maps_turkish_letters` | Aşama 6 (ayarlar sayfası) |
+| `Matches_regardless_of_case_and_turkish_letters` | `core/settings_page/tests.rs`: `matches_regardless_of_case_and_turkish_letters` |
+| `A_match_in_the_description_counts` | `core/settings_page/tests.rs`: `a_match_in_the_description_counts` |
+| `Every_word_must_appear` | `core/settings_page/tests.rs`: `every_word_must_appear` |
+| `An_empty_query_matches_nothing` | `core/settings_page/tests.rs`: `an_empty_query_matches_nothing` |
+| `Missing_texts_are_skipped` | `core/settings_page/tests.rs`: `missing_texts_are_skipped` |
+| `Fold_maps_turkish_letters` | `core/settings_page/tests.rs`: `fold_maps_turkish_letters` |
 
 ### `SpeedAndConnectionTests.cs`
 
@@ -1489,7 +1528,7 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | C# testi | Rust karşılığı |
 |---|---|
 | `Preferences_round_trip_through_settings_store` | `core/settings.rs`: `preferences_round_trip_with_enum_names` |
-| `Settings_changes_are_saved_immediately` | Aşama 6 (ayarlar sayfası) (bu aşamada değişen tercihler — klasör açıklığı, sütun genişliği, yakınlaştırma — değiştiği an kaydedilir; doğrudan test yok) |
+| `Settings_changes_are_saved_immediately` | `core/settings_view_tests.rs`: `indexes_write_their_preferences` (her değişiklik `PreferencesSaver`'a gider); `core/settings.rs`: `flush_writes_now` |
 | `New_message_starts_with_html_signature_or_converted_legacy_signature` | `core/compose/view_model.rs`: `new_message_starts_with_html_signature_or_converted_legacy_signature` |
 | `Week_range_starts_on_culture_first_day` | `core/format/groups.rs`: `a_us_week_starts_on_sunday` |
 | `Tray_and_startup_settings_are_applied_and_saved` | Aşama 7 (bildirim, oturumla başlatma) |

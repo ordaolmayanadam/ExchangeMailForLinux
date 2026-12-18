@@ -376,3 +376,61 @@ Kullanıcı uygulamayı WSL'de kendi parolasıyla açar. Yalnızca bu denetim i�
 | Otomatik yanıtı açık bir kişinin kartında yanıt başlığı ve metni görünüyor (varsa) | bekliyor |
 | Bir dağıtım listesinin kartı üyelerini sayıyla gösteriyor | bekliyor |
 | Yalnız sayılar, süreler ve sunucu sürümü not ediliyor | bekliyor |
+
+## Aşama 6: Ayarlar
+
+Gezinti şeridinin altındaki dişli Ayarlar sayfasını açar (`app/settings/`). Solda "Ayarlar" başlığı, arama kutusu ve sekiz bölüm (Posta, Takvim, Otomatik yanıtlar, Görünüm, Yazı tipleri, Uygulama, Hesap, Hakkında); sağda seçili bölümün kartları, `SettingsPage.xaml`'deki sırayla. Kart düzeni çekirdekte (`core/settings_page/layout.rs`), değerler `SettingsViewModel`'de (`core/settings_view.rs`). Her değişiklik hemen kaydedilir; kayıt hatası sayfanın üstünde bir şeritte görünür. Arayüz yazı tipi ve boyutu, dil ve başlık çubuğu yeniden başlatma ister: kartın üstünde "Yeniden başlat" şeridi çıkar, açık taslaklar önce kaydedilir.
+
+- **Arama:** Ctrl+E ya da kutuya yazmak. Türkçe harfler katlanır ("gorunum" Görünüm'ü bulur), bütün sözcükler aranır, en çok 12 sonuç. Sonuç bölümü açar, kartı (gerekiyorsa üst kartını açarak) görünür yapar ve odaklar. Kısayollar tuşlarıyla da bulunur.
+- **Otomatik yanıtlar:** sunucudan yüklenir; açma, zaman aralığı, iç ve dış yanıt, dış kitle. "Kaydet" yalnız değişiklik varken açılır; kaydedilmemiş değişiklik yazılır. Kaydedince posta sayfasındaki şerit güncellenir.
+- **Görünüm:** tema, renk takımı (kendi çizdiğimiz liste kutusu) ve takım düzenleyicisi: beş grupta açık ve koyu renk kutuları, renk seçici (onaltılık, masaüstü seçicisi, Linux anahtarlarında opaklık), okunabilirlik notu, içe ve dışa aktarma, silme. Hazır bir takımı düzenlemek onun kopyasını seçer. Ayrıca saydamlık, yoğunluklar, gönderen fotoğrafları, başlık çubuğu.
+- **Yazı tipleri:** arayüz, ileti okuma ve yazma için yazı tipi ve boyut, her birinin altında örnek. Liste `fc-list`'ten gelir.
+- **Hesap:** oturumu kapatma (parola anahtarlıktan silinir, açık yazma pencereleri kapanır, oturum açma sayfasına dönülür), kayıtlı parolayı silme, sunucu adresini kopyalama.
+- **Henüz yok:** oturumla başlatma kartı (Aşama 7'de servisle birlikte gelir); tepsiye küçültme ve tek renkli tepsi simgesi yalnız tercih olarak saklanır, davranışı Aşama 7'de.
+
+```bash
+cargo run -q -p postaci-app --example preview -- settings light /tmp/a.html appearance   # light|dark; mail|calendar|auto-replies|appearance|fonts|application|account|about
+cargo run -q -p postaci-app --example preview -- settings-search light /tmp/a.html       # "yazdir" araması
+cargo run -q -p postaci-app --example preview -- color-picker dark /tmp/a.html
+POSTACI_SET="Yüksek karşıtlık" cargo run -q -p postaci-app --example preview -- mail dark /tmp/a.html   # başka bir hazır takımla
+cargo run -q -p postaci-app --example settings_probe
+python3 tools/gen-strings.py --source-git <C# deposu> --commit 96d1e71                   # metinleri yeniden üretir
+```
+
+### Gerçek pencere denetimi (`--demo`, Fedora KDE)
+
+2026-12-18, bu makinede başsız bir KWin (`kwin_wayland --virtual`) üstünde, `settings_probe` ile; art arda üç koşuda 12/12, çıkış 0. Sınama kendi geçici ayar klasörüyle (`POSTACI_HOME`) çalışır, kullanıcının ayarlarına dokunmaz. Aynı ağaçta `contacts_probe` 12/12, `calendar_probe` 21/21, `compose_probe` 14/14, `editor_probe` 5/5.
+
+| Adım | Sonuç |
+|---|---|
+| Posta sayfası açılıyor | geçti (`the_mail_page_opens`) |
+| Şeritteki dişli Ayarlar'ı Posta bölümüyle açıyor | geçti (`rail_opens_settings`) |
+| Bölüm listesinden Takvim ve Hakkında'ya geçiliyor | geçti (`sections_switch`) |
+| Ctrl+E arama kutusunu odaklıyor; "gorunum" sonucu Görünüm'ü açıyor | geçti (`ctrl_e_searches_and_opens_appearance`) |
+| Sessiz saatler açılır kartı açılıyor, saat seçicileri görünüyor | geçti (`quiet_hours_expander_opens`); kaybolan bir JS yanıtı çift tıklayıp kartı kapatıyordu, sınama bekleme ile tıklamayı ayırdı |
+| Tema Koyu olunca pencere koyulaşıyor | geçti (`dark_theme_darkens_the_window`) |
+| Renk takımı seçince `--accent` değişiyor | geçti (`choosing_a_set_changes_the_accent`) |
+| Hazır takımda bir rengi değiştirmek kopyasını seçiyor | geçti (`editing_a_built_in_selects_its_copy`) |
+| Saydamlık kapanınca paneller düz renk | geçti (`transparency_off_makes_panels_solid`) |
+| Otomatik yanıt açılıp kaydedilince posta sayfasında şerit çıkıyor | geçti (`auto_reply_save_shows_the_banner`) |
+| İmza yazılınca "Kaydedildi" görünüyor | geçti (`the_signature_says_saved`) |
+| Klavye kısayolları kartı bütün gruplarla açılıyor | geçti (`the_shortcut_list_opens`) |
+
+### Görsel denetim
+
+Önizlemeler (sekiz bölüm açık ve koyu, arama, renk seçici; Görünüm ve posta sayfası bir de Yüksek karşıtlık takımıyla) 1000 px genişlikte `SettingsPage.xaml` ve tasarım belgesiyle karşılaştırıldı. Başsız KWin ekran yakalamayı desteklemediği için önizleme HTML'leri ağ işleri kapalı, geçici profilli başsız Chrome'da PNG'ye çevrildi; WebKitGTK'deki görünümü pencere sınamaları denetler. Bulunanlar: grup başlığı olmayan bölümlerde başlıkla ilk kart arasında boşluk yoktu (düzeltildi); kısayol listesinde seçenekler arasında Windows'taki gibi "veya" kullanıldı, plana eklenen "ya da" metni kaldırıldı.
+
+### Aşama 6 gerçek sunucu denetimi
+
+Kullanıcı uygulamayı kendi parolasıyla açar (`cargo run -p postaci-app --release`). Otomatik yanıt yalnız bu denetim için ve kısa süreliğine açılır, sonunda kapatılır; metne kişisel bilgi yazılmaz. Ekran görüntüsü alınmaz; her satıra yalnızca geçti/kaldı ve süre yazılır. Bir adım kalırsa önce kırmızı bir testle gösterilip düzeltilir.
+
+| Adım | Sonuç |
+|---|---|
+| Ayarlar > Otomatik yanıtlar sunucudaki durumu gösteriyor (Outlook'takiyle aynı) | bekliyor |
+| Otomatik yanıt açılıp iç yanıt yazılarak kaydediliyor; Outlook (ya da OWA) açık görüyor | bekliyor |
+| Zaman aralığı ve dış yanıt (yalnız kişilerime) kaydediliyor; yeniden açınca aynı | bekliyor |
+| Posta sayfasındaki şeritten kapatılıyor; Ayarlar'da anahtar kapalı | bekliyor |
+| Oturumu kapat: oturum açma sayfasına dönülüyor, yeniden açınca posta kutusu geliyor | bekliyor |
+| Kayıtlı parolayı sil: KWallet'te (Cüzdan Yöneticisi) Postacı kaydı kalmıyor, sonraki açılışta parola soruluyor | bekliyor |
+| Arayüz boyutunu değiştirip "Yeniden başlat": uygulama kapanıp aynı hesapla açılıyor, açık taslak kaydedilmiş | bekliyor |
+| Yalnız geçti/kaldı ve süreler not ediliyor | bekliyor |
