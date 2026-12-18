@@ -19,6 +19,7 @@ pub mod preferences;
 pub mod session;
 pub mod settings;
 pub mod settings_page;
+pub mod settings_view;
 pub mod strings;
 pub mod theme;
 

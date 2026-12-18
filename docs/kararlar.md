@@ -138,3 +138,6 @@ Plan: docs/superpowers/plans/2026-12-18-asama-6-ayarlar.md
 - Task 6: Ruling: icons are Lucide names already in icons.rs, chosen per Segoe glyph (e.g. E7ED quiet hours → moon, E765 shortcuts → keyboard); none added — adding one needs Lucide's paths, which would be a download — cost: a few icons are near matches.
 - Task 6: Ruling: SearchResult also carries `shortcut: Option<usize>` (the row's place in the flattened list) and ShortcutEntry carries `separator` ("/" for → ←, as C#) — the page scrolls to the row and draws the separator — cost: none.
 - Task 6: Ruling: the About card has no header key (its title is app_info::NAME, a literal in XAML); the index uses the name, so "postacı" finds it — cost: none.
+- Task 7: Ruling: the tests live in settings_view_tests.rs (#[path]) — the module is long and the tests are a third of it — cost: none.
+- Task 7: Ruling: SettingsState also carries has_saved_password; dismiss_info() and saver_error() are added for the page's bars — the page needs to close the success bar and watch the saver's error — cost: none.
+- Task 7: Ruling: no "PropertyChanged" list as in C#: the page redraws on any change of the preferences model, so summaries and restart bars follow by themselves — cost: none.
