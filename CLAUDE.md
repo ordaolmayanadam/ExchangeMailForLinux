@@ -1,0 +1,129 @@
+# Postacı (Linux): Claude Code çalışma notu
+
+Bu proje 2026-12-18'de Windows'taki geliştirme makinesinden (WSL 2) ofisteki Fedora 45 KDE makinesine devredildi. Önceki oturumların kalıcı belleği yanında gelmedi; bilinmesi gerekenler burada. Ayrıntı için önce README, sonra aşağıda adı geçen belgeler okunur.
+
+## Proje
+
+- **Ne:** Postacı'nın Linux sürümü. Postacı, şirket içi Exchange Server'a EWS ile bağlanan bir posta, takvim ve kişiler uygulaması; Windows sürümü WinUI 3 ve .NET ile yazılmış. Bu depo onu Rust ve Dioxus 0.7 (masaüstü, WebKitGTK) ile yeniden yazıyor.
+- **Yapı:** Cargo çalışma alanı, edition 2024. Crate'ler:
+  - `postaci-ews`: EWS istemcisi.
+  - `postaci-core`: görünüm modelleri ve metinler; Dioxus'a bağlı değil.
+  - `postaci-demo`: Exchange'siz örnek posta kutusu (`--demo`).
+  - `postaci-app`: arayüz.
+- **Doğruluk kaynağı Windows sürümünün güncel kaynağıdır:** C# deposu `ExchangeMail`, dal `deneme/duzen`, commit `96d1e71`.
+  - Ekranlar için `.xaml` ve ViewModel'ler, metinler için `ExchangeMail.Core/Localization/Strings.resx` okunur, örneğin `git -C <yol> show 96d1e71:<dosya>`.
+  - Bu makinede C# deposunun nerede olduğu bilinmiyor; gerekince kullanıcıya sorulur.
+  - Mağaza görüntüleri ve README resimleri eskidir, kullanılmaz.
+  - WinUI denetimlerinin XAML'de yazmayan yerleşik davranışları da taşınır (ör. jeton kutusundaki ✕ ve Backspace ile silme).
+- **Kullanıcının kararları:**
+  - İşlevler ve ekran yerleşimleri Windows'la aynı; görünüm farklı ("Buzul": yumuşak geçişli zemin üstünde buzlu cam paneller).
+  - Seçili öğenin solunda vurgu çizgisi yok; seçim yalnız zeminle gösterilir.
+  - Bütün renk paleti değiştirilebilir, açık ve koyu temada.
+  - Uygulama kendi başlık çubuğunu çizer; sistem başlık çubuğu bir seçenektir.
+  - Kerberos ve tek oturum açma yok; NTLM (kanal bağlamayla) ya da Basic.
+  - İlk sürüm ancak Windows'la tam eşlikte çıkar; arada yalnız posta içeren bir sürüm yok.
+
+## Durum
+
+- **Aşama 0–5 bitti** (posta, yazma, takvim, kişiler). Aşama 5 [PR #10](https://github.com/ordaolmayanadam/ExchangeMailForLinux/pull/10)'da (`asama-5` dalı); kullanıcının birleştirmesini bekliyor.
+- **Sırada:**
+  - Aşama 6: Ayarlar sayfası; otomatik yanıt düzenleme ve renk takımı düzenleyicisi dahil.
+  - Aşama 7: masaüstü uyumu; bildirimler, tepsi, oturumla başlatma ve yazdırma.
+  - Aşama 8: paketleme.
+- **Kalanlar:** `docs/core-eslesme.md`'de "Aşama 6", "Aşama 7" yazan satırlar C# tarafında henüz karşılığı olmayanları listeler.
+- **Gerçek sunucu denetimi:** Aşama 2–5'in kontrol listeleri `docs/gelistirme.md`'de "bekliyor" duruyor. Bunları kullanıcı kendi hesabıyla, kendi parolasıyla yapar; satırlara yalnız geçti/kaldı, süre, sayı ve sunucu sürümü yazılır.
+- **Gerçek masaüstü:** uygulama şimdiye dek yalnız WSLg'de çalıştı. Bu makine ilk gerçek masaüstü (KDE Plasma, Wayland). Fareyle ve klavyeyle yapılan etkileşimler, sürükleyip bırakma, pencere düğmeleri, KWallet ve yazı tipleri burada ilk kez denenecek. Bulunan her hata önce kırmızı bir testle gösterilir.
+- **Kurulum:** paket yok; `tools/fedora-kur.sh` kaynaktan derleyip `~/.local/bin` altına kurar (`docs/kurulum.md`).
+- **Kararlar:** planı uygularken verilen kararlar ve ertelenen küçük bulgular `docs/kararlar.md`'de.
+
+## Belgeler
+
+| Belge | İçerik |
+|---|---|
+| `docs/superpowers/specs/2026-12-10-postaci-linux-design.md` | Ana tasarım; aşamalar, mimari, görünüm |
+| `docs/superpowers/specs/*-design.md` | Aşama tasarımları |
+| `docs/superpowers/plans/*.md` | Aşama planları |
+| `docs/core-eslesme.md`, `docs/ews-eslesme.md` | C# üye ve testlerinin Rust karşılıkları |
+| `docs/gelistirme.md` | Ortam; her aşamanın pencere denetimi tablosu ve sunucu kontrol listesi |
+| `mockups/posta-buzul.html` | Onaylanmış görsel taslak |
+
+## Çalışma biçimi
+
+- **Dil ve kapanış:**
+  - Kullanıcıyla Türkçe konuşulur.
+  - Kullanıcı çoğu zaman uzaktan izler. Kapanış mesajı ne yapıldığını ve neyin kaldığını ya da denenmediğini açıkça söyler.
+  - Soru varsa en sonda, seçenekleriyle birlikte tek kısa cümleyle sorulur.
+- **Her aşamada aynı yol:**
+  1. Tasarım konuşması.
+  2. `docs/superpowers/specs/` altına tasarım belgesi, kullanıcının onayı.
+  3. `docs/superpowers/plans/` altına plan, kullanıcının onayı.
+  4. Uygulama. Kullanıcı şimdiye dek "tek oturumda uygula" seçti: görevler bu oturumda, her biri TDD ile.
+  5. Taze bir gözden geçirici ile bütün dalın son incelemesi.
+  6. Önemli bulgular için tek düzeltme turu; her düzeltme kırmızıdan yeşile.
+  7. Belgeler: `core-eslesme.md` satırları, `gelistirme.md` aşama bölümü, README satırı.
+  8. PR.
+- **Testler:**
+  - Önce test yazılır ve kırmızı görülür.
+  - Testler ağa hiç çıkmaz: sahte taşıyıcı ya da 127.0.0.1.
+  - Her PR'dan önce `cargo test --workspace --all-targets` ve `cargo clippy --workspace --all-targets -- -D warnings` temiz olmalı. CI de bu ikisini çalıştırır.
+- **Git ve GitHub:**
+  - Her aşama kendi dalında (`asama-N`); main'e doğrudan commit yok.
+  - Commit mesajları Türkçe; sonunda oturumun verdiği Co-Authored-By satırı olur.
+  - PR açıklaması Claude Code satırıyla biter.
+  - PR'ları kullanıcı birleştirir; Claude birleştirmez, otomatik birleştirmeyi açmaz.
+- **İzin gerekenler:**
+  - Yeni crate ya da herhangi bir dosya indirmek.
+  - Kabukla dosya silmek (`rm -rf` yok).
+- **Süreç durdurma:** yalnız Claude'un başlattığı süreçler, PID ile durdurulur.
+
+## Güvenlik ve gizlilik
+
+- **Parolalar:** kullanıcı kendisi girer: sudo, Exchange, `gh auth login`. Claude parola girmez.
+- **Kilitlenme:** parola reddedilirse yeniden denenmez; hesap kilitlenebilir.
+- **Gerçek hesapla çalışırken:**
+  - İleti içeriği, adres ya da konu günlüğe yazılmaz.
+  - Ekran görüntüsü alınmaz, fikstür yapılmaz.
+  - Görsel denetim yalnız `--demo` ile yapılır.
+- **Gerçek hesaba yazma:** yalnız denetim için açılan öğelerde ve kişinin kendine gönderdiği postada. `ews-check` içinde `set_auto_reply` yazılmaz.
+- **Günlük:** yalnız işlem adı, HTTP durumu ve süre ya da hata türü yazılır.
+- **Ağ:** TLS doğrulaması hiç kapatılmaz. Telemetri yok; çalışırken internetten bir şey yüklenmez.
+- **Kişisel bilgiler:** kullanıcının adresi, şirketin alan adı ve kullanıcı adı belgelere, commit'lere ya da dış hizmetlere yazılmaz.
+- **Gerçek Postacı:** Windows'taki gerçek Postacı ya da "Postacı Dev" açılmaz, ekran görüntüsü alınmaz. Tek örnekli çalışır ve gerçek posta kutusunu gösterir.
+
+## Kod kuralları
+
+- **Renkler:**
+  - Her renk bir palet anahtarından gelir (CSS'te `var(--anahtar)`); uygulama kodunda ya da CSS'te düz renk yazılmaz.
+  - Tek istisna `compose::html::TEXT_COLORS`.
+  - Bir kütüphane testi stil dosyasında renk olmadığını denetler.
+- **Görünüm modelleri:**
+  - `postaci-core`'da `Model<S>` (oku / güncelle / abone ol) kullanılır.
+  - Görünüm modelleri `Arc<Inner>` üstünde `Clone`'dur.
+  - Arayüzdeki `Shared<T>` işaretçiyle karşılaştırılır.
+- **Metinler:** `crates/postaci-core/src/strings/generated.rs` elle düzenlenmez. Windows'un `Strings.resx` dosyalarından `tools/gen-strings.ps1` (PowerShell 7) ile üretilir. Linux'a özgü metinler `crates/postaci-core/strings/Linux*.resx`'te.
+- **Dioxus tuzakları:**
+  - rsx'te `&'static str` beklenen bir özelliğe verilen `if` ifadesi String olur; değer önce bir değişkende hesaplanır.
+  - Seçimli öznitelik `Option` ile verilir; `None` olunca hiç yazılmaz.
+- **SSR testleri:**
+  - Biçim: `VirtualDom::new_with_props(...)`, ardından `dom.rebuild_in_place()` ve `dioxus_ssr::render(&dom)`, `#[tokio::test]` içinde.
+  - Çoğu `crates/postaci-app/src/lib.rs` altındaki test modüllerinde.
+
+## Komutlar
+
+```bash
+cargo test --workspace --all-targets
+cargo clippy --workspace --all-targets -- -D warnings
+cargo run -p postaci-app --release -- --demo                 # örnek posta kutusu
+cargo run -p postaci-app --release                           # gerçek hesap (kullanıcı açar)
+cargo run -q -p postaci-app --example contacts_probe         # 12 denetim
+cargo run -q -p postaci-app --example calendar_probe         # 21 denetim
+cargo run -q -p postaci-app --example compose_probe          # 14 denetim
+cargo run -q -p postaci-app --example editor_probe
+cargo run -q -p postaci-app --example preview -- contacts light out.html   # sayfayı durağan HTML'e çizer
+cargo run -p postaci-ews --example ews-check --release       # gerçek sunucu, yalnız okuma (kullanıcı çalıştırır)
+```
+
+- **Pencere sınamaları (`*_probe`):** gerçek WebKitGTK penceresini demo posta kutusuyla açar, her denetim için bir satır yazar ve hepsi geçerse 0 ile çıkar. Bir ekran ister. Açılan pencere ekranda görünür; kullanıcı o sırada başka işle meşgulse önce sorulur.
+- **Kararsız sınama:** pencere sınamalarında JS yanıtı ara sıra kaybolabilir. Bir denetim kararsızsa sınama sağlamlaştırılır (ör. durumu ikinci kez sormak), uygulama kodu değil. Değişiklikten sonra sınama art arda üç kez yeşil olmalı.
+- **`tools/wsl-*.sh`:** yalnız eski Windows/WSL ortamı içindi; bu makinede gerekmez.
+- **WebKit DMA-BUF:** uygulama DMA-BUF çizimini yalnız WSL'de kendiliğinden kapatır.

@@ -1,0 +1,119 @@
+# Uygulama sırasında verilen kararlar
+
+Planı uygularken plan ile tasarım belgesi arasında ya da plan ile kod arasında çıkan çelişkilerde verilen kararlar ve son incelemede ertelenen küçük bulgular. Her satır: karar, nedeni, yanlışsa bedeli. Aşama 1, 2, 3 ve 4a'nın defterleri aşama bitince silinmişti; onların kararları tasarım belgelerinde ve PR açıklamalarında.
+
+## 2026-12-10-asama-0-deneme
+
+Plan: docs/superpowers/plans/2026-12-10-asama-0-deneme.md
+
+- Task 1: Ruling: added tools/wsl-run.sh (not in plan) — wsl.exe expands $VARS before bash -c, so a runner script sets PATH/CARGO_TARGET_DIR — none if wrong.
+- Task 3: Ruling: auth::next treats 500 after credentials as Done (SOAP fault body), and 200 on Probe as Done — EWS returns faults with 500; anonymous access is impossible in practice — none.
+- Task 4: Ruling: rustls ring provider with #[allow(deprecated)] — avoids aws-lc-rs C build in the spike; ring lacks post-quantum KEX only — production picks provider in Stage 1.
+- Task 4: Ruling: --check-epa runs only after the main (CBT) handshake succeeded — an EPA refusal must not be mistaken for, or add to, bad-password attempts — one extra auth on the account.
+- Task 5: Ruling: built and tested on Windows (MSVC, WebView2) while WSL WebKitGTK packages wait for sudo — user is away and asked to keep coding — WebKitGTK-specific issues (blur cost, DMABUF, drag/resize under WSLg) surface only at Task 7 WSLg run.
+- Task 5: Ruling: rss_mb has a cfg(windows) K32GetProcessMemoryInfo branch beside the Linux VmRSS one — needed for the test to run on Windows — none.
+- Task 5: Ruling: TitleBar takes children (Saydam/Düz, Açık/Koyu buttons live in the titlebar) and CSS is include_str'd into with_custom_head instead of asset!() — no dx bundler needed, nothing loaded from the internet — none.
+- Task 5: Ruling: rss_mb measures only the host process; WebKit/WebView2 render in child processes, so Task 7 must sum the process tree — memory target judged on the tree.
+- Task 6: Ruling: list row pitch 78 px (mockup .it offsetHeight 77 + 1 px margin, measured in mockup) instead of plan's 76 — plan said to measure — none; tests keep the plan's 76 values since row_h is a parameter.
+- Task 6: Ruling: <base target="_self"> instead of "_blank" — Dioxus 0.7.10 never sets wry's new_window_req_handler, so on WebKitGTK target=_blank clicks do nothing; sub-frame navigations reach Dioxus's navigation handler, which hands http(s)/mailto to webbrowser::open (xdg-open on Linux) and cancels. Sample message keeps one explicit target=_blank link to show the gap — production must strip targets in the sanitizer or patch dioxus-desktop to expose new_window_req_handler.
+- Task 6: Ruling: link-handler call is observed with BROWSER=echo (webbrowser crate honours $BROWSER) instead of our own println — Dioxus consumes http(s) URLs before the user navigation handler — none.
+- Task 6: Ruling: added --liste/--govde/--koyu/--duz/--kaydir flags — screenshots and fps runs without input (computer-use not approvable remotely) — none.
+
+## 2026-12-14-asama-4b-takvim-yazma
+
+Plan: docs/superpowers/plans/2026-12-14-asama-4b-takvim-yazma.md
+
+- Task 1: Ruling: form tests were written in the same step as the code, so no RED was seen; four deliberate breakages (half-hour rounding, all-day last day, off-step times, times_changed) each failed their tests (5 FAILED) — cost if wrong: a test that cannot fail would go unnoticed.
+- Task 3: Ruling: snap_move holds the days to the columns shown, which C# `Snap` does not (it could move an event into a week not on screen) — the plan's Review Focus 3 asks for it — cost if wrong: a drag past the last column can no longer move an event into next week.
+- Task 3: Ruling: a press counts as a drag from 4 px on (C# `Abs(d) < 4` is a click); the plan's test line `(-4, 4)` as a click was corrected to C# — cost if wrong: none.
+- Task 4: Ruling: RED, testler uygulamadan sonra yazıldığı için transport.rs geçici olarak stash'e alınarak görüldü (6 FAILED, 52 geçti) — aynı kanıt, sıra farklı — bedel: yok. Uygunluk testindeki çift kilit (aynı ifadede iki mailbox() kilidi) testte düzeltildi.
+- Task 5: Ruling: update ayrıntıyı yalnız load yeniden okumadıysa okur (C# her zaman okur) — load değişen seçili etkinliği zaten okuyor, ikinci GetItem gereksiz — bedel: yok denecek kadar az; listede görünmeyen değişiklik (gövde) yine okunur.
+- Task 5: Ruling: taşıma/boyut değiştirme sayfanın tek işini (begin_action) soru sorulmadan önce alır — C#'ta kilit yok; çift sürükleme iki istek göndermesin — bedel: soru açıkken başka yazma bekler (yalnız redraws artar).
+- Task 5: Ruling: "g" biçimi için mail_format::date_time eklendi (taşıma sorusundaki tarih-saat) — plan biçimin adını verip işlevi tanımlamıyordu — bedel: yok.
+- Task 5: Ruling: availability boş kullanıcı adresini göndermez (C# gönderir) — boş adres sunucuda hata satırı olur — bedel: yok.
+- Task 6: Ruling: RecipientBox'ın kaynağı Rc<dyn RecipientSource> değil Shared<dyn RecipientSource> (Arc, işaretçi eşitliği) — Dioxus prop'ları PartialEq ister, Rc<dyn> değildir; uygulamada zaten Shared var — bedel: yok.
+- Task 6: Ruling: aynı commit'te Task 1'in form.rs'indeki `% != 0` WSL clippy'sinin istediği is_multiple_of'a çevrildi — clippy -D warnings Görev 12'nin koşulu — bedel: yok.
+- Task 7: Ruling: parse_day kültürün kısa tarihini ve ay adlı tarihini okur (tr dışında en-GB/en-US da) — kutu kültürün biçimini gösteriyor, geri okuyabilmeli — bedel: yok.
+- Task 7: Ruling: DateBox'ta "bugün" halkası sistem saatinden (Local::now), oturum saatinden değil — bileşen imzasında oturum yok — bedel: demo'nun sabit saatinde halka gerçek bugünde durur, yalnız görsel.
+- Task 7: Ruling: uygulama CSS/step_month testleri bileşenle aynı adımda yazıldı, RED görülmedi (planın RED adımı yalnız parse_day için) — bedel: bu iki testin düşebildiği kanıtlanmadı.
+- Task 8: Ruling: EditorRequest::Edit(Box<CalendarDetail>) (plan: Edit(CalendarDetail)) — clippy large_enum_variant -D warnings — bedel: yok.
+- Task 8: Ruling: kaydetme başarısızsa sayfanın hata metni diyaloğun hata şeridine de yazılır (plan: yalnız sayfanın şeridi) — şerit diyaloğun arkasında perdede kalıyor — bedel: aynı hata iki yerde.
+- Task 8: Ruling: "Durumum" seçeneklerindeki renkli kare açılır listenin yanında seçili durumu gösterir; listenin içindeki seçeneklerde kare yok — yerel select seçeneğe öğe koyamaz — bedel: açık listede renkler görünmez.
+- Task 8: Ruling: Enter'ı tüketen alıcı kutusu (öneri seçimi, hap yapma) artık olayı yukarı geçirmez (stop_propagation) — diyalogda Enter birincil düğmedir; yazma penceresinde üstte Enter dinleyen yok — bedel: yok (compose_probe 14/14).
+- Task 8: Ruling: perdeye tıklamak diyaloğu kapatmaz (yalnız İptal/Esc) — tasarım "Kapatma: İptal ya da Esc"; yazılanlar kaybolmasın — bedel: yok.
+- Task 8: Ruling: Uygunluğu göster düğmesi bu görevde devre dışı yer tutucu — plan "yalnız yer tutar" — bedel: yok (Görev 9 doldurur).
+- Task 9: Ruling: çizelge formu bir use_effect ile izler; karşılaştırma son okumanın istendiği gün/katılımcılarla (C#: son başarılı okumanınkiyle) — okuma sürerken yapılan her tuş vuruşu yeni okuma başlatmasın — bedel: yok.
+- Task 10: Ruling: basışın bloktaki yüksekliği JS ile (clientY − blok üstü) ölçülür, sonra on_resize_edge — Dioxus element_coordinates alt öğeye (konu metni) göre — bedel: yok.
+- Task 10: Ruling: gün sütununun genişliği basışta JS'ten eşzamansız gelir; gelmeden yapılan sürükleme 0 gün sayar — bedel: ilk milisaniyelerde gün aşırı hızlı sürükleme aynı günde kalır.
+- Task 10: Ruling: alt şeritteki ns-resize imleci CSS ile (.blk-edge), C#'taki gibi pointermove'da hesaplanmaz — bedel: yok.
+- Task 10: Ruling: bırakılan blok yazma bitene kadar bırakıldığı yerde tutulur (held); sürüklemeden sonra gelen tıklama seçmez (C# gibi) — bedel: yok.
+- Task 10: Ruling: set_dragging mod.rs yerine grid.rs'teki Chip'ten çağrılır — bedel: yok.
+- Task 11: Ruling: AppointmentDialog'a önizleme için iki seçmeli prop (show_availability, error) — SSR'de tıklanamıyor, uygunluk ve hata şeridi başka yoldan çizilemez — bedel: uygulamanın hiç vermediği iki prop.
+- Task 11: Ruling: önizlemede "availability" görünümü Kampanya toplantısının düzenleyicisi (katılımcıları olsun diye), yeni etkinlik değil — bedel: yok.
+- Task 11: Ruling: hata şeridi XAML'deki gibi formun dibinde, göründüğünde görünüme kaydırılır — dipte görünmüyordu — bedel: yok.
+- Task 11: Ruling: tarih kutusu day_month_year yerine kısa tarihi gösterir (yeni short_day; plan day_month_year diyordu) — XAML'de CalendarDatePicker DateFormat vermiyor, yani kısa tarih; uzun biçim İngilizcede 150 px'e sığmıyordu. Test: the_date_box_shows_the_short_date RED→GREEN — bedel: Türkçede "14 Aralık 2026" yerine "14.12.2026".
+- Task 11: Ruling: sınamanın temizliği yalnız ayrıntıda kendi etkinliği açıkken siler ve bir denetim olarak raporlanır (the_probe_event_is_deleted) — ilk koşuda yanlış seçimle seriyi silmeye kalkıyordu — bedel: yok.
+- Final: Ruling: Cancel/Esc/Kaydet locked while the dialog's own save is in flight, without its own RED (same family as fix 2; the demo can't hold a request open long enough to press İptal) — cost if wrong: on a hung server the dialog stays until the request times out
+- Final: Ruling: detail delete and meeting response run outside the pane's scope (spawn_forever) — the slow-server probe's cleanup failed because closing the detail cancelled the delete's reload — cost if wrong: a task finishes after its pane is gone (harmless writes to the view model)
+- Final: Ruling: day width comes from the first day column's onresize, the resize edge from the edge strip's own pointerdown, instead of the async capture reply — under latency the reply raced the first move (1 of 3 runs flaky) — cost if wrong: before the first resize event, a cross-day drag counts 0 days (as the earlier ruling)
+- Final: minor (deferred) — closed in passing by fix 2: resize vs move is now decided at the press
+- Final: minor (deferred): Enter on a mistyped date saves with the old date
+- Final: minor (deferred): no pointercancel/blur cancel of a drag
+- Final: minor (deferred): an availability band outside 07–20 has 0 width (C# keeps 2 px)
+- Final: minor (deferred): a save can copy a stale page error into the dialog
+- Final: minor (deferred): demo series update copies only subject/location/times
+- Final: minor (deferred): stale availability rows and band after a failed re-read
+- Final: Ruling: 5-minute resize on events under 15 min kept — C# parity — cost: a sub-quarter event can't snap to quarters by resize
+- Final: Ruling: a 0-minute reminder becomes 5 on edit kept — C# parity (ReminderOptions has no 0) — cost: an edited event reminds 5 min early when it didn't before
+- Final: Ruling: all-day events in another time zone get their times rewritten on save kept — C# parity — cost: an all-day event made elsewhere may shift a day for others
+- Final: Ruling: optional attendees not handled — out of 4b scope (C# dialog has one attendee box) — cost: optional attendees added in Outlook become required on save
+- Final: Ruling: availability re-read on every attendee keystroke kept — C# FollowForm does the same; generation drops stale answers — cost: more GetUserAvailability calls while typing
+- Final: Ruling: detail.rs component-scoped spawn predates 4a — its delete/respond now spawn_forever (see above); select stays scoped (a newer select supersedes it) — cost: none expected
+- Final: Ruling: a drag before the width arrives counts 0 days — existing ruling, now narrower (width measured on resize) — cost: as above
+- Final: Ruling: the "today" ring follows the system clock — existing ruling — cost: a wrong system clock marks the wrong day
+
+## 2026-12-14-asama-5-kisiler
+
+Plan: docs/superpowers/plans/2026-12-14-asama-5-kisiler.md
+
+- Task 1: Ruling: compare_text is a method on Culture plus a free compare_text() for the culture in use (plan named only the free function) — the group sort and tests need a chosen culture — cost: none.
+- Task 1: Ruling: ContactInfo derives Default (postaci-ews) so tests build contacts briefly — cost: none.
+- Task 2: Ruling: the plan's directory_lookup_asks_for_all_properties_by_exact_address / external_addresses_have_no_directory_entry already exist as EWS tests in postaci-ews; the card's own is an_outside_address_says_it_is_not_in_the_directory (only ResolveNames goes) — no duplicate — cost: none.
+- Task 2: Ruling: PersonCardState gains automatic_reply_until (local time on the session clock) and shown_members() (groups first, then name, at most 100 as PersonCard.cs) — the title needs the session's zone, and the member order is a rule, so core — cost: none.
+- Task 3: Ruling: ContactsViewModel also has notices() with ContactsNotice::PasswordRefused (as the calendar) and shows Mail_PasswordRefused — the plan named no password handling; without it a refused password on this page would only show an error while mail and calendar ask again — cost: one extra shell subscription in Task 8.
+- Task 3: Ruling: split_name is pub in view_model (add_to_contacts uses it; Task 4's form reuses it) — cost: none.
+- Task 3: Ruling: the C# directory tests ran on the demo; core tests here use FakeEwsServer with the same expectations (demo ones come in Task 5) — cost: none.
+- Task 4: Ruling: MainViewModel::show_error(String) already existed (mail/connection.rs); not added again, no test for it — cost: none.
+- Task 4: Ruling: ContactForm::title() returns &'static str (plan said String) — the text is a fixed resx string — cost: none.
+- Task 5: Ruling: the demo had no ExpandDL answer (the plan listed it as existing); added expand_list over mailbox.groups — the list card needs members — cost: none.
+- Task 5: Ruling: the directory search (ResolveNames) finds the colleagues and the list as in C# DemoEwsHandler, not the two outside contacts (the plan said "ve kişileri"; the source wins: outsiders are not in the GAL) — cost: none.
+- Task 5: Ruling: DemoContact also keeps given_name/surname (the plan's struct had id, person, company) — the editor writes them and the edit dialog reads them back — cost: none.
+- Task 5: Ruling: the plan's "a colleague's chain is ≥3 levels" does not hold for the demo data (deepest chain is 1: Burak → Elif); the test asserts the real chain ["Elif Yıldız"] rather than changing the C#-matched people — cost: the probe's "manager in the card opens their card" uses that one level.
+- Task 6: Ruling: the reading pane's recipient line is its own component, mail::header::RecipientLinks (people, id), so reading_pane::each_recipient_is_a_link_and_long_lists_end_in_more renders it without a whole MainViewModel/MessageDetailViewModel — cost: none.
+- Task 6: Ruling: DirectoryPerson (postaci-ews) derives Default, for the card's tests — cost: none.
+- Task 6: Ruling: the shell's CardLayer has actions: None until Task 7 wires mail/file/schedule — cost: none (same branch).
+- Task 6: Ruling: the floating layer (placement under the name, flip above, Esc/outside click, focus back) is JS + DOM and SSR cannot run it; it is checked live in Task 10's contacts_probe — cost: a placement bug shows only there.
+- Task 7: Ruling: the dialog's move is an EditorLayer { calendar } component (calendar/appointment.rs) that ShellView renders; the plan's shell::the_event_dialog_opens_on_the_mail_page tests it under a mail-page stand-in (module shell_editor, since lib.rs already had a mod editor) rather than the whole ShellView, which needs a live session, watcher and poll — cost: none (ShellView only places it).
+- Task 7: Ruling: the preview example still draws AppointmentDialog itself and its CalendarPage has no Editor (New/Ctrl+N do nothing there) — it only takes pictures — cost: none.
+- Task 8: Ruling: the page's SSR tests fill ContactsState directly instead of loading it through DemoTransport (postaci-demo is an optional feature of the app; the demo's contacts are tested in postaci-demo) — cost: none.
+- Task 8: Ruling: shortcuts::contacts (ContactsCommand: Ctrl+N, Ctrl+Z outside text, ↑/↓ in the list) — a role=listbox needs arrow keys, C#'s ListView had them — cost: none.
+- Task 8: Ruling: UndoBar is generic (offer, on_undo) for mail and contacts; the calendar keeps its own bar, which has a close button the others never had — cost: none.
+- Task 8: Ruling: "Yeni kişi", Ctrl+N and Düzenle set the page's ContactDialogFor signal; the dialog itself is drawn in Task 9 — cost: none (same branch).
+- Task 9: Ruling: a new contact saved while the directory is shown switches the page to Kişilerim first (C# OnNewContact sets SourceIndex = 0 before CreateAsync); the design's "Kişilerimdeysek liste yeniden yüklenir" reads as the reload, and the source wins — cost: none.
+- Task 9: Ruling: a failed save shows the page's error text in the dialog's strip too (the view model's fail() sets the page error; the design asks for both) — cost: none.
+- Task 9: Ruling: .dialog.ctd is 508 px wide: 460 px of fields plus the dialogs' 24 px sides — cost: none.
+- Task 10: Ruling: the probe check is a_new_contact_is_saved_and_listed, not "…and_selected": the spec (and C# CreateAsync) only reloads the list after a new contact, it selects nothing — cost: a check renamed; if selection is wanted it is a core change.
+- Task 10: Ruling: the card's three buttons did not fit on one line in 440 px (449 px); .pc-actions .btn padding 0 10px makes them fit, as the spec asks; the probe checks it (offsetTop equal) — cost: none.
+- Task 10: Ruling: ContactDialog takes an optional `error` prop to open with, for the preview's error look (as AppointmentDialog does); SSR test a_save_error_shows_in_the_strip — cost: none.
+- Task 10: Ruling: the search text stays when switching between Kişilerim and the directory (C# keeps SearchText too); the probe clears it itself — cost: none.
+- Task 10: Ruling: floating card placement is checked live in contacts_probe (inside the window, above or below the name, buttons on one line) — closes the Task 6 note — cost: none.
+- Task 11: Ruling: GetAccountPersonAsync has no member of its own: the account's name comes from load_account_name and its photo from the session's DirectoryPhotos (already in the folder pane); the mapping row names both tests — cost: none.
+- Task 11: Ruling: added ContactsViewModel.cs and PersonCardViewModel.cs member sections to core-eslesme.md (as CalendarViewModel got in 4a), beyond the "Aşama 5" rows the brief names — cost: none.
+- Task 11: Ruling: the real-server check list is written as "bekliyor"; it runs only with the user's own password, as in 4a/4b — cost: none.
+- Final: Ruling: re-graded minor 5 (a stale "Daha fazla yükle" answer moving the paging offset) to Important — the user silently misses up to 100 contacts — cost: none.
+- Final: Ruling: re-graded minor 6 (the contact dialog not giving the focus back) to Important — keyboard users lose Ctrl+Z and arrows after every save — cost: none.
+- Final: minor (deferred): aria-activedescendant="" is emitted with nothing selected, and the "Daha fazla yükle" button sits inside role=listbox (list.rs).
+- Final: minor (deferred): each card open adds a ResizeObserver that is never disconnected; after tabbing out and opening another name two observers can move the card.
+- Final: Ruling: Ctrl+1/2/3 inside the open card switch the page under it while the card stays — C# Flyout behaviour unverified; the card closes on any click outside — cost: a card left over a new page until Esc/click.
+- Final: Ruling: a refused password seen only by the card shows the card's error and does not ask for the password again — the pages ask on their own next load; matches the card's scope in the spec — cost: one extra failed lookup before the prompt.
+- Final: Ruling: delete/add_to_contacts/show_person run in page-scoped spawns; a page switch mid-call can cut them off — narrow window, not reproduced; left — cost: an Undo offer or a selection lost on a page switch within ~a second.
