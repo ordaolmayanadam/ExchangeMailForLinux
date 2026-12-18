@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Texts of the Linux version that differ from the Windows version's Strings.resx, or that it lacks: they name
-     Linux's parts (the system keyring) instead of Windows'. tools/gen-strings.ps1 lays these over Strings.resx. -->
+     Linux's parts (the system keyring) instead of Windows'. tools/gen-strings.py lays these over Strings.resx. -->
 <root>
   <data name="Login_PasswordRequired" xml:space="preserve"><value>Parolanızı girin.</value></data>
   <data name="Login_RememberPasswordHint" xml:space="preserve"><value>Bu bilgisayarda, sistem anahtarlığında saklanır.</value></data>
@@ -16,4 +16,52 @@
   <data name="Search_Go" xml:space="preserve"><value>Ara</value></data>
   <data name="Common_MoreOptions" xml:space="preserve"><value>Diğer seçenekler</value></data>
   <data name="Mail_MessageBody" xml:space="preserve"><value>İleti gövdesi</value></data>
+  <data name="Settings_UseWindowsSetting" xml:space="preserve"><value>Sistem ayarını kullan</value></data>
+  <data name="Settings_NotificationsHint" xml:space="preserve"><value>Gelen kutusuna yeni ileti düştüğünde masaüstü bildirimi gösterilir. Okunmamış sayısı görev çubuğu simgesinde görünür.</value></data>
+  <data name="Settings_MonochromeTrayIconHint" xml:space="preserve"><value>Tepsi simgesi masaüstünün kendi simgeleri gibi tek renkli olur ve panelin açık ya da koyu rengine uyar. Kapalıyken Postacı'nın renkli simgesi görünür.</value></data>
+  <data name="Settings_PasswordSavedHint" xml:space="preserve"><value>Bu bilgisayarda, sistem anahtarlığında (Secret Service) saklanıyor. Oturumu kapatınca da silinir.</value></data>
+  <data name="Settings_StartWithWindows" xml:space="preserve"><value>Oturum açılışında başlat</value></data>
+  <data name="Settings_StartWithWindowsHint" xml:space="preserve"><value>Masaüstüne giriş yaptığınızda Postacı sistem tepsisinde başlar ve kayıtlı hesapla bağlanır.</value></data>
+  <data name="Settings_ColorUseWindowsAccent" xml:space="preserve"><value>Varsayılan vurguyu kullan</value></data>
+  <data name="Settings_ColorWindowsAccent" xml:space="preserve"><value>Varsayılan vurgu</value></data>
+  <data name="Settings_LinuxTransparentPanels" xml:space="preserve"><value>Saydam paneller</value></data>
+  <data name="Settings_LinuxTransparentPanelsHint" xml:space="preserve"><value>Paneller buzlu cam gibi arkalarındaki zemini gösterir. Kapalıyken düz boyanır; bulanıklığın yavaş olduğu ekran kartlarında işe yarar.</value></data>
+  <data name="Settings_LinuxTitleBar" xml:space="preserve"><value>Pencere başlığı</value></data>
+  <data name="Settings_LinuxTitleBarHint" xml:space="preserve"><value>Başlık çubuğunu ve pencere düğmelerini Postacı mı, masaüstü mü çizsin.</value></data>
+  <data name="Settings_LinuxTitleBarOwn" xml:space="preserve"><value>Postacı'nın başlık çubuğu</value></data>
+  <data name="Settings_LinuxTitleBarSystem" xml:space="preserve"><value>Masaüstünün başlık çubuğu</value></data>
+  <data name="Settings_LinuxTitleBarRestartNeeded" xml:space="preserve"><value>Pencere başlığı değişikliği uygulama yeniden başlatılınca görünür.</value></data>
+  <data name="Settings_LinuxColorGroupShared" xml:space="preserve"><value>Windows sürümüyle ortak</value></data>
+  <data name="Settings_LinuxColorGroupBackground" xml:space="preserve"><value>Zemin ve paneller</value></data>
+  <data name="Settings_LinuxColorGroupText" xml:space="preserve"><value>Yazı ve çizgiler</value></data>
+  <data name="Settings_LinuxColorGroupAccent" xml:space="preserve"><value>Vurgu</value></data>
+  <data name="Settings_LinuxColorGroupState" xml:space="preserve"><value>Durumlar</value></data>
+  <data name="Settings_LinuxColor_bgBase" xml:space="preserve"><value>Pencere zemini</value></data>
+  <data name="Settings_LinuxColor_bgA" xml:space="preserve"><value>Zemin geçişi 1</value></data>
+  <data name="Settings_LinuxColor_bgB" xml:space="preserve"><value>Zemin geçişi 2</value></data>
+  <data name="Settings_LinuxColor_bgC" xml:space="preserve"><value>Zemin geçişi 3</value></data>
+  <data name="Settings_LinuxColor_panel" xml:space="preserve"><value>Panel (saydam)</value></data>
+  <data name="Settings_LinuxColor_panelSolid" xml:space="preserve"><value>Panel (düz)</value></data>
+  <data name="Settings_LinuxColor_panelEdge" xml:space="preserve"><value>Panel kenarı</value></data>
+  <data name="Settings_LinuxColor_field" xml:space="preserve"><value>Giriş alanı</value></data>
+  <data name="Settings_LinuxColor_text" xml:space="preserve"><value>Yazı</value></data>
+  <data name="Settings_LinuxColor_muted" xml:space="preserve"><value>Soluk yazı</value></data>
+  <data name="Settings_LinuxColor_icon" xml:space="preserve"><value>Simge</value></data>
+  <data name="Settings_LinuxColor_line" xml:space="preserve"><value>Çizgi</value></data>
+  <data name="Settings_LinuxColor_onAccent" xml:space="preserve"><value>Vurgu üstündeki yazı</value></data>
+  <data name="Settings_LinuxColor_accentSoft" xml:space="preserve"><value>Hafif vurgu</value></data>
+  <data name="Settings_LinuxColor_accentText" xml:space="preserve"><value>Vurgu renginde yazı</value></data>
+  <data name="Settings_LinuxColor_hover" xml:space="preserve"><value>Üzerine gelince</value></data>
+  <data name="Settings_LinuxColor_selection" xml:space="preserve"><value>Seçim</value></data>
+  <data name="Settings_LinuxColor_unread" xml:space="preserve"><value>Okunmamış</value></data>
+  <data name="Settings_LinuxColor_unreadSoft" xml:space="preserve"><value>Hafif okunmamış</value></data>
+  <data name="Settings_LinuxColor_messageText" xml:space="preserve"><value>İleti yazısı</value></data>
+  <data name="Settings_LinuxColor_success" xml:space="preserve"><value>Başarı</value></data>
+  <data name="Settings_LinuxColor_warningBackground" xml:space="preserve"><value>Uyarı zemini</value></data>
+  <data name="Settings_LinuxColor_warningText" xml:space="preserve"><value>Uyarı yazısı</value></data>
+  <data name="Settings_LinuxColorOpacity" xml:space="preserve"><value>Opaklık</value></data>
+  <data name="Settings_LinuxColorDesktopPicker" xml:space="preserve"><value>Masaüstünün renk seçicisi</value></data>
+  <data name="Settings_LinuxColorSamplePanel" xml:space="preserve"><value>Örnek panel</value></data>
+  <data name="Settings_LinuxRestartFailed" xml:space="preserve"><value>Uygulama yeniden başlatılamadı: {0}</value></data>
+  <data name="Settings_LinuxShortcutOr" xml:space="preserve"><value>ya da</value></data>
 </root>

@@ -100,7 +100,7 @@ Bu proje 2026-12-18'de Windows'taki geliştirme makinesinden (WSL 2) ofisteki Fe
   - `postaci-core`'da `Model<S>` (oku / güncelle / abone ol) kullanılır.
   - Görünüm modelleri `Arc<Inner>` üstünde `Clone`'dur.
   - Arayüzdeki `Shared<T>` işaretçiyle karşılaştırılır.
-- **Metinler:** `crates/postaci-core/src/strings/generated.rs` elle düzenlenmez. Windows'un `Strings.resx` dosyalarından `tools/gen-strings.ps1` (PowerShell 7) ile üretilir. Linux'a özgü metinler `crates/postaci-core/strings/Linux*.resx`'te.
+- **Metinler:** `crates/postaci-core/src/strings/generated.rs` elle düzenlenmez. Windows'un `Strings.resx` dosyalarından `tools/gen-strings.py` ile üretilir: `python3 tools/gen-strings.py --source-git <C# deposu> --commit 96d1e71`. Linux'a özgü metinler `crates/postaci-core/strings/Linux*.resx`'te.
 - **Dioxus tuzakları:**
   - rsx'te `&'static str` beklenen bir özelliğe verilen `if` ifadesi String olur; değer önce bir değişkende hesaplanır.
   - Seçimli öznitelik `Option` ile verilir; `None` olunca hiç yazılmaz.

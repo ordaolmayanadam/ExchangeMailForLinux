@@ -15,4 +15,52 @@
   <data name="Search_Go" xml:space="preserve"><value>Search</value></data>
   <data name="Common_MoreOptions" xml:space="preserve"><value>More options</value></data>
   <data name="Mail_MessageBody" xml:space="preserve"><value>Message body</value></data>
+  <data name="Settings_UseWindowsSetting" xml:space="preserve"><value>Use system setting</value></data>
+  <data name="Settings_NotificationsHint" xml:space="preserve"><value>A desktop notification is shown when a new message arrives in the inbox. The unread count appears on the taskbar icon.</value></data>
+  <data name="Settings_MonochromeTrayIconHint" xml:space="preserve"><value>The tray icon is in one color like the desktop's own icons and follows the panel's light or dark color. When off, Postacı's colored icon shows.</value></data>
+  <data name="Settings_PasswordSavedHint" xml:space="preserve"><value>Saved on this computer in the system keyring (Secret Service). Signing out deletes it too.</value></data>
+  <data name="Settings_StartWithWindows" xml:space="preserve"><value>Start at sign-in</value></data>
+  <data name="Settings_StartWithWindowsHint" xml:space="preserve"><value>When you sign in to the desktop, Postacı starts in the system tray and connects with the saved account.</value></data>
+  <data name="Settings_ColorUseWindowsAccent" xml:space="preserve"><value>Use the default accent</value></data>
+  <data name="Settings_ColorWindowsAccent" xml:space="preserve"><value>Default accent</value></data>
+  <data name="Settings_LinuxTransparentPanels" xml:space="preserve"><value>Transparent panels</value></data>
+  <data name="Settings_LinuxTransparentPanelsHint" xml:space="preserve"><value>Panels show the background behind them like frosted glass. When off they are painted solid, which helps on graphics cards where the blur is slow.</value></data>
+  <data name="Settings_LinuxTitleBar" xml:space="preserve"><value>Window title bar</value></data>
+  <data name="Settings_LinuxTitleBarHint" xml:space="preserve"><value>Whether Postacı or the desktop draws the title bar and the window buttons.</value></data>
+  <data name="Settings_LinuxTitleBarOwn" xml:space="preserve"><value>Postacı's title bar</value></data>
+  <data name="Settings_LinuxTitleBarSystem" xml:space="preserve"><value>The desktop's title bar</value></data>
+  <data name="Settings_LinuxTitleBarRestartNeeded" xml:space="preserve"><value>The title bar change appears after the app restarts.</value></data>
+  <data name="Settings_LinuxColorGroupShared" xml:space="preserve"><value>Shared with the Windows version</value></data>
+  <data name="Settings_LinuxColorGroupBackground" xml:space="preserve"><value>Background and panels</value></data>
+  <data name="Settings_LinuxColorGroupText" xml:space="preserve"><value>Text and lines</value></data>
+  <data name="Settings_LinuxColorGroupAccent" xml:space="preserve"><value>Accent</value></data>
+  <data name="Settings_LinuxColorGroupState" xml:space="preserve"><value>States</value></data>
+  <data name="Settings_LinuxColor_bgBase" xml:space="preserve"><value>Window background</value></data>
+  <data name="Settings_LinuxColor_bgA" xml:space="preserve"><value>Background blend 1</value></data>
+  <data name="Settings_LinuxColor_bgB" xml:space="preserve"><value>Background blend 2</value></data>
+  <data name="Settings_LinuxColor_bgC" xml:space="preserve"><value>Background blend 3</value></data>
+  <data name="Settings_LinuxColor_panel" xml:space="preserve"><value>Panel (translucent)</value></data>
+  <data name="Settings_LinuxColor_panelSolid" xml:space="preserve"><value>Panel (solid)</value></data>
+  <data name="Settings_LinuxColor_panelEdge" xml:space="preserve"><value>Panel edge</value></data>
+  <data name="Settings_LinuxColor_field" xml:space="preserve"><value>Input field</value></data>
+  <data name="Settings_LinuxColor_text" xml:space="preserve"><value>Text</value></data>
+  <data name="Settings_LinuxColor_muted" xml:space="preserve"><value>Muted text</value></data>
+  <data name="Settings_LinuxColor_icon" xml:space="preserve"><value>Icon</value></data>
+  <data name="Settings_LinuxColor_line" xml:space="preserve"><value>Line</value></data>
+  <data name="Settings_LinuxColor_onAccent" xml:space="preserve"><value>Text on accent</value></data>
+  <data name="Settings_LinuxColor_accentSoft" xml:space="preserve"><value>Soft accent</value></data>
+  <data name="Settings_LinuxColor_accentText" xml:space="preserve"><value>Accent text</value></data>
+  <data name="Settings_LinuxColor_hover" xml:space="preserve"><value>Hover</value></data>
+  <data name="Settings_LinuxColor_selection" xml:space="preserve"><value>Selection</value></data>
+  <data name="Settings_LinuxColor_unread" xml:space="preserve"><value>Unread</value></data>
+  <data name="Settings_LinuxColor_unreadSoft" xml:space="preserve"><value>Soft unread</value></data>
+  <data name="Settings_LinuxColor_messageText" xml:space="preserve"><value>Message text</value></data>
+  <data name="Settings_LinuxColor_success" xml:space="preserve"><value>Success</value></data>
+  <data name="Settings_LinuxColor_warningBackground" xml:space="preserve"><value>Warning background</value></data>
+  <data name="Settings_LinuxColor_warningText" xml:space="preserve"><value>Warning text</value></data>
+  <data name="Settings_LinuxColorOpacity" xml:space="preserve"><value>Opacity</value></data>
+  <data name="Settings_LinuxColorDesktopPicker" xml:space="preserve"><value>Desktop color picker</value></data>
+  <data name="Settings_LinuxColorSamplePanel" xml:space="preserve"><value>Sample panel</value></data>
+  <data name="Settings_LinuxRestartFailed" xml:space="preserve"><value>The app could not be restarted: {0}</value></data>
+  <data name="Settings_LinuxShortcutOr" xml:space="preserve"><value>or</value></data>
 </root>
