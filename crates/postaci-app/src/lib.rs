@@ -8,6 +8,7 @@ pub mod compose;
 pub mod contacts;
 pub mod desktop;
 pub mod font;
+pub mod font_list;
 pub mod icons;
 pub mod pages;
 pub mod restart;
@@ -1434,6 +1435,67 @@ mod tests {
             assert!(!save_button(&html).contains("disabled"));
             assert!(html.contains(text(S::AutoReply_Unsaved)));
             assert!(card(&html, CardId::InternalReply).contains("Yıllık izindeyim."));
+        }
+
+        #[tokio::test]
+        async fn appearance_has_the_linux_cards_after_the_color_set() {
+            let html = render(Some(Section::Appearance));
+            let at = |id: CardId| html.find(&format!("id=\"card-{id:?}\"")).unwrap_or_else(|| panic!("{id:?}"));
+            assert!(at(CardId::Theme) < at(CardId::ColorSet));
+            assert!(at(CardId::ColorSet) < at(CardId::TransparentPanels));
+            assert!(at(CardId::TransparentPanels) < at(CardId::TitleBar));
+            assert!(at(CardId::TitleBar) < at(CardId::DarkBodies));
+            assert!(card(&html, CardId::TransparentPanels).contains("aria-checked=\"true\""), "on by default");
+            assert!(card(&html, CardId::TitleBar).contains(&text(S::Settings_LinuxTitleBarOwn).replace('\'', "&#39;")));
+        }
+
+        #[tokio::test]
+        async fn the_title_bar_restart_bar_shows_after_a_change() {
+            let p = props(None);
+            assert!(!render_with(p.clone(), Some(Section::Appearance)).contains(text(S::Settings_LinuxTitleBarRestartNeeded)));
+            p.settings.set_title_bar_index(1);
+            let html = render_with(p, Some(Section::Appearance));
+            let bar = &html[html.find(text(S::Settings_LinuxTitleBarRestartNeeded)).expect("the bar")..];
+            assert!(bar[..bar.find("</div>").unwrap()].contains(text(S::Settings_RestartNow)) || bar.contains(text(S::Settings_RestartNow)));
+            assert!(html.find(text(S::Settings_LinuxTitleBarRestartNeeded)).unwrap() < html.find("id=\"card-DarkBodies\"").unwrap(), "under its card");
+        }
+
+        #[tokio::test]
+        async fn the_language_restart_bar_shows_after_a_change() {
+            let p = props(None);
+            assert!(!render_with(p.clone(), Some(Section::Appearance)).contains(text(S::Settings_LanguageRestartNeeded)));
+            let other = if p.settings.language_index() == 2 { 1 } else { 2 };
+            p.settings.set_language_index(other);
+            assert!(render_with(p, Some(Section::Appearance)).contains(text(S::Settings_LanguageRestartNeeded)));
+        }
+
+        #[tokio::test]
+        async fn fonts_show_their_summaries() {
+            let p = props_with(None, Arc::new(MemoryCredentialStore::default()), |p| {
+                p.reading_font_family = "Noto Serif".into();
+                p.reading_zoom = 125;
+            });
+            let (interface, reading, compose) = (p.settings.interface_summary(), p.settings.reading_summary(), p.settings.compose_summary());
+            let html = render_with(p, Some(Section::Fonts));
+            assert!(reading.contains("Noto Serif"), "{reading}");
+            for (id, summary) in [(CardId::Interface, interface), (CardId::Reading, reading), (CardId::Compose, compose)] {
+                assert!(card(&html, id).contains(&format!("class=\"sum\">{summary}<")), "{id:?}: {summary}");
+            }
+        }
+
+        #[tokio::test]
+        async fn the_interface_sample_takes_the_chosen_font() {
+            let p = props_with(None, Arc::new(MemoryCredentialStore::default()), |p| {
+                p.ui_font_family = "Noto Sans".into();
+                p.compose_font_size = 14;
+            });
+            let html = render_open(p, Section::Fonts, &[CardId::Interface, CardId::Reading, CardId::Compose]);
+            let sample = card(&html, CardId::InterfaceSample);
+            assert!(sample.contains("Noto Sans") && sample.contains("font-size:14px"), "{sample}");
+            assert!(sample.contains(text(S::Settings_SampleSender)) && sample.contains(text(S::Settings_SampleSubject)) && sample.contains("14:30"));
+            assert!(card(&html, CardId::ReadingSample).contains(text(S::Settings_ReadingSample)));
+            let compose = card(&html, CardId::ComposeSample);
+            assert!(compose.contains(text(S::Settings_ComposeSample)) && compose.contains("font-size:18.7px"), "{compose}");
         }
 
         #[tokio::test]

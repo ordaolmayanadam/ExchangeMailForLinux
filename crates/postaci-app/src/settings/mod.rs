@@ -9,6 +9,7 @@ pub mod calendar;
 pub mod cards;
 pub mod controls;
 pub mod extra;
+pub mod fonts;
 pub mod mail;
 pub mod search;
 

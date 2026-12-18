@@ -1114,16 +1114,16 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `The_empty_reading_pane_says_what_waits_in_the_folder` | `core/mail/list.rs`: `the_empty_reading_pane_says_what_waits_in_the_folder` |
 | `The_outbox_has_an_envelope_with_an_arrow` | XAML'e özgü (Segoe simgesi) |
 
-### `FontSettingsTests.cs` — Aşama 6 (ayarlar sayfası)
+### `FontSettingsTests.cs` — tamam
 
 | C# testi | Rust karşılığı |
 |---|---|
-| `Reading_preferences_set_default_font_and_zoom_in_head` | Aşama 6 (ayarlar sayfası) |
-| `Reading_override_forces_font_on_all_elements_and_defaults_change_nothing` | Aşama 6 (ayarlar sayfası) |
-| `Font_names_cannot_break_out_of_css` | Aşama 6 (ayarlar sayfası) |
-| `Plain_text_messages_inherit_the_reading_font` | Aşama 6 (ayarlar sayfası) |
-| `New_messages_are_wrapped_in_the_compose_font` | Aşama 6 (ayarlar sayfası) |
-| `Font_choices_map_default_label_and_flag_restart_for_interface_changes` | Aşama 6 (ayarlar sayfası) |
+| `Reading_preferences_set_default_font_and_zoom_in_head` | `core/message_html.rs`: `the_reading_font_and_zoom_apply` |
+| `Reading_override_forces_font_on_all_elements_and_defaults_change_nothing` | `core/message_html.rs`: `reading_override_forces_font_on_all_elements_and_defaults_change_nothing` |
+| `Font_names_cannot_break_out_of_css` | `core/compose/html.rs`: `font_names_cannot_break_out_of_css` |
+| `Plain_text_messages_inherit_the_reading_font` | `core/message_html.rs`: `a_plain_text_body_is_shown_as_written` |
+| `New_messages_are_wrapped_in_the_compose_font` | `core/compose/view_model.rs`: `new_messages_are_wrapped_in_the_compose_font` |
+| `Font_choices_map_default_label_and_flag_restart_for_interface_changes` | `core/settings_view_tests.rs`: `font_choices_map_default_label_and_flag_restart_for_interface_changes` |
 
 ### `HelperTests.cs` — kısmen
 

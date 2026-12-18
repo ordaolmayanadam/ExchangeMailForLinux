@@ -146,9 +146,7 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
         let vm = Shared(Arc::new(SettingsViewModel::new(session.0.clone(), credentials, Vec::new(), saver.error().clone())));
         let filled = vm.clone();
         spawn(async move {
-            if let Ok(fonts) = tokio::task::spawn_blocking(postaci_core::settings_view::fonts::installed).await {
-                filled.set_fonts(fonts);
-            }
+            filled.set_fonts(crate::font_list::installed().await);
         });
         vm
     });

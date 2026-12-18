@@ -719,3 +719,8 @@ kbd.key{font:inherit;font-size:calc(11.5px*var(--ui-scale,1));min-width:22px;tex
 .link-btn{color:var(--accent-text);font-size:calc(13.5px*var(--ui-scale,1));padding:4px 6px;border-radius:6px}
 .link-btn:hover{background:var(--hover)}
 .ar-save{display:flex;align-items:center;gap:12px;margin:12px 0 4px}
+.font-sample{border:1px solid var(--line);border-radius:var(--ir);color:var(--text)}
+.row-sample{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:12px;align-items:start;padding:10px 12px;background:var(--panel-solid);max-width:420px}
+.row-sample-text{display:flex;flex-direction:column;min-width:0}
+.row-sample-text span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.page-sample{padding:12px 14px;background:var(--message-background);color:var(--message-text);line-height:1.5}
