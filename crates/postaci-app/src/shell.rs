@@ -32,6 +32,10 @@ use postaci_core::preferences::UserPreferences;
 use postaci_core::session::MailSession;
 use postaci_core::paths::color_sets_dir;
 use postaci_core::settings::PreferenceSaver;
+use postaci_core::settings_page::layout::Section;
+use postaci_core::settings_view::{SettingsNotice, SettingsViewModel};
+use postaci_core::theme::editor::ColorSetEditor;
+use crate::settings::{SettingsPage, SettingsUi};
 use postaci_core::theme::library::ColorSetLibrary;
 use postaci_core::strings::{fmt, text, S};
 use postaci_ews::model::MailboxAddress;
@@ -135,8 +139,24 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
     let auto_reply = use_hook(|| Shared(Arc::new(AutoReplyViewModel::new(session.0.clone()))));
     let calendar = use_hook(|| Shared(Arc::new(CalendarViewModel::new(session.0.clone()))));
     let contacts = use_hook(|| Shared(Arc::new(ContactsViewModel::new(session.0.clone()))));
+    let saver = use_context::<Shared<PreferenceSaver>>();
+    let settings = use_hook(|| {
+        let credentials = crate::session::credentials(&Startup::get().args);
+        // The installed fonts come from fontconfig, which can take a while the first time: the lists fill when it answers.
+        let vm = Shared(Arc::new(SettingsViewModel::new(session.0.clone(), credentials, Vec::new(), saver.error().clone())));
+        let filled = vm.clone();
+        spawn(async move {
+            if let Ok(fonts) = tokio::task::spawn_blocking(postaci_core::settings_view::fonts::installed).await {
+                filled.set_fonts(fonts);
+            }
+        });
+        vm
+    });
+    let colors = use_hook(|| Shared(Arc::new(ColorSetEditor::new(session.color_sets.clone(), session.preferences.clone()))));
+    // The settings page keeps its section and open cards while another page is shown.
+    use_context_provider(|| SettingsUi::starting_at(Section::Mail));
     let mut page = use_signal(|| Page::Mail);
-    let mut nav_open = use_signal(|| false);
+    let nav_open = use_signal(|| false);
     // Names on every page open their card here, over the page; its buttons write, send files or set up a meeting.
     use_context_provider(|| CardHost(Signal::new(None)));
     let photos = use_hook(|| Shared(Arc::new(session.photos.clone())));
@@ -144,6 +164,7 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
     let editor = use_context_provider(|| Editor(Signal::new(Option::<EditorRequest>::None)));
     let actions = use_hook(|| card_actions(mail.clone(), calendar.clone(), editor));
     let (m, a, s, c, k) = (mail.clone(), auto_reply.clone(), session.clone(), calendar.clone(), contacts.clone());
+    let (told_settings, saver_for_restart) = (settings.clone(), saver.clone());
     // Kept for as long as the shell is shown; dropping it stops the streaming connection.
     let _watcher = use_hook(move || {
         let (mail, auto_reply, session, calendar, contacts) = (m, a, s, c, k);
@@ -184,6 +205,24 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
                 && !told_contacts.swap(true, Ordering::SeqCst)
             {
                 on_password_refused.call(());
+            }
+        });
+        let mut settings_notices = told_settings.notices();
+        let restart_saver = saver_for_restart.clone();
+        spawn(async move {
+            while let Some(notice) = crate::bind::next_event(&mut settings_notices).await {
+                match notice {
+                    SettingsNotice::SignedOut => {
+                        on_signed_out.call(());
+                        break;
+                    }
+                    SettingsNotice::RestartRequested => {
+                        // Returns only when the restart failed: told in the page's bar.
+                        if let Err(message) = crate::restart::restart(&restart_saver, &Startup::get().args).await {
+                            told_settings.show_error(message);
+                        }
+                    }
+                }
             }
         });
         let mut notices = calendar.notices();
@@ -251,8 +290,7 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
             Command::GoTo(Page::Mail) => page.set(Page::Mail),
             Command::GoTo(Page::Calendar) => page.set(Page::Calendar),
             Command::GoTo(Page::Contacts) => page.set(Page::Contacts),
-            // Settings comes with its stage; its key does nothing until then.
-            Command::GoTo(_) => {}
+            Command::GoTo(Page::Settings) => page.set(Page::Settings),
             Command::GoToInbox => {
                 page.set(Page::Mail);
                 to_inbox.go_to_inbox();
@@ -262,26 +300,9 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
             }
         }
     };
-    let rail_class = if nav_open() { "rail open" } else { "rail" };
     rsx! {
         div { class: "shell", onkeydown: on_key,
-            nav { class: "{rail_class}", "data-pane": "navigation", "aria-label": text(S::Shortcuts_GroupNavigation),
-                button { class: "rail-item", title: text(S::Nav_Toggle), "aria-label": text(S::Nav_Toggle),
-                    "aria-expanded": "{nav_open()}", onclick: move |_| nav_open.toggle(),
-                    span { class: "ic", dangerous_inner_html: svg("menu", 18) } }
-                button { class: if page() == Page::Mail { "rail-item on" } else { "rail-item" }, title: text(S::Nav_Mail),
-                    "aria-current": if page() == Page::Mail { "page" } else { "false" }, onclick: move |_| page.set(Page::Mail),
-                    Icon { name: "mail", size: 18 } span { class: "rail-label", {text(S::Nav_Mail)} } }
-                button { class: if page() == Page::Calendar { "rail-item on" } else { "rail-item" }, title: text(S::Nav_Calendar),
-                    "aria-current": if page() == Page::Calendar { "page" } else { "false" }, onclick: move |_| page.set(Page::Calendar),
-                    Icon { name: "calendar-days", size: 18 } span { class: "rail-label", {text(S::Nav_Calendar)} } }
-                button { class: if page() == Page::Contacts { "rail-item on" } else { "rail-item" }, title: text(S::Nav_Contacts),
-                    "aria-current": if page() == Page::Contacts { "page" } else { "false" }, onclick: move |_| page.set(Page::Contacts),
-                    Icon { name: "users", size: 18 } span { class: "rail-label", {text(S::Nav_Contacts)} } }
-                div { class: "grow" }
-                button { class: "rail-item", title: text(S::Nav_Settings), disabled: true,
-                    Icon { name: "settings", size: 18 } span { class: "rail-label", {text(S::Nav_Settings)} } }
-            }
+            Rail { page, nav_open }
             div { class: "page-area",
                 if let Some(banner) = reply_state.banner_text() {
                     div { class: "bar warning", role: "status",
@@ -298,12 +319,35 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
                         Page::Mail => rsx! { MailPage { mail: mail.clone() } },
                         Page::Calendar => rsx! { CalendarPage { calendar: calendar.clone() } },
                         Page::Contacts => rsx! { ContactsPage { contacts: contacts.clone(), photos: Some(photos.clone()), actions } },
-                        _ => rsx! {},
+                        Page::Settings => rsx! { SettingsPage { settings: settings.clone(), auto_reply: auto_reply.clone(), colors: colors.clone() } },
                     }
                 }
             }
             EditorLayer { calendar: calendar.clone() }
             CardLayer { session: session.clone(), photos: Some(photos.clone()), actions: Some(actions) }
+        }
+    }
+}
+
+/// The rail at the window's left: the menu button, the pages and, at the bottom, Settings.
+#[component]
+pub fn Rail(page: Signal<Page>, nav_open: Signal<bool>) -> Element {
+    let rail_class = if nav_open() { "rail open" } else { "rail" };
+    let item = move |p: Page| if page() == p { "rail-item on" } else { "rail-item" };
+    let current = move |p: Page| if page() == p { "page" } else { "false" };
+    rsx! {
+        nav { class: "{rail_class}", "data-pane": "navigation", "aria-label": text(S::Shortcuts_GroupNavigation),
+            button { class: "rail-item", title: text(S::Nav_Toggle), "aria-label": text(S::Nav_Toggle),
+                "aria-expanded": "{nav_open()}", onclick: move |_| nav_open.toggle(),
+                span { class: "ic", dangerous_inner_html: svg("menu", 18) } }
+            for (p, label, icon) in [(Page::Mail, S::Nav_Mail, "mail"), (Page::Calendar, S::Nav_Calendar, "calendar-days"), (Page::Contacts, S::Nav_Contacts, "users")] {
+                button { class: item(p), title: text(label), "aria-current": current(p), onclick: move |_| page.set(p),
+                    Icon { name: icon, size: 18 } span { class: "rail-label", {text(label)} } }
+            }
+            div { class: "grow" }
+            button { class: item(Page::Settings), title: text(S::Nav_Settings), "aria-current": current(Page::Settings),
+                onclick: move |_| page.set(Page::Settings),
+                Icon { name: "settings", size: 18 } span { class: "rail-label", {text(S::Nav_Settings)} } }
         }
     }
 }
@@ -345,7 +389,7 @@ async fn send_file_to(mail: &Shared<MainViewModel>, person: &MailboxAddress) {
 
 /// F6 / Shift+F6: the page says which pane has the focus, the next one gets it.
 async fn move_focus(forward: bool) {
-    const PANES: [(Pane, &str); 7] = [
+    const PANES: [(Pane, &str); 9] = [
         (Pane::Navigation, "navigation"),
         (Pane::Folders, "folders"),
         (Pane::List, "list"),
@@ -353,6 +397,8 @@ async fn move_focus(forward: bool) {
         (Pane::Month, "month"),
         (Pane::Agenda, "agenda"),
         (Pane::Detail, "detail"),
+        (Pane::Sections, "sections"),
+        (Pane::Settings, "settings"),
     ];
     let mut eval = document::eval(
         "const p = document.activeElement && document.activeElement.closest('[data-pane]');

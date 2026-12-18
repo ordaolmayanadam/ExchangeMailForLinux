@@ -115,4 +115,30 @@ mod tests {
         assert_eq!(paths("yok-boyle"), "");
         assert!(svg("x", 16).starts_with("<svg width=\"16\""));
     }
+
+    #[test]
+    fn every_settings_icon_is_drawn() {
+        use postaci_core::settings_page::layout::{section, Card, Entry, LinuxCards, Section};
+        fn walk(card: &Card, missing: &mut Vec<&'static str>) {
+            // Inner rows have none: the search shows their card's.
+            if !card.icon.is_empty() && paths(card.icon).is_empty() {
+                missing.push(card.icon);
+            }
+            card.children.iter().for_each(|c| walk(c, missing));
+        }
+        let mut missing = Vec::new();
+        for s in Section::ALL {
+            if paths(s.icon()).is_empty() {
+                missing.push(s.icon());
+            }
+            for e in section(s, LinuxCards { start_at_login: true }) {
+                if let Entry::Card(c) = e {
+                    walk(&c, &mut missing);
+                }
+            }
+        }
+        missing.sort();
+        missing.dedup();
+        assert!(missing.is_empty(), "{missing:?}");
+    }
 }

@@ -33,13 +33,15 @@ pub enum SettingsNotice {
 pub struct SettingsState {
     /// The success bar ("Parola silindi").
     pub info_message: Option<String>,
+    /// A failure of the page's own (a restart that could not start); the save error is the saver's.
+    pub error_message: Option<String>,
     pub has_saved_password: bool,
 }
 
 struct Inner {
     session: Arc<MailSession>,
     credentials: Arc<dyn CredentialStore>,
-    font_choices: Vec<String>,
+    font_choices: std::sync::Mutex<Vec<String>>,
     saver_error: Model<Option<String>>,
     start: UserPreferences,
     state: Model<SettingsState>,
@@ -59,6 +61,16 @@ pub fn zoom_label_in(lang: Lang, percent: u32) -> String {
         Lang::Tr => format!("%{percent}"),
         Lang::En => format!("{percent}%"),
     }
+}
+
+fn choices(fonts: Vec<String>) -> Vec<String> {
+    let default = text(S::Settings_DefaultFont).to_owned();
+    let mut families: Vec<String> = fonts.into_iter().filter(|f| *f != default && !f.trim().is_empty()).collect();
+    families.sort_by(|a, b| crate::format::compare_text(a, b));
+    families.dedup();
+    let mut all = vec![default];
+    all.extend(families);
+    all
 }
 
 fn index_of(options: &[u32], value: u32, fallback: usize) -> usize {
@@ -87,19 +99,13 @@ impl SettingsViewModel {
     pub fn new(session: Arc<MailSession>, credentials: Arc<dyn CredentialStore>, fonts: Vec<String>, saver_error: Model<Option<String>>) -> SettingsViewModel {
         let start = session.preferences.snapshot();
         let has_saved_password = credentials.get_password(&session.account.effective_user_name()).is_some();
-        let default = text(S::Settings_DefaultFont).to_owned();
-        let mut families: Vec<String> = fonts.into_iter().filter(|f| *f != default && !f.trim().is_empty()).collect();
-        families.sort_by(|a, b| crate::format::compare_text(a, b));
-        families.dedup();
-        let mut font_choices = vec![default];
-        font_choices.extend(families);
         SettingsViewModel(Arc::new(Inner {
             session,
             credentials,
-            font_choices,
+            font_choices: std::sync::Mutex::new(choices(fonts)),
             saver_error,
             start,
-            state: Model::new(SettingsState { info_message: None, has_saved_password }),
+            state: Model::new(SettingsState { info_message: None, error_message: None, has_saved_password }),
             notices: broadcast::channel(4).0,
         }))
     }
@@ -277,7 +283,14 @@ impl SettingsViewModel {
 
     /// "Varsayılan" (don't change), then the installed families, sorted, each once.
     pub fn font_choices(&self) -> Vec<String> {
-        self.0.font_choices.clone()
+        self.0.font_choices.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// The installed families, when fontconfig has answered (it can take a while the first time).
+    pub fn set_fonts(&self, fonts: Vec<String>) {
+        *self.0.font_choices.lock().unwrap_or_else(|e| e.into_inner()) = choices(fonts);
+        // The page redraws on a change of the state.
+        self.0.state.update(|_| {});
     }
 
     fn to_choice(family: &str) -> String {
@@ -418,6 +431,14 @@ impl SettingsViewModel {
 
     pub fn dismiss_info(&self) {
         self.0.state.update(|s| s.info_message = None);
+    }
+
+    pub fn show_error(&self, message: String) {
+        self.0.state.update(|s| s.error_message = Some(message));
+    }
+
+    pub fn dismiss_error(&self) {
+        self.0.state.update(|s| s.error_message = None);
     }
 
     /// Forgets the saved password, so the next start shows the sign-in page, and asks the app to go there now.

@@ -12,6 +12,7 @@ pub mod icons;
 pub mod pages;
 pub mod restart;
 pub mod session;
+pub mod settings;
 #[cfg(target_os = "linux")]
 pub mod keyring_store;
 pub mod measure;
@@ -1126,6 +1127,131 @@ mod tests {
             let html = dioxus_ssr::render(&dom);
             assert!(html.contains(text(S::Login_Password)), "the sign-in page");
             let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+
+    /// The settings page on the demo mailbox (Aşama 6).
+    mod settings_page {
+        use crate::args::Args;
+        use crate::pages::Shared;
+        use crate::settings::{SettingsPage, SettingsPageProps};
+        use dioxus::prelude::*;
+        use postaci_core::auto_reply::AutoReplyViewModel;
+        use postaci_core::model::Model;
+        use postaci_core::settings::{MemoryCredentialStore, SettingsStore};
+        use postaci_core::settings_page::layout::Section;
+        use postaci_core::settings_view::SettingsViewModel;
+        use postaci_core::strings::{text, S};
+        use postaci_core::theme::editor::ColorSetEditor;
+        use std::sync::Arc;
+
+        pub(crate) fn props(error: Option<&str>) -> SettingsPageProps {
+            let dir = std::env::temp_dir().join(format!("postaci-settings-page-{}", std::process::id()));
+            let session = Arc::new(crate::session::demo::session(&Args { demo: true, ..Args::default() }, &SettingsStore::new(dir)));
+            let saver_error = Model::new(error.map(str::to_owned));
+            let settings = SettingsViewModel::new(session.clone(), Arc::new(MemoryCredentialStore::default()), vec!["Noto Sans".into()], saver_error);
+            let colors = ColorSetEditor::new(session.color_sets.clone(), session.preferences.clone());
+            SettingsPageProps {
+                settings: Shared(Arc::new(settings)),
+                auto_reply: Shared(Arc::new(AutoReplyViewModel::new(session))),
+                colors: Shared(Arc::new(colors)),
+                section: None,
+            }
+        }
+
+        pub(crate) fn render_with(p: SettingsPageProps, section: Option<Section>) -> String {
+            let mut dom = VirtualDom::new_with_props(SettingsPage, SettingsPageProps { section, ..p });
+            dom.rebuild_in_place();
+            dioxus_ssr::render(&dom)
+        }
+
+        fn render(section: Option<Section>) -> String {
+            render_with(props(None), section)
+        }
+
+        #[tokio::test]
+        async fn the_sections_list_in_the_windows_order() {
+            let html = render(None);
+            let mut at = 0;
+            for s in Section::ALL {
+                let name = format!(">{}<", s.list_name());
+                let found = html[at..].find(&name).unwrap_or_else(|| panic!("{} after {at}", s.list_name()));
+                at += found + name.len();
+            }
+            assert!(html.contains(text(S::Settings_AutoRepliesShort)) && html.contains("role=\"listbox\""));
+        }
+
+        #[tokio::test]
+        async fn the_first_section_is_mail_with_its_groups() {
+            let html = render(None);
+            assert!(html.contains(&format!("<h2 aria-live=\"polite\">{}</h2>", text(S::Nav_Mail))), "{html}");
+            for group in [S::Settings_GroupReading, S::Settings_GroupNewMail, S::Settings_GroupWriting] {
+                assert!(html.contains(&format!(">{}<", text(group))), "{}", text(group));
+            }
+            assert!(html.contains(text(S::Settings_MarkRead)) && html.contains(text(S::Settings_Signature)));
+        }
+
+        #[tokio::test]
+        async fn a_closed_expander_shows_its_value() {
+            let html = render(None);
+            // Quiet hours are off by default.
+            let card = &html[html.find(text(S::Settings_QuietHours)).unwrap()..];
+            let summary = &card[card.find("class=\"sum\"").unwrap()..];
+            assert!(summary.starts_with(&format!("class=\"sum\">{}<", text(S::Common_Off))), "{}", &summary[..60]);
+            assert!(!html.contains(text(S::Settings_QuietWeekends)), "closed: its inner cards are not drawn");
+            let fonts = render(Some(Section::Fonts));
+            assert!(fonts.contains(&format!("{} · {}", text(S::Settings_DefaultFont), text(S::Settings_SizeNormal))));
+        }
+
+        #[tokio::test]
+        async fn a_switch_says_on_or_off() {
+            let html = render(None);
+            let at = html.find(&format!("aria-label=\"{}\"", text(S::Settings_RemoteImages))).expect("the remote images switch");
+            let switch = &html[html[..at].rfind("<button").unwrap()..];
+            let switch = &switch[..switch.find("</button>").unwrap()];
+            assert!(switch.contains("role=\"switch\"") && switch.contains("aria-checked=\"false\""), "{switch}");
+            assert!(switch.contains(&format!(">{}<", text(S::Common_Off))));
+        }
+
+        #[tokio::test]
+        async fn the_save_error_bar_shows_only_with_text() {
+            assert!(!render(None).contains("class=\"bar error\""));
+            let html = render_with(props(Some("Ayarlar kaydedilemedi: disk dolu")), None);
+            assert!(html.contains("class=\"bar error\"") && html.contains("Ayarlar kaydedilemedi: disk dolu"));
+        }
+
+        #[tokio::test]
+        async fn the_rail_button_opens_settings() {
+            use crate::shell::{Rail, RailProps};
+            use crate::shortcuts::Page;
+            #[component]
+            fn Host(start: Page) -> Element {
+                let page = use_signal(|| start);
+                let nav_open = use_signal(|| false);
+                rsx! { Rail { page, nav_open } }
+            }
+            let draw = |start| {
+                let mut dom = VirtualDom::new_with_props(Host, HostProps { start });
+                dom.rebuild_in_place();
+                dioxus_ssr::render(&dom)
+            };
+            let button = |html: &str| {
+                let at = html.find(&format!("title=\"{}\"", text(S::Nav_Settings))).expect("the settings button");
+                let start = html[..at].rfind("<button").unwrap();
+                html[start..start + html[start..].find('>').unwrap()].to_owned()
+            };
+            let mail = button(&draw(Page::Mail));
+            assert!(!mail.contains("disabled") && mail.contains("aria-current=\"false\""), "{mail}");
+            let on = button(&draw(Page::Settings));
+            assert!(on.contains("rail-item on") && on.contains("aria-current=\"page\""), "{on}");
+            let _ = RailProps::builder;
+        }
+
+        #[tokio::test]
+        async fn the_search_box_and_the_panes() {
+            let html = render(None);
+            assert!(html.contains("id=\"settings-search\""));
+            assert!(html.contains("data-pane=\"sections\"") && html.contains("data-pane=\"settings\""));
         }
     }
 }

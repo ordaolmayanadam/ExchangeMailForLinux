@@ -93,6 +93,16 @@ fn login_view(args: &Args, new: NewLogin) -> LoginViewModel {
     new(store, keyring(), Arc::new(ServerTransports), Clock::system())
 }
 
+/// Where the password is kept: the desktop's keyring, or (for the demo) memory.
+pub fn credentials(args: &Args) -> Arc<dyn CredentialStore> {
+    #[cfg(feature = "demo")]
+    if args.demo {
+        return Arc::new(MemoryCredentialStore::default());
+    }
+    let _ = args;
+    keyring()
+}
+
 fn keyring() -> Arc<dyn CredentialStore> {
     #[cfg(target_os = "linux")]
     return Arc::new(crate::keyring_store::SecretServiceStore::new());

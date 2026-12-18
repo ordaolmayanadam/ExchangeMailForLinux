@@ -129,6 +129,12 @@ fn font_choices_map_default_label_and_flag_restart_for_interface_changes() {
     let vm = settings_with(deniz(), Arc::new(MemoryCredentialStore::default()), vec!["Verdana".into(), "Arial".into(), "Arial".into()]);
     let default = text(S::Settings_DefaultFont).to_owned();
     assert_eq!(vm.font_choices(), vec![default.clone(), "Arial".into(), "Verdana".into()]);
+    let mut changes = vm.state().subscribe();
+    vm.set_fonts(vec!["Noto Sans".into()]);
+    assert_eq!(vm.font_choices(), vec![default.clone(), "Noto Sans".into()]);
+    assert!(changes.has_changed().unwrap(), "the page redraws");
+    changes.mark_unchanged();
+    vm.set_fonts(vec!["Verdana".into(), "Arial".into()]);
     assert_eq!(vm.ui_font_choice(), default);
     assert!(!vm.is_restart_needed());
     vm.set_reading_font_choice("Verdana");
@@ -232,4 +238,13 @@ fn the_save_error_is_the_savers() {
     let error = Model::new(Some("Ayarlar kaydedilemedi: disk dolu".to_owned()));
     let vm = SettingsViewModel::new(Arc::new(session), Arc::new(MemoryCredentialStore::default()), Vec::new(), error);
     assert_eq!(vm.error_message().as_deref(), Some("Ayarlar kaydedilemedi: disk dolu"));
+}
+
+#[test]
+fn a_failed_restart_is_told_until_closed() {
+    let vm = settings();
+    vm.show_error("Yeniden başlatılamadı".into());
+    assert_eq!(vm.state().read(|s| s.error_message.clone()).as_deref(), Some("Yeniden başlatılamadı"));
+    vm.dismiss_error();
+    assert_eq!(vm.state().read(|s| s.error_message.clone()), None);
 }
