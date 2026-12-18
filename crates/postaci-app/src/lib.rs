@@ -1138,18 +1138,26 @@ mod tests {
         use dioxus::prelude::*;
         use postaci_core::auto_reply::AutoReplyViewModel;
         use postaci_core::model::Model;
-        use postaci_core::settings::{MemoryCredentialStore, SettingsStore};
-        use postaci_core::settings_page::layout::Section;
+        use crate::settings::SettingsUi;
+        use postaci_core::preferences::UserPreferences;
+        use postaci_core::settings::{CredentialStore, MemoryCredentialStore, SettingsStore};
+        use postaci_core::settings_page::layout::{CardId, Section};
+        use secrecy::SecretString;
         use postaci_core::settings_view::SettingsViewModel;
         use postaci_core::strings::{text, S};
         use postaci_core::theme::editor::ColorSetEditor;
         use std::sync::Arc;
 
         pub(crate) fn props(error: Option<&str>) -> SettingsPageProps {
+            props_with(error, Arc::new(MemoryCredentialStore::default()), |_| {})
+        }
+
+        pub(crate) fn props_with(error: Option<&str>, credentials: Arc<dyn CredentialStore>, change: impl FnOnce(&mut UserPreferences)) -> SettingsPageProps {
             let dir = std::env::temp_dir().join(format!("postaci-settings-page-{}", std::process::id()));
             let session = Arc::new(crate::session::demo::session(&Args { demo: true, ..Args::default() }, &SettingsStore::new(dir)));
+            session.preferences.update(change);
             let saver_error = Model::new(error.map(str::to_owned));
-            let settings = SettingsViewModel::new(session.clone(), Arc::new(MemoryCredentialStore::default()), vec!["Noto Sans".into()], saver_error);
+            let settings = SettingsViewModel::new(session.clone(), credentials, vec!["Noto Sans".into()], saver_error);
             let colors = ColorSetEditor::new(session.color_sets.clone(), session.preferences.clone());
             SettingsPageProps {
                 settings: Shared(Arc::new(settings)),
@@ -1157,6 +1165,18 @@ mod tests {
                 colors: Shared(Arc::new(colors)),
                 section: None,
             }
+        }
+
+        /// The page with some expanders open, as the shell keeps them.
+        pub(crate) fn render_open(p: SettingsPageProps, section: Section, open: &[CardId]) -> String {
+            #[component]
+            fn Host(p: SettingsPageProps, section: Section, open: Vec<CardId>) -> Element {
+                use_context_provider(|| SettingsUi { section: Signal::new(section), open: Signal::new(open.iter().copied().collect()) });
+                rsx! { SettingsPage { ..p } }
+            }
+            let mut dom = VirtualDom::new_with_props(Host, HostProps { p, section, open: open.to_vec() });
+            dom.rebuild_in_place();
+            dioxus_ssr::render(&dom)
         }
 
         pub(crate) fn render_with(p: SettingsPageProps, section: Option<Section>) -> String {
@@ -1245,6 +1265,110 @@ mod tests {
             let on = button(&draw(Page::Settings));
             assert!(on.contains("rail-item on") && on.contains("aria-current=\"page\""), "{on}");
             let _ = RailProps::builder;
+        }
+
+        /// The card's element, from its anchor to the next card.
+        fn card(html: &str, id: CardId) -> &str {
+            let anchor = format!("id=\"card-{id:?}\"");
+            let at = html.find(&anchor).unwrap_or_else(|| panic!("{id:?}"));
+            let start = html[..at].rfind('<').unwrap();
+            let after = at + anchor.len();
+            let end = html[after..].find("id=\"card-").map_or(html.len(), |e| after + html[after..e + after].rfind('<').unwrap_or(e));
+            &html[start..end]
+        }
+
+        #[tokio::test]
+        async fn the_delay_box_shows_only_for_after_a_delay() {
+            assert!(!render(None).contains("id=\"mark-read-delay\""));
+            let html = render_with(props_with(None, Arc::new(MemoryCredentialStore::default()), |p| {
+                p.mark_as_read = postaci_core::preferences::MarkAsReadMode::AfterDelay;
+                p.mark_as_read_delay_seconds = 5;
+            }), None);
+            let at = html.find("id=\"mark-read-delay\"").expect("the delay box");
+            let input = &html[html[..at].rfind("<input").unwrap()..];
+            let input = &input[..input.find('>').unwrap()];
+            assert!(input.contains("min=\"1\"") && input.contains("max=\"120\"") && input.contains("value=\"5\""), "{input}");
+            assert!(input.contains(&format!("title=\"{}\"", text(S::Settings_Seconds))));
+        }
+
+        #[tokio::test]
+        async fn quiet_hours_are_off_while_notifications_are_off() {
+            let on = render(None);
+            assert!(card(&on, CardId::QuietHours).contains("aria-disabled=\"false\""));
+            let off = render_with(props_with(None, Arc::new(MemoryCredentialStore::default()), |p| p.show_notifications = false), None);
+            assert!(card(&off, CardId::QuietHours).contains("aria-disabled=\"true\""));
+            let open = render_open(props(None), Section::Mail, &[CardId::QuietHours]);
+            let range = card(&open, CardId::QuietRange);
+            assert!(range.contains(&format!("aria-label=\"{}\"", text(S::Settings_QuietFrom))));
+            assert!(range.contains(&format!("aria-label=\"{}\"", text(S::Settings_QuietTo))));
+            assert!(range.contains("role=\"switch\""));
+        }
+
+        #[tokio::test]
+        async fn the_signature_editor_is_a_vertical_card() {
+            let html = render(None);
+            let signature = card(&html, CardId::Signature);
+            assert!(signature.starts_with("<div id=\"card-Signature\" class=\"scard vertical\""), "{}", &signature[..80]);
+            assert!(signature.contains("id=\"compose-editor\"") && signature.contains("class=\"editor-bar\""));
+            assert!(signature.contains("class=\"saved\""), "the place where Kaydedildi shows");
+        }
+
+        #[tokio::test]
+        async fn meeting_hosts_save_on_blur() {
+            let html = render_with(props_with(None, Arc::new(MemoryCredentialStore::default()), |p| p.meeting_hosts = "zoom.us".into()), Some(Section::Calendar));
+            let hosts = card(&html, CardId::MeetingHosts);
+            assert!(hosts.contains("id=\"meeting-hosts\"") && hosts.contains("value=\"zoom.us\""), "{hosts}");
+            assert!(hosts.contains(&format!("placeholder=\"{}\"", text(S::Settings_MeetingHostsPlaceholder))));
+        }
+
+        #[tokio::test]
+        async fn start_at_login_is_not_shown_yet() {
+            let html = render(Some(Section::Application));
+            assert!(!html.contains(text(S::Settings_StartWithWindows)));
+            assert!(html.contains(text(S::Settings_MinimizeToTray)));
+        }
+
+        #[tokio::test]
+        async fn the_shortcut_list_has_every_group() {
+            let html = render_open(props(None), Section::Application, &[CardId::Shortcuts]);
+            for group in postaci_core::settings_page::shortcut_list::shortcuts() {
+                assert!(html.contains(&format!(">{}<", text(group.title))), "{}", text(group.title));
+            }
+            assert!(html.contains("<kbd class=\"key\">Ctrl</kbd>"));
+            assert!(html.contains("id=\"shortcut-0\""), "rows the search can open");
+        }
+
+        #[tokio::test]
+        async fn the_account_card_shows_address_and_description() {
+            let p = props(None);
+            let (email, description) = (p.settings.account_email(), p.settings.account_description());
+            let html = render_with(p, Some(Section::Account));
+            let account = card(&html, CardId::Account);
+            assert!(account.contains(&format!(">{email}<")) && account.contains(&format!(">{description}<")), "{account}");
+            assert!(account.contains(text(S::Settings_SignOut)) && account.contains("class=\"av\""));
+            assert!(card(&html, CardId::Server).contains(&format!("aria-label=\"{}\"", text(S::Person_CopyAddress))));
+        }
+
+        #[tokio::test]
+        async fn delete_password_shows_only_when_saved() {
+            let forget = format!("aria-label=\"{}\"", text(S::Settings_ForgetPassword));
+            let html = render(Some(Section::Account));
+            assert!(!card(&html, CardId::Password).contains(&forget));
+            let p = props(None);
+            let user = p.settings.session().account.effective_user_name();
+            let saved = Arc::new(MemoryCredentialStore::default());
+            saved.save_password(&user, &SecretString::from("parola")).unwrap();
+            let html = render_with(props_with(None, saved, |_| {}), Some(Section::Account));
+            let password = card(&html, CardId::Password);
+            assert!(password.contains(&forget) && password.contains(&format!(">{}<", text(S::Common_Delete))), "{password}");
+        }
+
+        #[tokio::test]
+        async fn about_shows_the_version() {
+            let html = render(Some(Section::About));
+            let about = card(&html, CardId::About);
+            assert!(about.contains(postaci_core::app_info::NAME) && about.contains(postaci_core::app_info::VERSION), "{about}");
+            assert!(card(&html, CardId::OpenDiagnostics).starts_with("<button id=\"card-OpenDiagnostics\" class=\"scard click\""));
         }
 
         #[tokio::test]

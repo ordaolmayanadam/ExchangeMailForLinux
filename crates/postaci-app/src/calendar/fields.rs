@@ -95,9 +95,9 @@ pub fn hh_mm(t: NaiveTime) -> String {
 
 /// A time picked from `options`.
 #[component]
-pub fn TimeSelect(value: NaiveTime, options: Vec<NaiveTime>, label: String, on_change: EventHandler<NaiveTime>) -> Element {
+pub fn TimeSelect(value: NaiveTime, options: Vec<NaiveTime>, label: String, #[props(default)] disabled: bool, on_change: EventHandler<NaiveTime>) -> Element {
     rsx! {
-        select { class: "timeselect", "aria-label": "{label}", value: hh_mm(value),
+        select { class: "timeselect", "aria-label": "{label}", value: hh_mm(value), disabled,
             onchange: move |e| {
                 if let Ok(t) = NaiveTime::parse_from_str(&e.value(), "%H:%M") {
                     on_change.call(t);

@@ -38,11 +38,6 @@ fn switch(id: CardId) -> Option<(Get, Set)> {
 fn list(id: CardId, vm: &SettingsViewModel) -> Option<(Vec<String>, usize, Pick)> {
     let names = |keys: &[S]| keys.iter().map(|k| text(*k).to_owned()).collect::<Vec<_>>();
     Some(match id {
-        CardId::MarkRead => (
-            names(&[S::Settings_MarkReadWhenSelected, S::Settings_MarkReadAfterDelay, S::Settings_MarkReadNever]),
-            vm.mark_as_read_index(),
-            SettingsViewModel::set_mark_as_read_index,
-        ),
         CardId::RefreshInterval => (
             names(&[S::Settings_Every30Seconds, S::Settings_EveryMinute, S::Settings_Every2Minutes, S::Settings_Every5Minutes, S::Settings_Every15Minutes]),
             vm.refresh_index(),

@@ -1,9 +1,14 @@
 //! The settings page (C# `SettingsPage`): the sections on the left with the search box, the chosen section's cards
 //! on the right. Its structure comes from the core (`settings_page::layout`), so the search finds what is drawn.
 
+pub mod about;
+pub mod account;
+pub mod application;
+pub mod calendar;
 pub mod cards;
 pub mod controls;
 pub mod extra;
+pub mod mail;
 pub mod search;
 
 use crate::bind::use_model;
