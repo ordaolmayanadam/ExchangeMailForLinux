@@ -117,3 +117,13 @@ Plan: docs/superpowers/plans/2026-12-14-asama-5-kisiler.md
 - Final: Ruling: Ctrl+1/2/3 inside the open card switch the page under it while the card stays — C# Flyout behaviour unverified; the card closes on any click outside — cost: a card left over a new page until Esc/click.
 - Final: Ruling: a refused password seen only by the card shows the card's error and does not ask for the password again — the pages ask on their own next load; matches the card's scope in the spec — cost: one extra failed lookup before the prompt.
 - Final: Ruling: delete/add_to_contacts/show_person run in page-scoped spawns; a page switch mid-call can cut them off — narrow window, not reproduced; left — cost: an Undo offer or a selection lost on a page switch within ~a second.
+
+## 2026-12-18-asama-6-ayarlar
+
+Plan: docs/superpowers/plans/2026-12-18-asama-6-ayarlar.md
+
+- Task 1: Ruling: tools/gen-strings.ps1 became tools/gen-strings.py (no PowerShell on the Fedora machine); it reproduces 96d1e71's generated.rs byte for byte except the generator's name in the header, and can read the resx straight from a commit (--source-git) — cost: none.
+- Task 2: Ruling: the interface scale multiplies every px font-size in app.css (calc(…*var(--ui-scale,1))) except the title bar's; fixed heights (rows, bars) stay px — Windows scales text, not layout — cost: at 130 % long texts may be clipped in fixed-height rows; checked in Task 15's previews.
+- Task 2: Ruling: Model<S> gets PartialEq by identity (Arc::ptr_eq), so a model can be a component property — cost: none.
+- Task 3: Ruling: ReadableOnPage and TextOn are not ported (WinUI-only): Linux sets carry onAccent/accentText/warningText themselves and the CSS tints status colors with color-mix — cost: none.
+- Task 3: Ruling: Buzul's light accent (#2F6BFF) under white text measures 4.498, just below 4.5, so the default set's accent shows "zor okunur"; the palette stays as approved, and the note shows the ratio rounded down to one decimal ("4,4") so it never reads "4,5; en az 4,5" — cost: the note's number can be 0.1 lower than C#'s rounding would show.

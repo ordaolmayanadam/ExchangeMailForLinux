@@ -2,6 +2,8 @@
 //! as one JSON file. The nine keys of the Windows version stay as they are, so a set exported there opens here and
 //! the other way round; the keys added here are taken from Buzul when a set lacks them.
 
+pub mod color_math;
+
 use regex::Regex;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -62,10 +64,10 @@ impl Palette {
 }
 
 const BUILT_IN: [&str; 4] = [
-    include_str!("../assets/palettes/buzul.json"),
-    include_str!("../assets/palettes/lagun.json"),
-    include_str!("../assets/palettes/kehribar.json"),
-    include_str!("../assets/palettes/grafit.json"),
+    include_str!("../../assets/palettes/buzul.json"),
+    include_str!("../../assets/palettes/lagun.json"),
+    include_str!("../../assets/palettes/kehribar.json"),
+    include_str!("../../assets/palettes/grafit.json"),
 ];
 
 static BUILT_INS: LazyLock<Vec<Palette>> = LazyLock::new(|| {
