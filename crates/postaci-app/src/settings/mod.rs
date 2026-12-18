@@ -7,6 +7,7 @@ pub mod application;
 pub mod auto_replies;
 pub mod calendar;
 pub mod cards;
+pub mod color_set;
 pub mod controls;
 pub mod extra;
 pub mod fonts;
@@ -50,6 +51,8 @@ pub struct Ctx {
     pub colors: Shared<ColorSetEditor>,
     pub prefs: Rc<UserPreferences>,
     pub ui: SettingsUi,
+    /// The page is drawn dark (the sample and the set list's dots follow it).
+    pub dark: bool,
 }
 
 /// The Linux cards this desktop has.
@@ -81,7 +84,9 @@ pub fn SettingsPage(
         let _ = current;
         document::eval("const b = document.getElementById('settings-scroll'); if (b) b.scrollTop = 0;");
     }));
-    let ctx = Ctx { settings: settings.clone(), auto_reply: auto_reply.clone(), colors: colors.clone(), prefs: prefs.clone(), ui };
+    let system_dark = try_use_context::<crate::theme::SystemDark>().map(|d| (d.0)()).unwrap_or(false);
+    let dark = crate::theme::is_dark(prefs.theme, system_dark);
+    let ctx = Ctx { settings: settings.clone(), auto_reply: auto_reply.clone(), colors: colors.clone(), prefs: prefs.clone(), ui, dark };
     let account = (settings.account_email(), settings.account_description());
     let on_key = move |e: KeyboardEvent| {
         let mods = e.modifiers();
@@ -234,7 +239,10 @@ fn draw_card(card: &Card, ctx: &Ctx) -> Element {
                     }
                     div { class: "sctl",
                         if let Some(s) = summary { span { class: "sum", "{s}" } }
-                        if let Some(c) = control { {c} }
+                        // A control in the header works by itself: its clicks and keys do not open or close the card.
+                        if let Some(c) = control {
+                            span { class: "sctl-own", onclick: move |e| e.stop_propagation(), onkeydown: move |e| e.stop_propagation(), {c} }
+                        }
                         span { class: "chev2", Icon { name: "chevron-down", size: 14 } }
                     }
                 }

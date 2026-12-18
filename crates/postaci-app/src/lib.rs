@@ -1505,4 +1505,124 @@ mod tests {
             assert!(html.contains("data-pane=\"sections\"") && html.contains("data-pane=\"settings\""));
         }
     }
+
+    /// The color set's panel and picker (Aşama 6, Task 14).
+    mod color_set_panel {
+        use super::settings_page::{props, render_open};
+        use crate::pages::Shared;
+        use crate::settings::color_set::{parse_hex, ColorPicker, ColorSetBox, ColorSetBoxProps, PickerState};
+        use dioxus::prelude::*;
+        use postaci_core::settings_page::layout::{CardId, Section};
+        use postaci_core::strings::{text, S};
+        use postaci_core::theme::editor::ColorSetEditor;
+        use postaci_core::theme::library::ColorSetLibrary;
+        use postaci_core::theme::{builtin, KEYS, KEY_GROUPS};
+        use std::sync::Arc;
+
+        fn editor_in(dir: &str) -> Shared<ColorSetEditor> {
+            let p = props(None);
+            let folder = std::env::temp_dir().join(format!("postaci-color-panel-{dir}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&folder);
+            std::fs::create_dir_all(&folder).unwrap();
+            Shared(Arc::new(ColorSetEditor::new(ColorSetLibrary::new(Some(folder)), p.settings.preferences().clone())))
+        }
+
+        #[tokio::test]
+        async fn the_set_list_shows_dots_and_names() {
+            let colors = editor_in("list");
+            let mut dom = VirtualDom::new_with_props(ColorSetBox, ColorSetBoxProps { colors, dark: false, initially_open: true });
+            dom.rebuild_in_place();
+            let html = dioxus_ssr::render(&dom);
+            assert!(html.contains("role=\"listbox\""));
+            let options = html.matches("role=\"option\"").count();
+            assert_eq!(options, builtin().len());
+            for set in builtin() {
+                assert!(html.contains(&format!(">{}<", set.name)), "{}", set.name);
+            }
+            // Four dots a set, and four beside the chosen one on the button.
+            assert_eq!(html.matches("class=\"dot\"").count(), 4 * (builtin().len() + 1));
+            let first = &builtin()[0];
+            assert!(html.contains(&format!("background:{}", first.values(false)["statusBusy"])));
+            assert!(html.contains("aria-selected=\"true\""));
+        }
+
+        #[tokio::test]
+        async fn rows_come_in_five_groups_with_light_and_dark() {
+            let html = render_open(props(None), Section::Appearance, &[CardId::ColorSet]);
+            for (title, _) in KEY_GROUPS {
+                assert!(html.contains(&format!(">{}<", text(title))), "{}", text(title));
+            }
+            for key in KEYS {
+                let label = postaci_core::theme::editor::label(key).replace('\'', "&#39;");
+                assert!(html.contains(&format!("aria-label=\"{label}, {}\"", text(S::Settings_ColorSetLight))), "{key}");
+                assert!(html.contains(&format!("aria-label=\"{label}, {}\"", text(S::Settings_ColorSetDark))), "{key}");
+            }
+            assert_eq!(html.matches("class=\"swatch-btn\"").count(), 2 * KEYS.len());
+            assert!(html.contains(text(S::Settings_ColorSetImport)) && html.contains(text(S::Settings_ColorSetExport)));
+            assert!(html.contains("--sample-accent:"), "the sample strip");
+            assert!(html.contains(text(S::Settings_LinuxColorSamplePanel)));
+        }
+
+        fn picker(colors: Shared<ColorSetEditor>, key: &'static str) -> String {
+            #[component]
+            fn Host(colors: Shared<ColorSetEditor>, color_key: &'static str) -> Element {
+                let preview = use_signal(|| None);
+                rsx! { ColorPicker { colors, color_key, dark: false, preview, on_close: |_| {} } }
+            }
+            let mut dom = VirtualDom::new_with_props(Host, HostProps { colors, color_key: key });
+            dom.rebuild_in_place();
+            dioxus_ssr::render(&dom)
+        }
+
+        #[tokio::test]
+        async fn the_opacity_slider_is_only_for_linux_keys() {
+            let colors = editor_in("opacity");
+            let accent = picker(colors.clone(), "accent");
+            assert!(!accent.contains("type=\"range\""));
+            assert!(accent.contains("type=\"color\"") && accent.contains(text(S::Settings_ColorUseWindowsAccent)));
+            assert!(accent.contains(&format!("{} · {}", text(S::Settings_ColorAccent), text(S::Settings_ColorSetLight))));
+            let panel = picker(colors, "panel");
+            assert!(panel.contains("type=\"range\"") && panel.contains(text(S::Settings_LinuxColorOpacity)));
+            assert!(!panel.contains(text(S::Settings_ColorUseWindowsAccent)));
+        }
+
+        #[tokio::test]
+        async fn delete_shows_only_for_a_users_set() {
+            let delete = format!(">{}<", text(S::Settings_ColorSetDelete));
+            let p = props(None);
+            let colors = editor_in("delete");
+            let html = render_open(crate::settings::SettingsPageProps { colors: colors.clone(), ..p.clone() }, Section::Appearance, &[CardId::ColorSet]);
+            assert!(!html.contains(&delete), "Buzul is built in");
+            colors.set_color("statusBusy", false, Some("#123456"));
+            assert!(!colors.selected().is_built_in());
+            let html = render_open(crate::settings::SettingsPageProps { colors, ..p }, Section::Appearance, &[CardId::ColorSet]);
+            assert!(html.contains(&delete), "the copy is the user's");
+        }
+
+        #[test]
+        fn the_pickers_first_color_changes_nothing() {
+            let mut state = PickerState::new(Some("#112233".into()));
+            assert!(!state.preview(Some("#112233".into())), "the color it opened with");
+            assert_eq!(state.take(), None, "nothing to apply");
+            let mut unset = PickerState::new(None);
+            assert!(!unset.preview(None));
+            assert_eq!(unset.take(), None, "an unset accent stays unset");
+            assert!(state.preview(Some("#445566".into())));
+            assert_eq!(state.take(), Some(Some("#445566".into())));
+            assert!(state.preview(Some("#112233".into())), "back to the first color, after a change, is a change");
+            assert!(state.preview(None));
+            assert_eq!(state.take(), Some(None));
+        }
+
+        #[test]
+        fn an_invalid_hex_is_not_applied() {
+            assert_eq!(parse_hex("#12345", false), None);
+            assert_eq!(parse_hex("#GG0000", false), None);
+            assert_eq!(parse_hex("#11223344", false), None, "no transparency for the shared keys");
+            assert_eq!(parse_hex(" #a1b2c3 ", false).as_deref(), Some("#A1B2C3"));
+            assert_eq!(parse_hex("a1b2c3", false).as_deref(), Some("#A1B2C3"));
+            assert_eq!(parse_hex("#11223380", true).as_deref(), Some("#11223380"));
+            assert_eq!(parse_hex("#112233FF", true).as_deref(), Some("#112233"), "fully opaque is written without alpha");
+        }
+    }
 }

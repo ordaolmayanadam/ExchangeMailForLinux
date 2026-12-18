@@ -14,6 +14,8 @@ pub fn control(id: CardId, label: &str, ctx: &Ctx) -> Option<Element> {
         CardId::Server => super::account::server(ctx),
         CardId::SendAutoReplies | CardId::OnlyDuringRange | CardId::ReplyExternal => return super::auto_replies::switch(id, label, ctx),
         CardId::AutoReplyRange => super::auto_replies::range(ctx),
+        CardId::ColorSet => rsx! { super::color_set::ColorSetBox { colors: ctx.colors.clone(), dark: ctx.dark } },
+        CardId::ColorSetEditor => rsx! { super::color_set::ColorSetPanel { colors: ctx.colors.clone(), dark: ctx.dark } },
         CardId::InterfaceSample => super::fonts::interface(ctx),
         CardId::ReadingSample => super::fonts::reading(ctx),
         CardId::ComposeSample => super::fonts::compose(ctx),

@@ -724,3 +724,45 @@ kbd.key{font:inherit;font-size:calc(11.5px*var(--ui-scale,1));min-width:22px;tex
 .row-sample-text{display:flex;flex-direction:column;min-width:0}
 .row-sample-text span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .page-sample{padding:12px 14px;background:var(--message-background);color:var(--message-text);line-height:1.5}
+/* color set */
+.dots{display:inline-flex;gap:3px;align-items:center}
+.dot{width:10px;height:10px;border-radius:50%;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--text) 18%,transparent)}
+.csb{position:relative}
+.csb-button{display:inline-flex;align-items:center;gap:10px;min-width:200px;text-align:left}
+.csb-name{flex:1}
+.csb-list{min-width:240px;max-height:320px;overflow:auto;right:0;left:auto}
+.csb-option{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:var(--ir);cursor:pointer;color:var(--text);font-size:calc(13.5px*var(--ui-scale,1))}
+.csb-option span:nth-child(2){flex:1}
+.csb-option:hover,.csb-option.on{background:var(--hover)}
+.cs-panel-body{display:flex;flex-direction:column;gap:10px;position:relative}
+.cs-sample{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.cs-button{background:var(--sample-accent);color:var(--sample-on-accent);border-radius:6px;padding:5px 12px;font-weight:600;font-size:calc(13px*var(--ui-scale,1))}
+.cs-status{border-left:3px solid;border-radius:2px;padding:3px 8px 4px 6px;font-size:calc(12px*var(--ui-scale,1))}
+.cs-status.busy{border-color:var(--sample-busy);background:color-mix(in srgb,var(--sample-busy) 20%,transparent)}
+.cs-status.tentative{border-color:var(--sample-tentative);background:color-mix(in srgb,var(--sample-tentative) 20%,transparent)}
+.cs-status.away{border-color:var(--sample-away);background:color-mix(in srgb,var(--sample-away) 20%,transparent)}
+.cs-importance{color:var(--sample-importance);display:grid}
+.cs-page{background:var(--sample-page);color:var(--sample-page-text);border-radius:6px;padding:5px 10px;font-size:calc(12px*var(--ui-scale,1))}
+.cs-panel{background:linear-gradient(135deg,var(--sample-bg),var(--sample-bg-a));border-radius:8px;padding:8px}
+.cs-panel-inner{display:flex;flex-direction:column;gap:2px;background:var(--sample-panel);border:1px solid var(--sample-edge);border-radius:6px;padding:6px 10px;color:var(--sample-text);font-size:calc(12px*var(--ui-scale,1))}
+.cs-muted{color:var(--sample-muted)}
+.cs-selected{background:var(--sample-selection);border-radius:4px;padding:1px 6px}
+.cs-grid{display:grid;grid-template-columns:minmax(160px,240px) auto auto;column-gap:12px;row-gap:4px;align-items:center;justify-content:start}
+.cs-head{color:var(--muted);font-size:calc(12.5px*var(--ui-scale,1));text-align:center}
+.cs-group{grid-column:1/-1;margin:12px 0 2px;font-size:calc(13px*var(--ui-scale,1));font-weight:600}
+.cs-label{font-size:calc(13.5px*var(--ui-scale,1))}
+.swatch-btn{padding:4px;border-radius:6px;border:1px solid var(--line);background:var(--field);display:grid}
+.swatch-btn:hover{background:var(--hover)}
+.swatch-btn[aria-expanded=true]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.swatch-btn .swatch{width:32px;height:20px;border-radius:3px;display:block;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--text) 18%,transparent)}
+.cs-picker-row{grid-column:1/-1;position:relative}
+.color-picker{position:relative;z-index:61;width:300px;display:flex;flex-direction:column;gap:8px;padding:12px;margin:4px 0 8px;border-radius:10px;background:var(--panel-solid);border:1px solid var(--panel-edge);box-shadow:0 12px 32px -12px color-mix(in srgb,var(--text) 35%,transparent)}
+.cp-line{display:flex;align-items:center;gap:8px}
+.cp-line .hex{flex:1;font-family:ui-monospace,monospace}
+.hex.invalid{border-color:var(--importance);box-shadow:0 0 0 1px var(--importance)}
+.cp-desktop{width:40px;height:34px;padding:2px;border-radius:8px;border:1px solid var(--line);background:var(--field)}
+.cp-opacity input{flex:1;accent-color:var(--accent)}
+.cp-note{display:flex;align-items:center;gap:6px;font-size:calc(12.5px*var(--ui-scale,1));padding:6px 8px;border-radius:6px}
+.cp-note.ok{color:var(--success);background:color-mix(in srgb,var(--success) 12%,transparent)}
+.cp-note.warn{color:var(--warning-text);background:var(--warning-background)}
+.cs-buttons{display:flex;gap:8px;margin-top:4px}
