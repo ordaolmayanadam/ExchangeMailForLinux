@@ -4,6 +4,7 @@
 pub mod about;
 pub mod account;
 pub mod application;
+pub mod auto_replies;
 pub mod calendar;
 pub mod cards;
 pub mod controls;
@@ -194,7 +195,8 @@ fn draw_card(card: &Card, ctx: &Ctx) -> Element {
         CardKind::Expander => {
             let mut open = ctx.ui.open;
             let id = card.id;
-            let is_open = open.read().contains(&id);
+            // The range and the outside reply open with their switch, and a click opens them to look first.
+            let is_open = open.read().contains(&id) || extra::opened_by_switch(id, ctx).unwrap_or(false);
             let summary = if is_open { None } else { controls::summary(id, ctx) };
             let class = match (is_open, disabled) {
                 (true, _) => "scard exp open",

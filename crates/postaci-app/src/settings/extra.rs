@@ -12,6 +12,10 @@ pub fn control(id: CardId, label: &str, ctx: &Ctx) -> Option<Element> {
         CardId::MeetingHosts => super::calendar::meeting_hosts(ctx),
         CardId::Password => return super::account::password(ctx),
         CardId::Server => super::account::server(ctx),
+        CardId::SendAutoReplies | CardId::OnlyDuringRange | CardId::ReplyExternal => return super::auto_replies::switch(id, label, ctx),
+        CardId::AutoReplyRange => super::auto_replies::range(ctx),
+        CardId::InternalReply => super::auto_replies::internal_reply(ctx),
+        CardId::ExternalReply => super::auto_replies::external_reply(ctx),
         _ => return None,
     })
 }
@@ -23,6 +27,7 @@ pub fn summary(_id: CardId, _ctx: &Ctx) -> Option<String> {
 pub fn description(id: CardId, ctx: &Ctx) -> Option<String> {
     match id {
         CardId::Password => Some(ctx.settings.password_description().to_owned()),
+        CardId::SendAutoReplies => Some(super::auto_replies::status(ctx)).filter(|s| !s.is_empty()),
         _ => None,
     }
 }
@@ -58,6 +63,14 @@ pub fn section_top(_section: Section, _ctx: &Ctx) -> Element {
 }
 
 /// Under the section's cards (the auto replies' save row).
-pub fn section_bottom(_section: Section, _ctx: &Ctx) -> Element {
-    rsx! {}
+pub fn section_bottom(section: Section, ctx: &Ctx) -> Element {
+    match section {
+        Section::AutoReplies => rsx! { super::auto_replies::SaveRow { auto_reply: ctx.auto_reply.clone() } },
+        _ => rsx! {},
+    }
+}
+
+/// An expander that opens with its switch; None: opened by a click.
+pub fn opened_by_switch(id: CardId, ctx: &Ctx) -> Option<bool> {
+    super::auto_replies::opened_by_switch(id, ctx)
 }

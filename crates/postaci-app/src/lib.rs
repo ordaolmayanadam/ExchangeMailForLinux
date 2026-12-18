@@ -1372,6 +1372,71 @@ mod tests {
         }
 
         #[tokio::test]
+        async fn auto_replies_follow_the_windows_order() {
+            let html = render(Some(Section::AutoReplies));
+            let mut at = 0;
+            for part in [
+                text(S::Settings_SendAutoReplies),
+                text(S::Settings_OnlyDuringRange),
+                text(S::Settings_GroupInternal),
+                text(S::Settings_InternalReply),
+                text(S::Settings_GroupExternal),
+                text(S::Settings_ReplyExternal),
+                text(S::Settings_SaveAutoReplies),
+            ] {
+                at += html[at..].find(part).unwrap_or_else(|| panic!("{part} after {at}"));
+            }
+            let placeholder = text(S::Settings_InternalReplyPlaceholder).replace('\'', "&#39;");
+            assert!(card(&html, CardId::InternalReply).contains(&format!("placeholder=\"{placeholder}\"")));
+            assert!(card(&html, CardId::SendAutoReplies).contains("role=\"switch\""));
+        }
+
+        #[tokio::test]
+        async fn the_range_opens_with_its_switch() {
+            let p = props(None);
+            let html = render_with(p.clone(), Some(Section::AutoReplies));
+            assert!(!html.contains("id=\"card-AutoReplyRange\""), "closed while off");
+            assert!(card(&html, CardId::OnlyDuringRange).contains("aria-expanded=\"false\""));
+            p.auto_reply.edit(|f| {
+                f.is_scheduled = true;
+                f.reply_to_external = true;
+            });
+            let html = render_with(p, Some(Section::AutoReplies));
+            let range = card(&html, CardId::AutoReplyRange);
+            assert!(range.contains(text(S::Common_Start)) && range.contains(text(S::Common_End)), "{range}");
+            assert_eq!(range.matches("class=\"timeselect\"").count(), 2);
+            let external = card(&html, CardId::ExternalReply);
+            assert!(external.contains(text(S::Settings_ExternalContactsOnly)) && external.contains(text(S::Settings_CopyInternalReply)));
+            assert!(external.contains(&format!("aria-label=\"{}\"", text(S::Settings_ExternalReply))));
+        }
+
+        fn save_button(html: &str) -> String {
+            let at = html.find(&format!(">{}<", text(S::Settings_SaveAutoReplies))).expect("save");
+            let start = html[..at].rfind("<button").unwrap();
+            html[start..at].to_owned()
+        }
+
+        #[tokio::test]
+        async fn save_is_off_without_a_change() {
+            let p = props(None);
+            p.auto_reply.load().await;
+            let html = render_with(p, Some(Section::AutoReplies));
+            assert!(save_button(&html).contains("disabled"), "{}", save_button(&html));
+            assert!(!html.contains(text(S::AutoReply_Unsaved)));
+        }
+
+        #[tokio::test]
+        async fn unsaved_changes_say_so() {
+            let p = props(None);
+            p.auto_reply.load().await;
+            p.auto_reply.edit(|f| f.internal_message = "Yıllık izindeyim.".into());
+            let html = render_with(p, Some(Section::AutoReplies));
+            assert!(!save_button(&html).contains("disabled"));
+            assert!(html.contains(text(S::AutoReply_Unsaved)));
+            assert!(card(&html, CardId::InternalReply).contains("Yıllık izindeyim."));
+        }
+
+        #[tokio::test]
         async fn the_search_box_and_the_panes() {
             let html = render(None);
             assert!(html.contains("id=\"settings-search\""));
