@@ -23,6 +23,11 @@ pub struct MailSession {
 impl MailSession {
     /// Routes every request to the server holding the mailbox (`X-AnchorMailbox`).
     pub fn new(client: EwsClient, account: AccountSettings, preferences: UserPreferences, clock: Clock) -> MailSession {
+        MailSession::with_preferences(client, account, Model::new(preferences), clock)
+    }
+
+    /// With preferences shared with the rest of the app (the window's theme follows them before and after sign-in).
+    pub fn with_preferences(client: EwsClient, account: AccountSettings, preferences: Model<UserPreferences>, clock: Clock) -> MailSession {
         if !account.email.trim().is_empty() {
             client.set_anchor_mailbox(Some(account.email.trim().to_owned()));
         }
@@ -30,7 +35,7 @@ impl MailSession {
             photos: DirectoryPhotos::new(client.clone()),
             client,
             account,
-            preferences: Model::new(preferences),
+            preferences,
             clock,
         }
     }

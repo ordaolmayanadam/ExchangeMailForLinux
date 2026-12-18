@@ -5,6 +5,7 @@
 use crate::clock::Clock;
 use crate::error_text::describe;
 use crate::model::Model;
+use crate::preferences::UserPreferences;
 use crate::session::MailSession;
 use crate::settings::{AccountSettings, CredentialStore, SettingsStore};
 use crate::strings::{fmt, text, S};
@@ -96,6 +97,8 @@ pub struct LoginViewModel {
     can_auto_connect: bool,
     cancel: Notify,
     events: broadcast::Sender<LoginEvent>,
+    /// The app's live preferences, given to the session; without them the session reads its own from the store.
+    preferences: Option<Model<UserPreferences>>,
 }
 
 /// How a connection attempt ended, before it is shown.
@@ -152,7 +155,14 @@ impl LoginViewModel {
             can_auto_connect,
             cancel: Notify::new(),
             events: broadcast::channel(4).0,
+            preferences: None,
         }
+    }
+
+    /// The session this signs in to shares these preferences (the app's, which the window's theme follows).
+    pub fn with_preferences(mut self, preferences: Model<UserPreferences>) -> LoginViewModel {
+        self.preferences = Some(preferences);
+        self
     }
 
     /// The sign-in page after the server refused the password while signed in (C# `ShowLogin(autoConnect: false)`):
@@ -319,7 +329,8 @@ impl LoginViewModel {
         } else {
             self.credentials.remove_password(&user);
         }
-        Ok(MailSession::new(client, account, self.store.load_preferences(), self.clock.clone()))
+        let preferences = self.preferences.clone().unwrap_or_else(|| Model::new(self.store.load_preferences()));
+        Ok(MailSession::with_preferences(client, account, preferences, self.clock.clone()))
     }
 
     /// The server refused the password the keyring keeps: it leaves the keyring, so it is not sent again at the next
@@ -455,6 +466,25 @@ mod tests {
         assert!(!login.can_connect());
         login.set_email(ADDRESS);
         assert!(login.can_connect());
+    }
+
+    #[tokio::test]
+    async fn the_session_shares_the_preferences_it_was_given() {
+        let s = setup();
+        s.server.on("GetFolder", &folders_answer());
+        let shared = Model::new(UserPreferences { reading_zoom: 150, ..UserPreferences::default() });
+        let login = s.login().with_preferences(shared.clone());
+        let mut events = login.events();
+        fill(&login, ADDRESS, "parola");
+        login.set_ews_url(EWS_URL);
+        login.show_server();
+
+        login.connect().await;
+
+        let LoginEvent::Connected(session) = events.try_recv().unwrap();
+        assert_eq!(session.preferences.read(|p| p.reading_zoom), 150);
+        shared.update(|p| p.reading_zoom = 80);
+        assert_eq!(session.preferences.read(|p| p.reading_zoom), 80, "one model, not a copy");
     }
 
     #[tokio::test]

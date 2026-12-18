@@ -71,6 +71,15 @@ pub fn login_after_refusal(args: &Args) -> LoginViewModel {
 }
 
 fn login_with(args: &Args, new: NewLogin) -> LoginViewModel {
+    let login = login_view(args, new);
+    // The window's preferences: the session shares them, so the theme it follows is the one the settings page edits.
+    match crate::shell::Startup::try_get() {
+        Some(startup) => login.with_preferences(startup.live.clone()),
+        None => login,
+    }
+}
+
+fn login_view(args: &Args, new: NewLogin) -> LoginViewModel {
     let store = settings_store(args);
     #[cfg(feature = "demo")]
     if args.demo {
@@ -91,6 +100,7 @@ mod demo {
     use super::*;
     use crate::args::DEMO_OFFLINE_AFTER;
     use chrono::Local;
+    use postaci_core::model::Model;
     use postaci_core::settings::AccountSettings;
     use postaci_core::strings::language;
     use postaci_demo::{DemoLogin, DemoMailbox, DemoOptions, DemoTransport, EWS_URL};
@@ -117,16 +127,20 @@ mod demo {
     pub fn session(args: &Args, store: &SettingsStore) -> MailSession {
         let demo = transport(args);
         let account = AccountSettings { email: demo.mailbox().me.address.clone(), ews_url: EWS_URL.into(), ..AccountSettings::default() };
-        let mut preferences = store.load_preferences();
-        // Arriving demo mail would put a notification on the desktop every few seconds for as long as it runs.
-        if args.demo_incoming.is_some() {
-            preferences.show_notifications = false;
-        }
-        // A sample signature, so new mail shows how one looks; kept in memory, the settings file stays as it is.
-        if preferences.signature_html.trim().is_empty() && preferences.signature.trim().is_empty() {
-            preferences.signature_html = postaci_demo::signature_html(language());
-        }
-        MailSession::new(demo.client_with(&options(args)), account, preferences, Clock::system())
+        // The window's live preferences when there is a window (the preview example has none).
+        let preferences = crate::shell::Startup::try_get().map(|s| s.live.clone()).unwrap_or_else(|| Model::new(store.load_preferences()));
+        preferences.update(|p| {
+            // Arriving demo mail would put a notification on the desktop every few seconds for as long as it runs.
+            if args.demo_incoming.is_some() {
+                p.show_notifications = false;
+            }
+            // A sample signature, so new mail shows how one looks; kept in memory, the settings file stays as it is
+            // (the app's saver starts after the first screen).
+            if p.signature_html.trim().is_empty() && p.signature.trim().is_empty() {
+                p.signature_html = postaci_demo::signature_html(language());
+            }
+        });
+        MailSession::with_preferences(demo.client_with(&options(args)), account, preferences, Clock::system())
     }
 
     pub fn login(args: &Args) -> Arc<dyn TransportFactory> {

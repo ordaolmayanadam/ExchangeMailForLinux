@@ -9,7 +9,7 @@ use crate::compose::view::ComposeView;
 use crate::contacts::card::{CardHost, CardLayer};
 use crate::pages::Shared;
 use crate::shell::Startup;
-use crate::theme::{is_dark, use_system_dark, SystemDark, ThemeRoot};
+use crate::theme::{use_system_dark, LiveTheme, SystemDark};
 use crate::titlebar::{ResizeEdges, TitleBar};
 use crate::APP_CSS;
 use dioxus::desktop::tao::event::{Event, WindowEvent};
@@ -87,10 +87,11 @@ pub fn ComposeApp(compose: Shared<ComposeViewModel>) -> Element {
     use_context_provider(|| SystemDark(system_dark));
     let prefs = use_model(&compose.0.session().preferences);
     let state = use_model(compose.0.state());
-    let dark = is_dark(prefs.theme, system_dark());
     // As the window was made: its decorations do not change while it is open.
     let own_title_bar = use_hook(|| !prefs.system_title_bar);
     let layout = Startup::try_get().map(|s| s.layout.clone()).unwrap_or_default();
+    // The interface font and size as the app started; they change after a restart.
+    let start = use_hook(|| Startup::try_get().map(|s| s.preferences.clone()).unwrap_or_else(|| (*prefs).clone()));
     let title = state.window_title();
     use_effect(use_reactive!(|title| window().set_title(&title)));
 
@@ -134,7 +135,8 @@ pub fn ComposeApp(compose: Shared<ComposeViewModel>) -> Element {
     });
 
     rsx! {
-        ThemeRoot { palette: default_palette().clone(), dark, font: prefs.ui_font_family.clone(),
+        LiveTheme { preferences: compose.0.session().preferences.clone(), palette: default_palette().clone(),
+            font: start.ui_font_family.clone(), scale: start.ui_text_scale,
             if own_title_bar {
                 TitleBar { title: state.window_title(), layout, on_close: move |_| request_close() }
             }

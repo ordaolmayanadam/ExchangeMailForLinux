@@ -26,7 +26,7 @@ fn main() {
     // The column as it comes, whatever an earlier demo run kept.
     preferences.contacts_list_pane_width = 0;
     postaci_app::session::apply_locale(&preferences.language);
-    Startup::set(Startup { args, preferences, layout: postaci_app::window::button_layout() });
+    Startup::set(Startup::new(args, preferences, postaci_app::window::button_layout()));
     let config = Config::new()
         .with_window(WindowBuilder::new().with_title("contacts probe").with_inner_size(LogicalSize::new(1440.0, 900.0)))
         .with_menu(None)

@@ -2,12 +2,15 @@
 //! `ICredentialStore`, `MemoryCredentialStore`, `SettingsStore`). The password is never in these files: it is in the
 //! system keyring, through [`CredentialStore`].
 
+use crate::model::Model;
 use crate::preferences::UserPreferences;
+use crate::strings::{fmt, S};
 use secrecy::SecretString;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::time::Duration;
 
 /// Non-secret connection settings, as settings.json holds them. The Windows file's `UseWindowsAuth` is ignored
 /// (Kerberos is not offered).
@@ -120,6 +123,66 @@ impl SettingsStore {
     }
 }
 
+/// How long the saver waits after a change before writing, so a burst of changes is written once.
+const SAVE_PAUSE: Duration = Duration::from_millis(500);
+
+/// Writes the live preferences to preferences.json a moment after they change (C# `SettingsViewModel` saves on every
+/// change; here every page changes the same model, so one writer serves them all). A failed write is told in
+/// [`error`](PreferenceSaver::error) until a later one succeeds. Stops when dropped.
+pub struct PreferenceSaver {
+    store: SettingsStore,
+    model: Model<UserPreferences>,
+    error: Model<Option<String>>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl PreferenceSaver {
+    /// Starts watching; needs a tokio runtime.
+    pub fn start(store: SettingsStore, model: Model<UserPreferences>) -> PreferenceSaver {
+        let error = Model::new(None);
+        let mut changes = model.subscribe();
+        let (s, m, e) = (store.clone(), model.clone(), error.clone());
+        let task = tokio::spawn(async move {
+            while changes.changed().await.is_ok() {
+                tokio::time::sleep(SAVE_PAUSE).await;
+                changes.borrow_and_update();
+                report(&e, s.save_preferences(&m.snapshot()));
+            }
+        });
+        PreferenceSaver { store, model, error, task }
+    }
+
+    /// The last write's failure ("Ayarlar kaydedilemedi: …"), or None.
+    pub fn error(&self) -> &Model<Option<String>> {
+        &self.error
+    }
+
+    /// Writes now (before the app restarts).
+    pub fn flush(&self) -> std::io::Result<()> {
+        let result = self.store.save_preferences(&self.model.snapshot());
+        let told = result.as_ref().map(|_| ()).map_err(|e| std::io::Error::new(e.kind(), e.to_string()));
+        report(&self.error, told);
+        result
+    }
+}
+
+fn report(error: &Model<Option<String>>, result: std::io::Result<()>) {
+    let message = result.err().map(|e| {
+        crate::diagnostics::log("save_preferences", &format!("{:?}", e.kind()));
+        fmt(S::Settings_SaveFailed, &[&e])
+    });
+    // Only a change wakes the page.
+    if error.read(|current| *current != message) {
+        error.update(|current| *current = message);
+    }
+}
+
+impl Drop for PreferenceSaver {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
 fn read_json<T: Default + for<'de> Deserialize<'de>>(path: &std::path::Path) -> T {
     std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }
@@ -127,7 +190,7 @@ fn read_json<T: Default + for<'de> Deserialize<'de>>(path: &std::path::Path) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::preferences::{MarkAsReadMode, UserPreferences};
+    use crate::preferences::MarkAsReadMode;
     use crate::test_dir::TestDir;
     use secrecy::{ExposeSecret, SecretString};
 
@@ -227,4 +290,55 @@ mod tests {
             assert!(!text.contains("\"Password\""), "{name}: {text}");
         }
     }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_saver_writes_once_for_a_burst() {
+        let dir = TestDir::new();
+        let store = SettingsStore::new(dir.path().to_path_buf());
+        let model = Model::new(UserPreferences::default());
+        let saver = PreferenceSaver::start(store.clone(), model.clone());
+        let file = dir.path().join("preferences.json");
+        model.update(|p| p.reading_zoom = 110);
+        model.update(|p| p.reading_zoom = 125);
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        assert!(!file.exists(), "waits for the burst to end");
+        tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+        assert_eq!(store.load_preferences().reading_zoom, 125);
+        let written = std::fs::metadata(&file).unwrap().modified().unwrap();
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        assert_eq!(std::fs::metadata(&file).unwrap().modified().unwrap(), written, "nothing changed, nothing written");
+        assert_eq!(saver.error().snapshot(), None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_save_is_told_and_cleared_by_the_next() {
+        let dir = TestDir::new();
+        // A file where the folder should be: the folder cannot be made.
+        let blocked = dir.path().join("postaci");
+        std::fs::write(&blocked, "not a folder").unwrap();
+        let model = Model::new(UserPreferences::default());
+        let saver = PreferenceSaver::start(SettingsStore::new(blocked.clone()), model.clone());
+        model.update(|p| p.reading_zoom = 110);
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        let error = saver.error().snapshot().expect("the failure is told");
+        assert!(error.starts_with("Ayarlar kaydedilemedi"), "{error}");
+
+        std::fs::remove_file(&blocked).unwrap();
+        model.update(|p| p.reading_zoom = 125);
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        assert_eq!(saver.error().snapshot(), None);
+        assert_eq!(SettingsStore::new(blocked).load_preferences().reading_zoom, 125);
+    }
+
+    #[test]
+    fn flush_writes_now() {
+        let dir = TestDir::new();
+        let store = SettingsStore::new(dir.path().to_path_buf());
+        let model = Model::new(UserPreferences { compose_font_size: 14, ..UserPreferences::default() });
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
+        let saver = runtime.block_on(async { PreferenceSaver::start(store.clone(), model.clone()) });
+        saver.flush().unwrap();
+        assert_eq!(store.load_preferences().compose_font_size, 14);
+    }
+
 }

@@ -1,8 +1,10 @@
 //! The palette on the page: every color the CSS uses is a `var(--key)` set here from the color set (design 6.3), in
 //! the light or dark values the theme preference and the desktop's color scheme choose.
 
+use crate::bind::use_model;
 use dioxus::prelude::*;
-use postaci_core::preferences::AppTheme;
+use postaci_core::model::Model;
+use postaci_core::preferences::{AppTheme, UserPreferences};
 use postaci_core::format::{avatar, file_kind};
 use postaci_core::theme::{css_variables, Palette};
 
@@ -51,19 +53,34 @@ pub fn ThemeRoot(
     /// The "Arayüz yazı tipi" preference; empty: the bundled font.
     #[props(default)]
     font: String,
+    /// The "Boyut" of the interface font, in percent: every text size but the title bar's grows with it.
+    #[props(default = 100)]
+    scale: u32,
     children: Element,
 ) -> Element {
     let variables = format!(
-        "{} {} {} --ui-font: {};",
+        "{} {} {} --ui-font: {}; --ui-scale: {};",
         css_variables(&palette, dark, transparent),
         avatar::css_variables(dark),
         file_kind::css_variables(),
-        crate::font::ui_font_stack(&font)
+        crate::font::ui_font_stack(&font),
+        f64::from(scale) / 100.0
     );
     let scheme = if dark { "dark" } else { "light" };
     let class = if transparent { "win" } else { "win solid" };
     rsx! {
         div { class, "data-m": scheme, style: "{variables} color-scheme: {scheme};", {children} }
+    }
+}
+
+/// The window's root as the preferences say, followed while they change: the theme and the panels at once; the
+/// interface font and size as the app started (they need a restart, as on Windows), so they come as properties.
+#[component]
+pub fn LiveTheme(preferences: Model<UserPreferences>, palette: Palette, font: String, scale: u32, children: Element) -> Element {
+    let prefs = use_model(&preferences);
+    let system_dark = try_use_context::<SystemDark>().map(|d| (d.0)()).unwrap_or(false);
+    rsx! {
+        ThemeRoot { palette, dark: is_dark(prefs.theme, system_dark), transparent: prefs.transparent_panels, font, scale, {children} }
     }
 }
 

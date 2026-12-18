@@ -1003,4 +1003,50 @@ mod tests {
             assert!(!html[html[..save].rfind("<button").unwrap()..save].contains("disabled"));
         }
     }
+
+    /// The window's theme from the live preferences (Aşama 6): what the settings page changes shows at once.
+    mod theme_root {
+        use crate::theme::LiveTheme;
+        use dioxus::prelude::*;
+        use postaci_core::model::Model;
+        use postaci_core::preferences::{AppTheme, UserPreferences};
+        use postaci_core::theme::default_palette;
+
+        fn render(preferences: UserPreferences, scale: u32) -> String {
+            #[component]
+            fn Host(preferences: Model<UserPreferences>, scale: u32) -> Element {
+                rsx! { LiveTheme { preferences, palette: default_palette().clone(), font: String::new(), scale, span { "x" } } }
+            }
+            let mut dom = VirtualDom::new_with_props(Host, HostProps { preferences: Model::new(preferences), scale });
+            dom.rebuild_in_place();
+            dioxus_ssr::render(&dom)
+        }
+
+        #[test]
+        fn the_theme_follows_the_live_preferences() {
+            assert!(render(UserPreferences { theme: AppTheme::Dark, ..Default::default() }, 100).contains("data-m=\"dark\""));
+            assert!(render(UserPreferences { theme: AppTheme::Light, ..Default::default() }, 100).contains("data-m=\"light\""));
+        }
+
+        #[test]
+        fn transparency_off_paints_solid_panels() {
+            assert!(render(UserPreferences { transparent_panels: false, ..Default::default() }, 100).contains("class=\"win solid\""));
+            assert!(render(UserPreferences::default(), 100).contains("class=\"win\""));
+        }
+
+        #[test]
+        fn the_interface_scale_reaches_the_root() {
+            assert!(render(UserPreferences::default(), 115).contains("--ui-scale: 1.15;"));
+            assert!(render(UserPreferences::default(), 100).contains("--ui-scale: 1;"));
+        }
+    }
+
+    #[test]
+    fn text_sizes_follow_the_interface_scale() {
+        // Every text size but the title bar's grows with "Arayüz boyutu".
+        let fixed: Vec<&str> = APP_CSS.split('}').filter(|r| r.contains("font-size:") && !r.trim_start().starts_with(".tb")).filter(|r| {
+            r.split("font-size:").skip(1).any(|v| !v.starts_with("calc(") && !v.starts_with("inherit") && !v.starts_with("0"))
+        }).collect();
+        assert!(fixed.is_empty(), "fixed text sizes: {fixed:?}");
+    }
 }

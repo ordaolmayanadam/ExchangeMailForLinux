@@ -19,6 +19,13 @@ impl<S> Clone for Model<S> {
     }
 }
 
+/// The same model (or a clone of it), not the same state: what a component's properties compare.
+impl<S> PartialEq for Model<S> {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.state, &other.state)
+    }
+}
+
 impl<S> Model<S> {
     pub fn new(state: S) -> Model<S> {
         Model { state: Arc::new(Mutex::new(state)), changes: Arc::new(watch::Sender::new(0)) }
@@ -83,5 +90,13 @@ mod tests {
         assert_eq!(model.read(|s| s.value), 1);
         let _ = model.snapshot();
         assert!(!changes.has_changed().unwrap());
+    }
+
+    #[test]
+    fn a_model_equals_only_itself_and_its_clones() {
+        let a = Model::new(1);
+        let b = Model::new(1);
+        assert!(a == a.clone());
+        assert!(a != b, "the same state in another model is another model");
     }
 }

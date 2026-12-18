@@ -14,7 +14,7 @@ use crate::pages::login::LoginPage;
 use crate::pages::Shared;
 use crate::session::{first_screen, login_after_refusal, FirstScreen};
 use crate::shortcuts::{self, Command, KeyPress, Page, Pane};
-use crate::theme::{is_dark, use_system_dark, SystemDark, ThemeRoot};
+use crate::theme::{use_system_dark, LiveTheme, SystemDark};
 use crate::titlebar::{ResizeEdges, TitleBar};
 use crate::window::ButtonLayout;
 use dioxus::prelude::*;
@@ -27,8 +27,10 @@ use postaci_core::contacts::view_model::{ContactsNotice, ContactsViewModel};
 use postaci_core::login::LoginViewModel;
 use postaci_core::mail::main::{MailEvent, MainViewModel};
 use postaci_core::mail::watcher::MailboxWatcher;
+use postaci_core::model::Model;
 use postaci_core::preferences::UserPreferences;
 use postaci_core::session::MailSession;
+use postaci_core::settings::PreferenceSaver;
 use postaci_core::strings::{fmt, text, S};
 use postaci_core::theme::default_palette;
 use postaci_ews::model::MailboxAddress;
@@ -39,13 +41,22 @@ use std::time::Duration;
 /// What `main` learned before the window opened.
 pub struct Startup {
     pub args: Args,
+    /// The preferences as the app started: the interface font and size, the language and the title bar apply only
+    /// after a restart, so the settings page compares with these.
     pub preferences: UserPreferences,
     pub layout: ButtonLayout,
+    /// The live preferences, shared by the window, the sign-in page and the session.
+    pub live: Model<UserPreferences>,
 }
 
 static STARTUP: OnceLock<Startup> = OnceLock::new();
 
 impl Startup {
+    pub fn new(args: Args, preferences: UserPreferences, layout: ButtonLayout) -> Startup {
+        let live = Model::new(preferences.clone());
+        Startup { args, preferences, layout, live }
+    }
+
     pub fn set(startup: Startup) {
         let _ = STARTUP.set(startup);
     }
@@ -71,14 +82,16 @@ pub fn App() -> Element {
     let startup = Startup::get();
     let system_dark = use_system_dark();
     use_context_provider(|| SystemDark(system_dark));
-    let dark = is_dark(startup.preferences.theme, system_dark());
     let own_title_bar = !startup.preferences.system_title_bar;
     let mut screen = use_signal(|| match first_screen(&startup.args) {
         FirstScreen::Login(vm) => Screen::Login(Shared(Arc::new(vm))),
         FirstScreen::Signed(session) => Screen::Signed(Shared(Arc::new(session))),
     });
+    // After the first screen: the demo's in-memory changes to the preferences (its sample signature) are not written.
+    use_context_provider(|| Shared(Arc::new(PreferenceSaver::start(crate::session::settings_store(&startup.args), startup.live.clone()))));
     rsx! {
-        ThemeRoot { palette: default_palette().clone(), dark, font: startup.preferences.ui_font_family.clone(),
+        LiveTheme { preferences: startup.live.clone(), palette: default_palette().clone(),
+            font: startup.preferences.ui_font_family.clone(), scale: startup.preferences.ui_text_scale,
             if own_title_bar {
                 TitleBar { title: app_info::NAME, layout: startup.layout.clone() }
             }
@@ -122,18 +135,6 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
     // Kept for as long as the shell is shown; dropping it stops the streaming connection.
     let _watcher = use_hook(move || {
         let (mail, auto_reply, session, calendar, contacts) = (m, a, s, c, k);
-        // Preferences the page changes (column widths, conversation view, search scope…) go to disk a moment later,
-        // once for a burst of changes.
-        let saved = session.preferences.clone();
-        let mut changes = saved.subscribe();
-        spawn(async move {
-            let store = crate::session::settings_store(&Startup::get().args);
-            while changes.changed().await.is_ok() {
-                tokio::time::sleep(Duration::from_millis(500)).await;
-                changes.borrow_and_update();
-                let _ = store.save_preferences(&saved.snapshot());
-            }
-        });
         let first = mail.clone();
         spawn(async move { first.initialize().await });
         let reply = auto_reply.clone();
