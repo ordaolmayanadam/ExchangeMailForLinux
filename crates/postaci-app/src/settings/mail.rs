@@ -82,7 +82,7 @@ pub fn SignatureEditor(settings: Shared<SettingsViewModel>) -> Element {
         let (h, vm, mut baseline) = (h.clone(), vm.clone(), baseline);
         match event {
             EditorEvent::Ready => {
-                let signature = vm.preferences().read(|p| p.signature_html.clone());
+                let signature = vm.signature_html();
                 spawn(async move {
                     h.set_html(&signature);
                     baseline.set(Some(h.get_html().await));

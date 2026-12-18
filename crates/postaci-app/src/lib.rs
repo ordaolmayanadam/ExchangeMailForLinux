@@ -1316,7 +1316,8 @@ mod tests {
         }
 
         #[tokio::test]
-        async fn meeting_hosts_save_on_blur() {
+        async fn meeting_hosts_show_their_value_and_hint() {
+            // Saving on blur needs a window; the SSR shows only what the box starts with.
             let html = render_with(props_with(None, Arc::new(MemoryCredentialStore::default()), |p| p.meeting_hosts = "zoom.us".into()), Some(Section::Calendar));
             let hosts = card(&html, CardId::MeetingHosts);
             assert!(hosts.contains("id=\"meeting-hosts\"") && hosts.contains("value=\"zoom.us\""), "{hosts}");
@@ -1457,7 +1458,8 @@ mod tests {
             p.settings.set_title_bar_index(1);
             let html = render_with(p, Some(Section::Appearance));
             let bar = &html[html.find(text(S::Settings_LinuxTitleBarRestartNeeded)).expect("the bar")..];
-            assert!(bar[..bar.find("</div>").unwrap()].contains(text(S::Settings_RestartNow)) || bar.contains(text(S::Settings_RestartNow)));
+            let bar = &bar[..bar.find("id=\"card-").expect("a card after the bar")];
+            assert!(bar.contains(text(S::Settings_RestartNow)), "the button is in the bar: {bar}");
             assert!(html.find(text(S::Settings_LinuxTitleBarRestartNeeded)).unwrap() < html.find("id=\"card-DarkBodies\"").unwrap(), "under its card");
         }
 

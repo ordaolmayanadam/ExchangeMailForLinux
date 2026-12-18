@@ -175,6 +175,19 @@ impl LoginViewModel {
         self
     }
 
+    /// The sign-in page after signing out (C# `ShowLogin(autoConnect: false)`): the saved account's fields; it never
+    /// connects by itself, even if the keyring still answers with the password.
+    pub fn after_sign_out(
+        store: SettingsStore,
+        credentials: Arc<dyn CredentialStore>,
+        transports: Arc<dyn TransportFactory>,
+        clock: Clock,
+    ) -> LoginViewModel {
+        let mut login = LoginViewModel::new(store, credentials, transports, clock);
+        login.can_auto_connect = false;
+        login
+    }
+
     /// The sign-in page after the server refused the password while signed in (C# `ShowLogin(autoConnect: false)`):
     /// the saved account's fields, an empty password and the reason. It never connects by itself, so the refused
     /// password in the keyring is not sent again (enough wrong passwords lock the account); it leaves the keyring, so
@@ -786,5 +799,16 @@ mod tests {
             assert_eq!(l.password.expose_secret(), "");
             assert_eq!(l.error_message.as_deref(), Some(text(S::Mail_PasswordRefused)));
         });
+    }
+
+    #[tokio::test]
+    async fn after_signing_out_it_never_connects_by_itself() {
+        // C# ShowLogin(autoConnect: false): even a password the keyring would not let go is not used to sign back in.
+        let s = setup();
+        s.store.save(&AccountSettings { email: ADDRESS.into(), ews_url: EWS_URL.into(), remember_password: true, ..Default::default() }).unwrap();
+        s.credentials.save_password(ADDRESS, &SecretString::from("kalan")).unwrap();
+        let login = LoginViewModel::after_sign_out(s.store.clone(), s.credentials.clone(), Arc::new(Fake(s.server.clone())), Clock::system());
+        assert!(!login.can_auto_connect());
+        login.state().read(|l| assert_eq!(l.email, ADDRESS));
     }
 }

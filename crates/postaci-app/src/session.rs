@@ -70,6 +70,11 @@ pub fn login(args: &Args) -> LoginViewModel {
     login_with(args, LoginViewModel::new)
 }
 
+/// The sign-in page after signing out: never connects by itself.
+pub fn login_after_sign_out(args: &Args) -> LoginViewModel {
+    login_with(args, LoginViewModel::after_sign_out)
+}
+
 /// The sign-in page after the server refused the password while signed in: asks for it, never retries it.
 pub fn login_after_refusal(args: &Args) -> LoginViewModel {
     login_with(args, LoginViewModel::after_password_refused)

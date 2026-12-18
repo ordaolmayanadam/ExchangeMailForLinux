@@ -144,16 +144,29 @@ impl AutoReplyViewModel {
         self.state.read(|s| status(s.server_state.as_ref(), &now))
     }
 
+    /// Reads the server's settings into the form; a form edited while they came stays as typed (C# overwrote it).
     pub async fn load(&self) {
-        self.state.update(|s| {
+        self.load_keeping(None).await;
+    }
+
+    /// `load`; `typed` (the form as typed before) replaces the server's in the form when it came.
+    async fn load_keeping(&self, typed: Option<AutoReplyForm>) {
+        let before = self.state.update(|s| {
             s.is_busy = true;
             s.error_message = None;
+            s.form.clone()
         });
         let result = self.session.client.get_auto_reply(&self.session.account.email).await;
         self.state.update(|s| {
             s.is_busy = false;
             match result {
-                Ok(settings) => self.apply(s, settings),
+                Ok(settings) => {
+                    let typed = if s.form != before { Some(s.form.clone()) } else { typed };
+                    self.apply(s, settings);
+                    if let Some(form) = typed {
+                        s.form = form;
+                    }
+                }
                 Err(e) => s.error_message = Some(fmt(S::AutoReply_LoadFailed, &[&describe(&e)])),
             }
         });
@@ -170,14 +183,18 @@ impl AutoReplyViewModel {
     }
 
     /// Checks the form and sends it: the dates when scheduled, end after start, an inside text when on. Loads first
-    /// when the page never could; a failed load stops here (the form would replace what the server has unseen).
+    /// when the page never could, keeping what was typed; a failed load stops here (the form would replace what the
+    /// server has unseen).
     pub async fn save(&self) {
         self.state.update(|s| {
             s.error_message = None;
             s.info_message = None;
         });
         if self.state.read(|s| s.saved.is_none()) {
-            self.load().await;
+            // What was typed is what is sent; an untouched form takes what the server has.
+            let today = self.session.clock.now().date_naive();
+            let typed = self.state.read(|s| s.form.clone());
+            self.load_keeping((typed != AutoReplyForm::starting(today)).then_some(typed)).await;
             if self.state.read(|s| s.saved.is_none()) {
                 return;
             }
@@ -478,6 +495,44 @@ mod tests {
         assert!(asked(&server, "GetUserOofSettingsRequest"), "loaded first");
         // What the load brought is what is saved: replies stay off.
         assert_eq!(child(&sent(&server), "OofState"), "Disabled");
+    }
+
+    #[tokio::test]
+    async fn what_was_typed_after_a_failed_load_is_what_saving_sends() {
+        let server = FakeEwsServer::new();
+        server
+            .on_reply("GetUserOofSettingsRequest", postaci_ews::fake::FakeReply::Status(500, "boom".into()))
+            .on("GetUserOofSettingsRequest", &oof("Disabled", "2026-10-22T15:00:00Z"))
+            .on("SetUserOofSettingsRequest", SET_OK);
+        let vm = view(&server);
+        vm.load().await;
+        vm.edit(|f| {
+            f.is_enabled = true;
+            f.internal_message = "İzindeyim".into();
+        });
+        vm.save().await;
+        // Saving loads first (the server's state is needed), but sends the form as typed, not the server's.
+        let body = sent(&server);
+        assert_eq!(child(&body, "OofState"), "Enabled");
+        assert!(child(&body, "Message").contains("İzindeyim"));
+        assert_eq!(vm.state().read(|s| s.info_message.clone()).as_deref(), Some(text(S::AutoReply_Saved)));
+    }
+
+    #[tokio::test]
+    async fn an_edit_made_while_loading_is_kept() {
+        let server = FakeEwsServer::new();
+        let vm = Arc::new(view(&server));
+        let typing = vm.clone();
+        server.on_fn("GetUserOofSettingsRequest", move |_| {
+            typing.edit(|f| f.internal_message = "Yazılan".into());
+            oof("Disabled", "2026-10-22T15:00:00Z")
+        });
+        vm.load().await;
+        vm.state().read(|s| {
+            assert_eq!(s.form.internal_message, "Yazılan", "the server's text does not replace what was typed meanwhile");
+            assert!(s.has_changes());
+            assert!(s.server_state.is_some());
+        });
     }
 
     #[tokio::test]

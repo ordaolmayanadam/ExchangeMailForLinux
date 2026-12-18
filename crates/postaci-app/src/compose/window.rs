@@ -91,6 +91,41 @@ pub async fn close_all(save_drafts: bool) -> bool {
     all
 }
 
+/// How a window left close_all.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ForcedClose {
+    /// Its draft could not be saved and a restart needs it: the window stays, with the error.
+    Stays,
+    /// Its changes are saved as a draft: the window goes, the draft stays.
+    Saved,
+    /// Nothing to keep (or signing out): its automatic draft has gone.
+    Closed,
+}
+
+/// A window's part of close_all: saves a changed one as a draft, else removes its automatic draft (`discard`). The
+/// answer comes last, since a restart leaves the process on it.
+pub async fn close_for_all(
+    changed: bool,
+    save: impl std::future::Future<Output = bool>,
+    save_draft: bool,
+    discard: impl std::future::Future<Output = ()>,
+    done: tokio::sync::oneshot::Sender<bool>,
+) -> ForcedClose {
+    let saved = !changed || save.await;
+    if !saved && save_draft {
+        let _ = done.send(false);
+        return ForcedClose::Stays;
+    }
+    let outcome = if saved && changed {
+        ForcedClose::Saved
+    } else {
+        discard.await;
+        ForcedClose::Closed
+    };
+    let _ = done.send(true);
+    outcome
+}
+
 /// Opens a compose window for `compose` (the mail page's New mail, Reply, Forward, a draft…).
 pub fn open(compose: ComposeViewModel) {
     let config = config(&compose);
@@ -159,19 +194,17 @@ pub fn ComposeApp(compose: Shared<ComposeViewModel>) -> Element {
                 let (compose, handle) = shared.read().clone();
                 let html = handle.get_html().await;
                 let changed = compose.0.has_field_changes() || compose.0.has_attachment_changes() || html != *saved_html.peek();
-                let saved = !changed || compose.0.save_draft().await;
-                if !saved && request.save_draft {
-                    let _ = request.done.send(false);
-                    continue;
+                let discard = async {
+                    window().set_visible(false);
+                    compose.0.discard().await;
+                };
+                match close_for_all(changed, compose.0.save_draft(), request.save_draft, discard, request.done).await {
+                    ForcedClose::Stays => continue,
+                    ForcedClose::Saved | ForcedClose::Closed => {}
                 }
                 open_windows().retain(|(other, _)| *other != id);
-                let _ = request.done.send(true);
-                if saved && changed {
-                    window().set_visible(false);
-                    close_now();
-                } else {
-                    finish(&compose.0).await;
-                }
+                window().set_visible(false);
+                close_now();
                 break;
             }
         });
@@ -241,6 +274,33 @@ pub fn ComposeApp(compose: Shared<ComposeViewModel>) -> Element {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn an_unchanged_window_answers_close_all_only_after_its_draft_is_gone() {
+        // The old process may leave on the answer (a restart), so the automatic draft must be removed first.
+        let (done, answer) = tokio::sync::oneshot::channel();
+        let answer = std::rc::Rc::new(std::cell::RefCell::new(answer));
+        let seen = answer.clone();
+        let discard = async move {
+            assert!(seen.borrow_mut().try_recv().is_err(), "answered before the draft was removed");
+        };
+        let outcome = close_for_all(false, async { true }, true, discard, done).await;
+        assert_eq!(outcome, ForcedClose::Closed);
+        assert_eq!(answer.borrow_mut().try_recv(), Ok(true));
+    }
+
+    #[tokio::test]
+    async fn a_draft_that_could_not_be_saved_keeps_the_window_for_a_restart_only() {
+        let (done, answer) = tokio::sync::oneshot::channel();
+        assert_eq!(close_for_all(true, async { false }, true, async {}, done).await, ForcedClose::Stays);
+        assert_eq!(answer.await, Ok(false));
+        let (done, answer) = tokio::sync::oneshot::channel();
+        assert_eq!(close_for_all(true, async { false }, false, async {}, done).await, ForcedClose::Closed);
+        assert_eq!(answer.await, Ok(true));
+        let (done, answer) = tokio::sync::oneshot::channel();
+        assert_eq!(close_for_all(true, async { true }, true, async { panic!("a saved draft stays") }, done).await, ForcedClose::Saved);
+        assert_eq!(answer.await, Ok(true));
+    }
 
     #[test]
     fn closing_asks_only_when_something_would_be_lost_and_waits_while_busy() {

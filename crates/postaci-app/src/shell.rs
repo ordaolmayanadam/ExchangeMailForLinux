@@ -116,7 +116,7 @@ pub fn App() -> Element {
                         on_signed_out: move |_| {
                             spawn(async move {
                                 crate::compose::window::close_all(false).await;
-                                screen.set(Screen::Login(Shared(Arc::new(crate::session::login(&Startup::get().args)))));
+                                screen.set(Screen::Login(Shared(Arc::new(crate::session::login_after_sign_out(&Startup::get().args)))));
                             });
                         } }
                 },
@@ -143,7 +143,12 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
     let settings = use_hook(|| {
         let credentials = crate::session::credentials(&Startup::get().args);
         // The installed fonts come from fontconfig, which can take a while the first time: the lists fill when it answers.
-        let vm = Shared(Arc::new(SettingsViewModel::new(session.0.clone(), credentials, Vec::new(), saver.error().clone())));
+        let vm = SettingsViewModel::new(session.0.clone(), credentials, Vec::new(), saver.error().clone());
+        let vm = match Startup::try_get() {
+            Some(startup) => vm.started_with(startup.preferences.clone()),
+            None => vm,
+        };
+        let vm = Shared(Arc::new(vm));
         let filled = vm.clone();
         spawn(async move {
             filled.set_fonts(crate::font_list::installed().await);

@@ -206,6 +206,19 @@ impl SettingsViewModel {
         if self.read(|p| p.quiet_weekends) { fmt(S::Settings_QuietSummaryWeekends, &[&range]) } else { range }
     }
 
+    /// The preferences the app started with: the restart bars compare with them, not with the values at sign-in (a
+    /// change stays pending after signing out and in again). Before the model is shared.
+    pub fn started_with(mut self, start: UserPreferences) -> SettingsViewModel {
+        Arc::get_mut(&mut self.0).expect("not shared yet").start = start;
+        self
+    }
+
+    /// The signature the editor opens with: the HTML one, else an earlier version's plain one as HTML (C#
+    /// `SignatureHtml`).
+    pub fn signature_html(&self) -> String {
+        self.read(crate::compose::html::signature_html)
+    }
+
     /// Saves the editor's signature as it is typed; true when it differed from the saved one ("Kaydedildi" shows only
     /// then). A signature of no text and no picture is saved empty; the old plain one goes with the first save.
     pub fn save_signature(&self, html: &str) -> bool {

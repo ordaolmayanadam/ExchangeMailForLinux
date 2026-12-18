@@ -94,6 +94,16 @@ fn the_signature_is_saved_only_when_it_changed() {
 }
 
 #[test]
+fn the_editor_opens_an_old_plain_signature_as_html() {
+    let vm = settings();
+    vm.preferences().update(|p| p.signature = "Ali Veli\nBT".into());
+    let html = vm.signature_html();
+    assert!(html.contains("Ali Veli") && html.contains("BT"), "{html}");
+    vm.preferences().update(|p| p.signature_html = "<b>Yeni</b>".into());
+    assert_eq!(vm.signature_html(), "<b>Yeni</b>", "the HTML one wins");
+}
+
+#[test]
 fn the_password_row_says_where_it_is_or_that_there_is_none() {
     let vm = settings_with(deniz(), saved_password(), Vec::new());
     assert!(vm.has_saved_password());
@@ -196,6 +206,17 @@ fn the_title_bar_needs_a_restart() {
     assert!(vm.is_title_bar_restart_needed());
     vm.set_title_bar_index(0);
     assert!(!vm.is_title_bar_restart_needed());
+}
+
+#[test]
+fn restarts_compare_with_how_the_app_started_not_with_the_sign_in() {
+    // Changed, then signed out and in again: the window still runs as it started, so the bars stay.
+    let vm = settings();
+    let started = UserPreferences { system_title_bar: true, language: "en".into(), ui_text_scale: 115, ..prefs(&vm) };
+    let vm = vm.started_with(started);
+    assert!(vm.is_title_bar_restart_needed());
+    assert!(vm.is_language_restart_needed());
+    assert!(vm.is_restart_needed());
 }
 
 #[test]
