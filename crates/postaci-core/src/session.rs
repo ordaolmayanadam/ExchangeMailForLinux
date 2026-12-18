@@ -4,6 +4,7 @@ use crate::clock::Clock;
 use crate::model::Model;
 use crate::preferences::UserPreferences;
 use crate::settings::AccountSettings;
+use crate::theme::library::ColorSetLibrary;
 use postaci_ews::EwsClient;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -18,6 +19,8 @@ pub struct MailSession {
     pub preferences: Model<UserPreferences>,
     pub clock: Clock,
     pub photos: DirectoryPhotos,
+    /// The color sets and the one in use, which every window of the session follows.
+    pub color_sets: ColorSetLibrary,
 }
 
 impl MailSession {
@@ -31,13 +34,16 @@ impl MailSession {
         if !account.email.trim().is_empty() {
             client.set_anchor_mailbox(Some(account.email.trim().to_owned()));
         }
-        MailSession {
-            photos: DirectoryPhotos::new(client.clone()),
-            client,
-            account,
-            preferences,
-            clock,
-        }
+        let color_sets = ColorSetLibrary::new(None);
+        color_sets.select(Some(&preferences.read(|p| p.color_set.clone())));
+        MailSession { photos: DirectoryPhotos::new(client.clone()), client, account, preferences, clock, color_sets }
+    }
+
+    /// With the app's color sets (read from its folder, shared with the sign-in page); the preferred one is chosen.
+    pub fn with_color_sets(mut self, library: ColorSetLibrary) -> MailSession {
+        library.select(Some(&self.preferences.read(|p| p.color_set.clone())));
+        self.color_sets = library;
+        self
     }
 }
 
@@ -84,6 +90,20 @@ mod tests {
     fn session(server: &FakeEwsServer) -> MailSession {
         let account = AccountSettings { email: "ali@sirket.example".into(), ..AccountSettings::default() };
         MailSession::new(server.client(), account, UserPreferences::default(), Clock::system())
+    }
+
+    #[test]
+    fn a_session_starts_with_the_preferred_color_set() {
+        let server = FakeEwsServer::new();
+        let account = AccountSettings::default();
+        let prefs = UserPreferences { color_set: "Kehribar".into(), ..UserPreferences::default() };
+        let session = MailSession::new(server.client(), account, prefs, Clock::system());
+        assert_eq!(session.color_sets.current().name, "Kehribar");
+        let shared = crate::theme::library::ColorSetLibrary::new(None);
+        let session = session.with_color_sets(shared.clone());
+        assert_eq!(shared.current().name, "Kehribar", "the preference picks the shared library's set too");
+        shared.select(Some("Lagün"));
+        assert_eq!(session.color_sets.current().name, "Lagün");
     }
 
     #[tokio::test]

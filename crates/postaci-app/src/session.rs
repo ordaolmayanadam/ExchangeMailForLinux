@@ -41,8 +41,13 @@ pub fn apply_locale(preference: &str) {
     set_culture(culture);
 }
 
+/// The folder of settings, preferences and color sets; the demo keeps its own.
+pub fn config_folder(args: &Args) -> std::path::PathBuf {
+    if args.demo { config_dir().join("demo") } else { config_dir() }
+}
+
 pub fn settings_store(args: &Args) -> SettingsStore {
-    if args.demo { SettingsStore::new(config_dir().join("demo")) } else { SettingsStore::new(config_dir()) }
+    SettingsStore::new(config_folder(args))
 }
 
 pub enum FirstScreen {
@@ -74,7 +79,7 @@ fn login_with(args: &Args, new: NewLogin) -> LoginViewModel {
     let login = login_view(args, new);
     // The window's preferences: the session shares them, so the theme it follows is the one the settings page edits.
     match crate::shell::Startup::try_get() {
-        Some(startup) => login.with_preferences(startup.live.clone()),
+        Some(startup) => login.with_preferences(startup.live.clone()).with_color_sets(startup.color_sets.clone()),
         None => login,
     }
 }
@@ -140,7 +145,11 @@ mod demo {
                 p.signature_html = postaci_demo::signature_html(language());
             }
         });
-        MailSession::with_preferences(demo.client_with(&options(args)), account, preferences, Clock::system())
+        let session = MailSession::with_preferences(demo.client_with(&options(args)), account, preferences, Clock::system());
+        match crate::shell::Startup::try_get() {
+            Some(startup) => session.with_color_sets(startup.color_sets.clone()),
+            None => session,
+        }
     }
 
     pub fn login(args: &Args) -> Arc<dyn TransportFactory> {

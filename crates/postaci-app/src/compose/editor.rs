@@ -19,7 +19,7 @@ use postaci_core::compose::html::{font_stack, link_target, DEFAULT_COMPOSE_FONT,
 use postaci_core::compose::view_model::{ComposeViewModel, Picture};
 use postaci_core::diagnostics;
 use postaci_core::strings::{language, text, Lang, S};
-use postaci_core::theme::default_palette;
+use crate::theme::use_message_background;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -270,10 +270,10 @@ pub fn Editor(handle: EditorHandle, compose: Shared<ComposeViewModel>, on_event:
     let session = compose.0.session().clone();
     let prefs = use_model(&session.preferences);
     let system_dark = try_use_context::<SystemDark>().map(|d| (d.0)()).unwrap_or(false);
+    let background = use_message_background(&session.color_sets);
     // Made once: a new document would load the frame again, empty.
     let srcdoc = use_hook(|| {
         let dark = is_dark(prefs.theme, system_dark) && prefs.dark_message_bodies;
-        let background = default_palette().dark["messageBackground"].clone();
         let lang = if language() == Lang::Tr { "tr" } else { "en" };
         document(lang, dark, &background, &font_stack(&prefs.compose_font_family, DEFAULT_COMPOSE_FONT), prefs.compose_font_size)
     });

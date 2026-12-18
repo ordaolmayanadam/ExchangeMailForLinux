@@ -37,6 +37,13 @@ pub struct ColorSetLibrary {
     state: Model<LibraryState>,
 }
 
+/// The same library (or a clone of it): what a component's properties compare.
+impl PartialEq for ColorSetLibrary {
+    fn eq(&self, other: &Self) -> bool {
+        self.state == other.state
+    }
+}
+
 impl ColorSetLibrary {
     /// Reads the folder's sets (none without a folder, or when it does not exist yet); Buzul is current.
     pub fn new(dir: Option<PathBuf>) -> ColorSetLibrary {

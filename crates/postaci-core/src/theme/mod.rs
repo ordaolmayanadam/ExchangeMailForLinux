@@ -3,6 +3,7 @@
 //! the other way round; the keys added here are taken from Buzul when a set lacks them.
 
 pub mod color_math;
+pub mod editor;
 pub mod library;
 
 use crate::strings::S;

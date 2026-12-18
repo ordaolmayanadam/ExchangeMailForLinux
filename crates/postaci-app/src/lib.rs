@@ -1010,16 +1010,47 @@ mod tests {
         use dioxus::prelude::*;
         use postaci_core::model::Model;
         use postaci_core::preferences::{AppTheme, UserPreferences};
-        use postaci_core::theme::default_palette;
+        use postaci_core::theme::library::ColorSetLibrary;
+        use postaci_core::theme::{builtin, default_palette};
 
-        fn render(preferences: UserPreferences, scale: u32) -> String {
-            #[component]
-            fn Host(preferences: Model<UserPreferences>, scale: u32) -> Element {
-                rsx! { LiveTheme { preferences, palette: default_palette().clone(), font: String::new(), scale, span { "x" } } }
-            }
-            let mut dom = VirtualDom::new_with_props(Host, HostProps { preferences: Model::new(preferences), scale });
+        #[component]
+        fn Host(preferences: Model<UserPreferences>, color_sets: ColorSetLibrary, scale: u32) -> Element {
+            rsx! { LiveTheme { preferences, color_sets, font: String::new(), scale, span { "x" } } }
+        }
+
+        fn render_with(preferences: UserPreferences, color_sets: ColorSetLibrary, scale: u32) -> String {
+            let mut dom = VirtualDom::new_with_props(Host, HostProps { preferences: Model::new(preferences), color_sets, scale });
             dom.rebuild_in_place();
             dioxus_ssr::render(&dom)
+        }
+
+        fn render(preferences: UserPreferences, scale: u32) -> String {
+            render_with(preferences, ColorSetLibrary::new(None), scale)
+        }
+
+        #[test]
+        fn page_follows_the_current_set() {
+            let library = ColorSetLibrary::new(None);
+            let light = UserPreferences { theme: AppTheme::Light, ..Default::default() };
+            assert!(render_with(light.clone(), library.clone(), 100).contains(&format!("--accent: {};", default_palette().light["accent"])));
+            library.select(Some("Kehribar"));
+            let kehribar = &builtin()[2];
+            assert!(render_with(light, library, 100).contains(&format!("--accent: {};", kehribar.light["accent"])));
+        }
+
+        #[component]
+        fn Background(color_sets: ColorSetLibrary) -> Element {
+            let background = crate::theme::use_message_background(&color_sets);
+            rsx! { span { "{background}" } }
+        }
+
+        #[test]
+        fn the_dark_body_takes_the_sets_message_background() {
+            let library = ColorSetLibrary::new(None);
+            library.select(Some("Grafit"));
+            let mut dom = VirtualDom::new_with_props(Background, BackgroundProps { color_sets: library });
+            dom.rebuild_in_place();
+            assert!(dioxus_ssr::render(&dom).contains(&builtin()[3].dark["messageBackground"]));
         }
 
         #[test]

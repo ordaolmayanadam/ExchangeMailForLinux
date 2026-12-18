@@ -18,7 +18,7 @@ use postaci_core::calendar::prep::AttendeeMark;
 use postaci_core::calendar::view_model::CalendarViewModel;
 use postaci_core::message_html::{prepare, BodyOptions};
 use postaci_core::strings::{fmt, text, S};
-use postaci_core::theme::default_palette;
+use crate::theme::use_message_background;
 use postaci_ews::model::{AttachmentInfo, MeetingResponse};
 
 /// The description as the message frame shows it: the core's `prepare`, as for a message in the reading pane.
@@ -55,7 +55,7 @@ pub fn DetailPane(calendar: Shared<CalendarViewModel>) -> Element {
     };
     let now = calendar.session().clock.now();
     let zone = now.timezone();
-    let dark_background = default_palette().dark["messageBackground"].clone();
+    let dark_background = use_message_background(&calendar.session().color_sets);
     let options = body_options(&prefs, app_dark, detail.allow_remote(), false, &dark_background);
     let document = detail.has_body().then(|| body_document(&detail, &options));
     let respond = |response: MeetingResponse| {

@@ -30,9 +30,10 @@ use postaci_core::mail::watcher::MailboxWatcher;
 use postaci_core::model::Model;
 use postaci_core::preferences::UserPreferences;
 use postaci_core::session::MailSession;
+use postaci_core::paths::color_sets_dir;
 use postaci_core::settings::PreferenceSaver;
+use postaci_core::theme::library::ColorSetLibrary;
 use postaci_core::strings::{fmt, text, S};
-use postaci_core::theme::default_palette;
 use postaci_ews::model::MailboxAddress;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -47,6 +48,8 @@ pub struct Startup {
     pub layout: ButtonLayout,
     /// The live preferences, shared by the window, the sign-in page and the session.
     pub live: Model<UserPreferences>,
+    /// The color sets of the config folder, the preferred one chosen; the session shares them.
+    pub color_sets: ColorSetLibrary,
 }
 
 static STARTUP: OnceLock<Startup> = OnceLock::new();
@@ -54,7 +57,9 @@ static STARTUP: OnceLock<Startup> = OnceLock::new();
 impl Startup {
     pub fn new(args: Args, preferences: UserPreferences, layout: ButtonLayout) -> Startup {
         let live = Model::new(preferences.clone());
-        Startup { args, preferences, layout, live }
+        let color_sets = ColorSetLibrary::new(Some(color_sets_dir(&crate::session::config_folder(&args))));
+        color_sets.select(Some(&preferences.color_set));
+        Startup { args, preferences, layout, live, color_sets }
     }
 
     pub fn set(startup: Startup) {
@@ -90,7 +95,7 @@ pub fn App() -> Element {
     // After the first screen: the demo's in-memory changes to the preferences (its sample signature) are not written.
     use_context_provider(|| Shared(Arc::new(PreferenceSaver::start(crate::session::settings_store(&startup.args), startup.live.clone()))));
     rsx! {
-        LiveTheme { preferences: startup.live.clone(), palette: default_palette().clone(),
+        LiveTheme { preferences: startup.live.clone(), color_sets: startup.color_sets.clone(),
             font: startup.preferences.ui_font_family.clone(), scale: startup.preferences.ui_text_scale,
             if own_title_bar {
                 TitleBar { title: app_info::NAME, layout: startup.layout.clone() }

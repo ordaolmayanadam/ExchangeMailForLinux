@@ -6,6 +6,7 @@ use dioxus::prelude::*;
 use postaci_core::model::Model;
 use postaci_core::preferences::{AppTheme, UserPreferences};
 use postaci_core::format::{avatar, file_kind};
+use postaci_core::theme::library::ColorSetLibrary;
 use postaci_core::theme::{css_variables, Palette};
 
 /// Dark or light: the preference, or the desktop's color scheme when it says "system".
@@ -73,15 +74,24 @@ pub fn ThemeRoot(
     }
 }
 
-/// The window's root as the preferences say, followed while they change: the theme and the panels at once; the
-/// interface font and size as the app started (they need a restart, as on Windows), so they come as properties.
+/// The window's root as the preferences and the color set say, followed while they change: the set, the theme and
+/// the panels at once; the interface font and size as the app started (they need a restart, as on Windows), so they
+/// come as properties.
 #[component]
-pub fn LiveTheme(preferences: Model<UserPreferences>, palette: Palette, font: String, scale: u32, children: Element) -> Element {
+pub fn LiveTheme(preferences: Model<UserPreferences>, color_sets: ColorSetLibrary, font: String, scale: u32, children: Element) -> Element {
     let prefs = use_model(&preferences);
+    let library = use_model(color_sets.state());
     let system_dark = try_use_context::<SystemDark>().map(|d| (d.0)()).unwrap_or(false);
     rsx! {
-        ThemeRoot { palette, dark: is_dark(prefs.theme, system_dark), transparent: prefs.transparent_panels, font, scale, {children} }
+        ThemeRoot { palette: library.current.clone(), dark: is_dark(prefs.theme, system_dark),
+            transparent: prefs.transparent_panels, font, scale, {children} }
     }
+}
+
+/// The dark message page of the set in use (its dark `messageBackground`), followed while it changes.
+pub fn use_message_background(color_sets: &ColorSetLibrary) -> String {
+    let library = use_model(color_sets.state());
+    library.current.dark["messageBackground"].clone()
 }
 
 #[cfg(test)]

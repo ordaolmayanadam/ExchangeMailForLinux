@@ -7,6 +7,7 @@ use crate::error_text::describe;
 use crate::model::Model;
 use crate::preferences::UserPreferences;
 use crate::session::MailSession;
+use crate::theme::library::ColorSetLibrary;
 use crate::settings::{AccountSettings, CredentialStore, SettingsStore};
 use crate::strings::{fmt, text, S};
 use postaci_ews::autodiscover::discover_ews_url;
@@ -99,6 +100,8 @@ pub struct LoginViewModel {
     events: broadcast::Sender<LoginEvent>,
     /// The app's live preferences, given to the session; without them the session reads its own from the store.
     preferences: Option<Model<UserPreferences>>,
+    /// The app's color sets, given to the session.
+    color_sets: Option<ColorSetLibrary>,
 }
 
 /// How a connection attempt ended, before it is shown.
@@ -156,7 +159,14 @@ impl LoginViewModel {
             cancel: Notify::new(),
             events: broadcast::channel(4).0,
             preferences: None,
+            color_sets: None,
         }
+    }
+
+    /// The session this signs in to shares these color sets (the app's, which the windows follow).
+    pub fn with_color_sets(mut self, library: ColorSetLibrary) -> LoginViewModel {
+        self.color_sets = Some(library);
+        self
     }
 
     /// The session this signs in to shares these preferences (the app's, which the window's theme follows).
@@ -330,7 +340,11 @@ impl LoginViewModel {
             self.credentials.remove_password(&user);
         }
         let preferences = self.preferences.clone().unwrap_or_else(|| Model::new(self.store.load_preferences()));
-        Ok(MailSession::with_preferences(client, account, preferences, self.clock.clone()))
+        let session = MailSession::with_preferences(client, account, preferences, self.clock.clone());
+        Ok(match self.color_sets.clone() {
+            Some(library) => session.with_color_sets(library),
+            None => session,
+        })
     }
 
     /// The server refused the password the keyring keeps: it leaves the keyring, so it is not sent again at the next
@@ -485,6 +499,24 @@ mod tests {
         assert_eq!(session.preferences.read(|p| p.reading_zoom), 150);
         shared.update(|p| p.reading_zoom = 80);
         assert_eq!(session.preferences.read(|p| p.reading_zoom), 80, "one model, not a copy");
+    }
+
+    #[tokio::test]
+    async fn the_session_shares_the_color_sets_it_was_given() {
+        let s = setup();
+        s.server.on("GetFolder", &folders_answer());
+        let library = crate::theme::library::ColorSetLibrary::new(None);
+        let login = s.login().with_color_sets(library.clone());
+        let mut events = login.events();
+        fill(&login, ADDRESS, "parola");
+        login.set_ews_url(EWS_URL);
+        login.show_server();
+
+        login.connect().await;
+
+        let LoginEvent::Connected(session) = events.try_recv().unwrap();
+        library.select(Some("Grafit"));
+        assert_eq!(session.color_sets.current().name, "Grafit", "one library, not a copy");
     }
 
     #[tokio::test]

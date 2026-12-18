@@ -17,7 +17,6 @@ use dioxus::desktop::{use_wry_event_handler, window, Config, LogicalSize, Window
 use dioxus::prelude::*;
 use postaci_core::compose::view_model::ComposeViewModel;
 use postaci_core::strings::{text, S};
-use postaci_core::theme::default_palette;
 use std::sync::Arc;
 
 /// What closing the window does now.
@@ -135,7 +134,7 @@ pub fn ComposeApp(compose: Shared<ComposeViewModel>) -> Element {
     });
 
     rsx! {
-        LiveTheme { preferences: compose.0.session().preferences.clone(), palette: default_palette().clone(),
+        LiveTheme { preferences: compose.0.session().preferences.clone(), color_sets: compose.0.session().color_sets.clone(),
             font: start.ui_font_family.clone(), scale: start.ui_text_scale,
             if own_title_bar {
                 TitleBar { title: state.window_title(), layout, on_close: move |_| request_close() }

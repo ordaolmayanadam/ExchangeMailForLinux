@@ -18,7 +18,7 @@ use postaci_core::mail::main::MainViewModel;
 use postaci_core::message_html::prepare;
 use postaci_core::session::DirectoryPhotos;
 use postaci_core::strings::{text, S};
-use postaci_core::theme::default_palette;
+use crate::theme::use_message_background;
 use postaci_ews::model::ItemId;
 use std::time::Duration;
 
@@ -61,7 +61,7 @@ pub fn ReadingPane(mail: Shared<MainViewModel>, photos: Option<Shared<DirectoryP
         });
     }));
 
-    let dark_background = default_palette().dark["messageBackground"].clone();
+    let dark_background = use_message_background(&mail.session().color_sets);
     let options = state
         .current
         .as_ref()
