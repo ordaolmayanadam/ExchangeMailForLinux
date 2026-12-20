@@ -286,6 +286,11 @@ impl Server<'_> {
             "ResolveNames" => response(&name, vec![self.resolve_names(op)]),
             "ExpandDL" => response(&name, vec![self.expand_list(op)]),
             "GetUserAvailabilityRequest" => self.availability(op),
+            // What was saved, as it was sent; before that, off.
+            "GetUserOofSettingsRequest" if self.mailbox.own_auto_reply.is_some() => {
+                let saved = self.mailbox.own_auto_reply.as_ref().map(|s| s.elements().cloned().collect::<Vec<_>>()).unwrap_or_default();
+                m("GetUserOofSettingsResponse").child(response_message("ResponseMessage")).child(t("OofSettings").children(saved))
+            }
             "GetUserOofSettingsRequest" => m("GetUserOofSettingsResponse").child(response_message("ResponseMessage")).child(
                 t("OofSettings")
                     .child(t("OofState").text("Disabled"))
@@ -298,7 +303,10 @@ impl Server<'_> {
                     .child(t("InternalReply").child(t("Message")))
                     .child(t("ExternalReply").child(t("Message"))),
             ),
-            "SetUserOofSettingsRequest" => m("SetUserOofSettingsResponse").child(response_message("ResponseMessage")),
+            "SetUserOofSettingsRequest" => {
+                self.mailbox.own_auto_reply = op.descendants().into_iter().find(|d| d.local() == "UserOofSettings").cloned();
+                m("SetUserOofSettingsResponse").child(response_message("ResponseMessage"))
+            }
             "Subscribe" => response(&name, vec![success(&name).child(m("SubscriptionId").text("demo-subscription")).child(m("Watermark").text("demo"))]),
             // The calendar's reminders come with the reminders' stage: none for now.
             "GetReminders" => m("GetRemindersResponse").attr("ResponseClass", "Success").child(m("ResponseCode").text("NoError")).child(m("Reminders")),
@@ -1630,5 +1638,29 @@ mod tests {
         let sent = mailbox.messages.iter().find(|m| m.id == draft.item_id.id).unwrap();
         assert_eq!(sent.folder_id, "sentitems");
         assert!(sent.attachments.is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_demo_keeps_the_auto_reply_it_was_given() {
+        use postaci_ews::model::{AutoReplySettings, AutoReplyState, ExternalAudience};
+        let client = demo(Lang::Tr).client();
+        let me = "deniz.kaya@kuzeylojistik.example";
+        assert_eq!(client.get_auto_reply(me).await.unwrap().state, AutoReplyState::Disabled, "off at first");
+        let start = now().fixed_offset() + chrono::Duration::days(2);
+        let given = AutoReplySettings {
+            state: AutoReplyState::Scheduled,
+            start: Some(start),
+            end: Some(start + chrono::Duration::days(5)),
+            internal_reply_html: "<p>İzindeyim.</p>".into(),
+            external_reply_html: String::new(),
+            external_audience: ExternalAudience::Known,
+        };
+        client.set_auto_reply(me, &given).await.unwrap();
+        let read = client.get_auto_reply(me).await.unwrap();
+        assert_eq!(read.state, AutoReplyState::Scheduled);
+        assert_eq!(read.start, given.start);
+        assert_eq!(read.end, given.end);
+        assert_eq!(read.internal_reply_html, "<p>İzindeyim.</p>");
+        assert_eq!(read.external_audience, ExternalAudience::Known);
     }
 }

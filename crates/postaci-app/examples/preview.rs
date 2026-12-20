@@ -7,7 +7,10 @@
 //! `cargo run -p postaci-app --example preview -- contact-dialog light|dark out.html [new|edit|error]`
 //! `cargo run -p postaci-app --example preview -- person-card light|dark out.html [person|group|outside]`
 //! (`mail … invite|cancel|reply`: the meeting band of an invitation, a cancellation or an answer.)
-//! Turkish unless `POSTACI_LANG=en`.
+//! `cargo run -p postaci-app --example preview -- settings light|dark out.html [mail|calendar|auto-replies|appearance|fonts|application|account|about]`
+//! `cargo run -p postaci-app --example preview -- settings-search|color-picker light|dark out.html`
+//! (Settings: the section's expanders drawn open.)
+//! Turkish unless `POSTACI_LANG=en`; in Buzul unless `POSTACI_SET` names another built-in color set.
 
 use dioxus::prelude::*;
 use postaci_app::contacts::card::{CardActions, PersonCard};
@@ -36,6 +39,12 @@ use postaci_core::login::LoginViewModel;
 use postaci_core::settings::{MemoryCredentialStore, SettingsStore};
 use postaci_core::theme::default_palette;
 use postaci_demo::{DemoLogin, DemoMailbox, DemoOptions, DemoTransport, EWS_URL};
+use postaci_app::settings::color_set::ColorPicker;
+use postaci_app::settings::{linux_cards, SettingsPage, SettingsPageProps, SettingsUi};
+use postaci_core::auto_reply::AutoReplyViewModel;
+use postaci_core::settings_page::layout::{section as section_entries, CardId, CardKind, Entry, Section};
+use postaci_core::settings_view::SettingsViewModel;
+use postaci_core::theme::editor::ColorSetEditor;
 use std::sync::Arc;
 
 #[derive(Props, Clone, PartialEq)]
@@ -52,6 +61,38 @@ struct Root {
     /// The contact dialog over the Contacts page: the contact it edits and the error it shows.
     contact_dialog: Option<(Option<postaci_ews::model::ContactInfo>, Option<String>)>,
     card: Option<Shared<PersonCardViewModel>>,
+    settings: Option<SettingsPreview>,
+}
+
+/// The settings page's view models, the section shown and what is typed in its search box.
+#[derive(Clone, PartialEq)]
+struct SettingsPreview {
+    props: SettingsPageProps,
+    section: Section,
+    search: Option<String>,
+    picker: bool,
+}
+
+/// The settings page as the shell shows it, its expanders open.
+#[component]
+fn SettingsHost(preview: SettingsPreview) -> Element {
+    let open: std::collections::HashSet<CardId> = section_entries(preview.section, linux_cards())
+        .into_iter()
+        .filter_map(|e| match e {
+            Entry::Card(c) if c.kind == CardKind::Expander => Some(c.id),
+            _ => None,
+        })
+        .collect();
+    use_context_provider(|| SettingsUi { section: Signal::new(preview.section), open: Signal::new(open) });
+    let preview_color = use_signal(|| None);
+    let SettingsPreview { props, search, picker, .. } = preview;
+    if picker {
+        return rsx! {
+            div { class: "shell", style: "padding:48px;align-items:flex-start",
+                ColorPicker { colors: props.colors.clone(), color_key: "panel", dark: false, preview: preview_color, on_close: |_| {} } }
+        };
+    }
+    rsx! { div { class: "shell", div { class: "page-area", div { class: "page-host", SettingsPage { search, ..props } } } } }
 }
 
 #[allow(non_snake_case)]
@@ -62,16 +103,18 @@ fn Preview(root: Root) -> Element {
     if let Some(compose) = root.compose.clone() {
         let title = compose.0.state().read(|s| s.window_title());
         return rsx! {
-            ThemeRoot { palette: default_palette().clone(), dark: root.dark,
+            ThemeRoot { palette: preview_palette(), dark: root.dark,
                 div { class: "tb", span { class: "logo" } span { class: "name", "{title}" } }
                 ComposeView { compose, handle, saved_html, on_sent: |_| {} }
             }
         };
     }
     rsx! {
-        ThemeRoot { palette: default_palette().clone(), dark: root.dark,
+        ThemeRoot { palette: preview_palette(), dark: root.dark,
             div { class: "tb", span { class: "logo" } span { class: "name", "Postacı" } }
-            if let Some(card) = root.card.clone() {
+            if let Some(preview) = root.settings.clone() {
+                SettingsHost { preview }
+            } else if let Some(card) = root.card.clone() {
                 // As it floats over a page: on the page's background, at its own width.
                 div { class: "shell", style: "padding:48px",
                     div { class: "card-float", style: "position:static;visibility:visible;align-self:flex-start",
@@ -155,10 +198,27 @@ async fn main() {
         ("contact-dialog", _) => Some((None, None)),
         _ => None,
     };
+    let settings = match page.as_str() {
+        "settings" | "settings-search" | "color-picker" => {
+            let section = match args.get(3).map(String::as_str) {
+                Some("calendar") => Section::Calendar,
+                Some("auto-replies") => Section::AutoReplies,
+                Some("appearance") => Section::Appearance,
+                Some("fonts") => Section::Fonts,
+                Some("application") => Section::Application,
+                Some("account") => Section::Account,
+                Some("about") => Section::About,
+                _ => Section::Mail,
+            };
+            let search = (page == "settings-search").then(|| "yazdir".to_owned());
+            Some(SettingsPreview { props: settings_page(dark).await, section, search, picker: page == "color-picker" })
+        }
+        _ => None,
+    };
     let card = if page == "person-card" { Some(Shared(Arc::new(person_card(args.get(3).map(String::as_str), dark).await))) } else { None };
     let mut dom = VirtualDom::new_with_props(
         Preview,
-        Root { page, dark, login: Shared(Arc::new(login)), mail, compose, calendar, appointment, contacts, contact_dialog, card },
+        Root { page, dark, login: Shared(Arc::new(login)), mail, compose, calendar, appointment, contacts, contact_dialog, card, settings },
     );
     dom.rebuild_in_place();
     // The availability is read by a task of the dialog's: let it run and draw.
@@ -176,6 +236,26 @@ async fn main() {
     );
     std::fs::write(&out, html).unwrap();
     println!("{out}");
+}
+
+/// The color set to draw with: `POSTACI_SET`'s built-in set, else Buzul.
+fn preview_palette() -> postaci_core::theme::Palette {
+    let wanted = std::env::var("POSTACI_SET").unwrap_or_default();
+    postaci_core::theme::builtin().into_iter().find(|p| p.name == wanted).unwrap_or_else(|| default_palette().clone())
+}
+
+/// The settings page's view models on the demo mailbox, its auto reply loaded; the theme as asked.
+async fn settings_page(dark: bool) -> SettingsPageProps {
+    let demo = DemoTransport::new(DemoMailbox::new(postaci_core::strings::language(), chrono::Local::now()));
+    let me = demo.mailbox().me.address.clone();
+    let account = AccountSettings { email: me, ews_url: EWS_URL.into(), ..AccountSettings::default() };
+    let preferences = postaci_core::preferences::UserPreferences { theme: if dark { AppTheme::Dark } else { AppTheme::Light }, ..Default::default() };
+    let session = Arc::new(MailSession::new(demo.client_with(&DemoOptions::default()), account, preferences, Clock::system()));
+    let settings = SettingsViewModel::new(session.clone(), Arc::new(MemoryCredentialStore::default()), vec!["Noto Sans".into(), "Noto Serif".into()], postaci_core::model::Model::new(None));
+    let auto_reply = AutoReplyViewModel::new(session.clone());
+    auto_reply.load().await;
+    let colors = ColorSetEditor::new(session.color_sets.clone(), session.preferences.clone());
+    SettingsPageProps { settings: Shared(Arc::new(settings)), auto_reply: Shared(Arc::new(auto_reply)), colors: Shared(Arc::new(colors)), section: None, search: None }
 }
 
 /// The demo mailbox signed in, its inbox loaded and a message open; `state` sets up another look of the page.

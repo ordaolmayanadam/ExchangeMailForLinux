@@ -23,7 +23,7 @@ fn App() -> Element {
     });
     rsx! {
         iframe { id: FRAME_ID, "sandbox": SANDBOX, style: "width:100%;height:500px;border:0",
-            "srcdoc": editor::document("tr", false, "", "'Segoe UI',sans-serif", 11) }
+            "srcdoc": editor::document("tr", false, "", "'Segoe UI',sans-serif", 11, None) }
     }
 }
 

@@ -15,11 +15,12 @@ use crate::theme::{is_dark, SystemDark};
 use base64::Engine;
 use dioxus::prelude::*;
 use postaci_core::compose::emoji;
-use postaci_core::compose::html::{font_stack, link_target, DEFAULT_COMPOSE_FONT, TEXT_COLORS, TEXT_SIZES};
+use postaci_core::compose::html::{data_uri, font_stack, guess_content_type, link_target, DEFAULT_COMPOSE_FONT, TEXT_COLORS, TEXT_SIZES};
+use postaci_core::session::MailSession;
 use postaci_core::compose::view_model::{ComposeViewModel, Picture};
 use postaci_core::diagnostics;
 use postaci_core::strings::{language, text, Lang, S};
-use postaci_core::theme::default_palette;
+use crate::theme::use_message_background;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -233,11 +234,11 @@ pub enum EditorEvent {
 
 /// The frame's `srcdoc`: an empty, editable body in the compose font. Dark like message bodies when `dark`, on the
 /// color set's dark message background; the message's HTML carries none of this, so recipients see it as written.
-pub fn document(lang: &str, dark: bool, dark_background: &str, font_stack: &str, font_size_pt: u32) -> String {
-    document_with_nonce(&new_nonce(), lang, dark, dark_background, font_stack, font_size_pt)
+pub fn document(lang: &str, dark: bool, dark_background: &str, font_stack: &str, font_size_pt: u32, placeholder: Option<&str>) -> String {
+    document_with_nonce(&new_nonce(), lang, dark, dark_background, font_stack, font_size_pt, placeholder)
 }
 
-fn document_with_nonce(nonce: &str, lang: &str, dark: bool, dark_background: &str, font_stack: &str, font_size_pt: u32) -> String {
+fn document_with_nonce(nonce: &str, lang: &str, dark: bool, dark_background: &str, font_stack: &str, font_size_pt: u32, placeholder: Option<&str>) -> String {
     let lang = attr(lang);
     let csp = csp(nonce);
     let scheme = if dark { format!("color-scheme:dark;background:{}", css_value(dark_background)) } else { "color-scheme:light;background:Canvas".to_owned() };
@@ -247,11 +248,78 @@ fn document_with_nonce(nonce: &str, lang: &str, dark: bool, dark_background: &st
          <style>html,body{{height:100%;margin:0}}\
          body{{box-sizing:border-box;padding:12px 14px;outline:none;overflow-wrap:break-word;font-family:{font};font-size:{font_size_pt}pt}}\
          p{{margin:0}}img{{max-width:100%}}a{{color:LinkText}}\
-         blockquote{{margin:0 0 0 .8ex;border-left:2px solid GrayText;padding-left:1ex}}</style>\
+         blockquote{{margin:0 0 0 .8ex;border-left:2px solid GrayText;padding-left:1ex}}\
+         body:empty::before{{content:attr(data-placeholder);color:GrayText;pointer-events:none}}</style>\
          <script nonce=\"{nonce}\">{FRAME_JS}</script></head>\
-         <body contenteditable=\"true\" spellcheck=\"true\" lang=\"{lang}\"></body></html>",
+         <body contenteditable=\"true\" spellcheck=\"true\" lang=\"{lang}\"{placeholder}></body></html>",
         font = attr(font_stack),
+        placeholder = placeholder.map(|p| format!(" data-placeholder=\"{}\"", attr(p))).unwrap_or_default(),
     )
+}
+
+/// What the writing area serves: a message (its pictures attach when too large, a failed read is told in its error
+/// bar) or the signature (C# settings page: pictures stay in the text, as the signature has no attachments).
+#[derive(Clone)]
+pub struct EditorHost {
+    session: Arc<MailSession>,
+    compose: Option<Shared<ComposeViewModel>>,
+    placeholder: Option<String>,
+}
+
+impl PartialEq for EditorHost {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.session, &other.session) && self.compose == other.compose && self.placeholder == other.placeholder
+    }
+}
+
+impl EditorHost {
+    pub fn compose(compose: Shared<ComposeViewModel>) -> EditorHost {
+        EditorHost { session: compose.0.session().clone(), compose: Some(compose), placeholder: None }
+    }
+
+    pub fn signature(session: Arc<MailSession>, placeholder: String) -> EditorHost {
+        EditorHost { session, compose: None, placeholder: Some(placeholder) }
+    }
+
+    pub fn session(&self) -> &Arc<MailSession> {
+        &self.session
+    }
+
+    /// The grey text in the empty area.
+    pub fn placeholder(&self) -> Option<&str> {
+        self.placeholder.as_deref()
+    }
+
+    /// The picture as a data: URI to put in the text; none when the message attached it instead.
+    pub fn picture(&self, file_name: &str, content: Vec<u8>) -> Option<String> {
+        match &self.compose {
+            Some(compose) => match compose.0.picture(file_name, content) {
+                Picture::Inline(uri) => Some(uri),
+                Picture::Attached => None,
+            },
+            None => Some(data_uri(guess_content_type(file_name), &content)),
+        }
+    }
+
+    /// A picture file from the desktop's picker; one that cannot be read is told in the message's error bar (the
+    /// signature's is only logged).
+    async fn picture_from_file(&self, path: &std::path::Path) -> Option<String> {
+        if let Some(compose) = &self.compose {
+            return match compose.0.picture_from_file(path).await? {
+                Picture::Inline(uri) => Some(uri),
+                Picture::Attached => None,
+            };
+        }
+        let owned = path.to_owned();
+        match tokio::task::spawn_blocking(move || std::fs::read(owned)).await {
+            Ok(Ok(content)) => self.picture(&path.to_string_lossy(), content),
+            Ok(Err(e)) => {
+                diagnostics::log("Signature picture", &format!("{:?}", e.kind()));
+                None
+            }
+            Err(_) => None,
+        }
+    }
 }
 
 /// The menus of the toolbar.
@@ -266,19 +334,19 @@ enum Menu {
 /// bulleted and numbered lists, Link, Picture, Emoji | Clear formatting. Pasted pictures go in as the image button's
 /// do: into the text, or attached when too large.
 #[component]
-pub fn Editor(handle: EditorHandle, compose: Shared<ComposeViewModel>, on_event: EventHandler<EditorEvent>) -> Element {
-    let session = compose.0.session().clone();
+pub fn Editor(handle: EditorHandle, host: EditorHost, on_event: EventHandler<EditorEvent>) -> Element {
+    let session = host.session().clone();
     let prefs = use_model(&session.preferences);
     let system_dark = try_use_context::<SystemDark>().map(|d| (d.0)()).unwrap_or(false);
+    let background = use_message_background(&session.color_sets);
     // Made once: a new document would load the frame again, empty.
     let srcdoc = use_hook(|| {
         let dark = is_dark(prefs.theme, system_dark) && prefs.dark_message_bodies;
-        let background = default_palette().dark["messageBackground"].clone();
         let lang = if language() == Lang::Tr { "tr" } else { "en" };
-        document(lang, dark, &background, &font_stack(&prefs.compose_font_family, DEFAULT_COMPOSE_FONT), prefs.compose_font_size)
+        document(lang, dark, &background, &font_stack(&prefs.compose_font_family, DEFAULT_COMPOSE_FONT), prefs.compose_font_size, host.placeholder())
     });
 
-    let (h, c) = (handle.clone(), compose.clone());
+    let (h, c) = (handle.clone(), host.clone());
     use_hook(move || {
         let bridge = dioxus::document::eval(BRIDGE_JS);
         let (commands, mut outgoing) = unbounded_channel::<EditorCommand>();
@@ -319,7 +387,7 @@ pub fn Editor(handle: EditorHandle, compose: Shared<ComposeViewModel>, on_event:
         }
     };
     let (h_color, h_size, h_link, h_emoji) = (handle.clone(), handle.clone(), handle.clone(), handle.clone());
-    let (h_image, c_image) = (handle.clone(), compose.clone());
+    let (h_image, c_image) = (handle.clone(), host.clone());
     let recent = prefs.recent_emojis.clone();
 
     rsx! {
@@ -378,7 +446,7 @@ pub fn Editor(handle: EditorHandle, compose: Shared<ComposeViewModel>, on_event:
                             let picked = rfd::AsyncFileDialog::new().add_filter(text(S::Editor_InsertImage), &PICTURE_TYPES).pick_file().await;
                             let Some(file) = picked else { return };
                             // rfd's FileHandle::read panics on an I/O error; this says it in the error bar instead.
-                            if let Some(Picture::Inline(data_uri)) = compose.0.picture_from_file(file.path()).await {
+                            if let Some(data_uri) = compose.picture_from_file(file.path()).await {
                                 handle.insert_image(&data_uri);
                             }
                         });
@@ -482,14 +550,14 @@ fn EmojiBox(choices: Vec<String>, on_pick: EventHandler<Option<String>>) -> Elem
 }
 
 /// A picture from a file: into the text, or attached when too large to edit (C# `ComposeViewModel.AddPicture`).
-fn insert_picture(compose: &Shared<ComposeViewModel>, handle: &EditorHandle, file_name: &str, content: Vec<u8>) {
-    if let Picture::Inline(data_uri) = compose.0.picture(file_name, content) {
+fn insert_picture(host: &EditorHost, handle: &EditorHandle, file_name: &str, content: Vec<u8>) {
+    if let Some(data_uri) = host.picture(file_name, content) {
         handle.insert_image(&data_uri);
     }
 }
 
 /// A pasted picture (a data: URI from the frame) goes the image button's way.
-fn paste_picture(compose: &Shared<ComposeViewModel>, handle: &EditorHandle, data_uri: &str) {
+fn paste_picture(compose: &EditorHost, handle: &EditorHandle, data_uri: &str) {
     let Some((head, data)) = data_uri.split_once(',') else { return };
     let Some(kind) = head.strip_prefix("data:image/").and_then(|h| h.strip_suffix(";base64")) else { return };
     let Ok(content) = base64::engine::general_purpose::STANDARD.decode(data) else { return };
@@ -512,10 +580,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_signature_picture_stays_in_the_text() {
+        use postaci_core::compose::view_model::ComposeViewModel;
+        let session = std::sync::Arc::new(crate::session::demo::session(&crate::args::Args { demo: true, ..Default::default() },
+            &postaci_core::settings::SettingsStore::new(std::env::temp_dir().join("postaci-editor-host"))));
+        let large = vec![0u8; postaci_core::compose::html::MAX_INLINE_PICTURE_BYTES as usize + 1];
+        let signature = EditorHost::signature(session.clone(), "İmzanızı yazın".into());
+        let uri = signature.picture("logo.png", large.clone()).expect("in the text, however large");
+        assert!(uri.starts_with("data:image/png;base64,"));
+        assert_eq!(signature.placeholder(), Some("İmzanızı yazın"));
+        let compose = Shared(std::sync::Arc::new(ComposeViewModel::new(session.clone(), postaci_core::compose::view_model::ComposeTarget::New)));
+        let host = EditorHost::compose(compose.clone());
+        assert_eq!(host.picture("logo.png", large), None, "a message attaches it");
+        assert_eq!(compose.0.state().read(|s| s.attachments.len()), 1);
+        assert!(host.picture("small.png", vec![1, 2, 3]).is_some());
+    }
+
+    #[test]
     fn the_editor_frame_lets_no_foreign_script_run() {
         // An opaque origin: the frame cannot reach the page; nothing else is allowed.
         assert_eq!(SANDBOX, "allow-scripts");
-        let doc = document_with_nonce("n0nce", "tr", false, "#3A3A42", "'Segoe UI'", 11);
+        let doc = document_with_nonce("n0nce", "tr", false, "#3A3A42", "'Segoe UI'", 11, None);
         let policy = csp("n0nce");
         let script_src = policy.split(';').map(str::trim).find(|d| d.starts_with("script-src")).unwrap();
         assert_eq!(script_src, "script-src 'nonce-n0nce'", "only the editor's own script, no 'unsafe-inline' or hashes");
@@ -546,7 +631,7 @@ mod tests {
 
     #[test]
     fn the_editor_document_blocks_remote_content() {
-        let doc = document_with_nonce("n", "tr", false, "", "'Segoe UI'", 11);
+        let doc = document_with_nonce("n", "tr", false, "", "'Segoe UI'", 11, None);
         let policy = csp("n");
         assert!(doc.contains(&format!("content=\"{policy}\"")));
         assert!(policy.starts_with("default-src 'none';"));
@@ -556,16 +641,19 @@ mod tests {
 
     #[test]
     fn the_dark_editor_uses_the_palette_background() {
-        assert!(document("tr", true, "#3A3A42", "x", 11).contains("color-scheme:dark;background:#3A3A42"));
-        let light = document("tr", false, "#3A3A42", "x", 11);
+        assert!(document("tr", true, "#3A3A42", "x", 11, None).contains("color-scheme:dark;background:#3A3A42"));
+        let light = document("tr", false, "#3A3A42", "x", 11, None);
         assert!(!light.contains("#3A3A42") && light.contains("color-scheme:light;background:Canvas"), "a light page of its own in the dark app");
         // A background from a color set cannot end the attribute.
-        assert!(!document("tr", true, "red\"><script>", "x", 11).contains("<script>"));
+        assert!(!document("tr", true, "red\"><script>", "x", 11, None).contains("<script>"));
     }
 
     #[test]
     fn the_compose_font_reaches_the_body() {
-        let doc = document("en", false, "", "'Noto Sans','Segoe UI',sans-serif", 12);
+        let doc = document("en", false, "", "'Noto Sans','Segoe UI',sans-serif", 12, None);
+        assert!(!doc.contains("data-placeholder=\""));
+        let signature = document("tr", false, "", "x", 11, Some("İmza \"<b>\""));
+        assert!(signature.contains(r#"data-placeholder="İmza &quot;&lt;b&gt;&quot;""#), "escaped, shown while empty");
         assert!(doc.contains("font-family:'Noto Sans','Segoe UI',sans-serif;font-size:12pt"));
         assert!(doc.contains("<body contenteditable=\"true\" spellcheck=\"true\" lang=\"en\">"));
     }

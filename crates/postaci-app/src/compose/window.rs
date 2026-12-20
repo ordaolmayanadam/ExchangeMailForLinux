@@ -9,7 +9,7 @@ use crate::compose::view::ComposeView;
 use crate::contacts::card::{CardHost, CardLayer};
 use crate::pages::Shared;
 use crate::shell::Startup;
-use crate::theme::{is_dark, use_system_dark, SystemDark, ThemeRoot};
+use crate::theme::{use_system_dark, LiveTheme, SystemDark};
 use crate::titlebar::{ResizeEdges, TitleBar};
 use crate::APP_CSS;
 use dioxus::desktop::tao::event::{Event, WindowEvent};
@@ -17,7 +17,6 @@ use dioxus::desktop::{use_wry_event_handler, window, Config, LogicalSize, Window
 use dioxus::prelude::*;
 use postaci_core::compose::view_model::ComposeViewModel;
 use postaci_core::strings::{text, S};
-use postaci_core::theme::default_palette;
 use std::sync::Arc;
 
 /// What closing the window does now.
@@ -59,6 +58,74 @@ pub fn config(compose: &ComposeViewModel) -> Config {
         .with_navigation_handler(crate::mail::protocol::allow_navigation)
 }
 
+/// A request to an open compose window to close without asking (a restart, signing out): `true` back when it closed.
+struct CloseRequest {
+    save_draft: bool,
+    done: tokio::sync::oneshot::Sender<bool>,
+}
+
+/// The open compose windows, each by the channel its page listens on.
+static OPEN: std::sync::Mutex<Vec<(u64, tokio::sync::mpsc::UnboundedSender<CloseRequest>)>> = std::sync::Mutex::new(Vec::new());
+
+fn open_windows() -> std::sync::MutexGuard<'static, Vec<(u64, tokio::sync::mpsc::UnboundedSender<CloseRequest>)>> {
+    OPEN.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Closes every compose window without asking; one with changes saves them as a draft first. With `save_drafts`
+/// (a restart) a window whose draft could not be saved stays open, with the error shown, and the result is false;
+/// without it (signing out) the window closes all the same. True when every window closed.
+pub async fn close_all(save_drafts: bool) -> bool {
+    let windows: Vec<_> = open_windows().iter().map(|(_, tx)| tx.clone()).collect();
+    let mut answers = Vec::new();
+    for tx in windows {
+        let (done, answer) = tokio::sync::oneshot::channel();
+        if tx.send(CloseRequest { save_draft: save_drafts, done }).is_ok() {
+            answers.push(answer);
+        }
+    }
+    let mut all = true;
+    for answer in answers {
+        // A window gone meanwhile has closed.
+        all &= answer.await.unwrap_or(true);
+    }
+    all
+}
+
+/// How a window left close_all.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ForcedClose {
+    /// Its draft could not be saved and a restart needs it: the window stays, with the error.
+    Stays,
+    /// Its changes are saved as a draft: the window goes, the draft stays.
+    Saved,
+    /// Nothing to keep (or signing out): its automatic draft has gone.
+    Closed,
+}
+
+/// A window's part of close_all: saves a changed one as a draft, else removes its automatic draft (`discard`). The
+/// answer comes last, since a restart leaves the process on it.
+pub async fn close_for_all(
+    changed: bool,
+    save: impl std::future::Future<Output = bool>,
+    save_draft: bool,
+    discard: impl std::future::Future<Output = ()>,
+    done: tokio::sync::oneshot::Sender<bool>,
+) -> ForcedClose {
+    let saved = !changed || save.await;
+    if !saved && save_draft {
+        let _ = done.send(false);
+        return ForcedClose::Stays;
+    }
+    let outcome = if saved && changed {
+        ForcedClose::Saved
+    } else {
+        discard.await;
+        ForcedClose::Closed
+    };
+    let _ = done.send(true);
+    outcome
+}
+
 /// Opens a compose window for `compose` (the mail page's New mail, Reply, Forward, a draft…).
 pub fn open(compose: ComposeViewModel) {
     let config = config(&compose);
@@ -87,10 +154,11 @@ pub fn ComposeApp(compose: Shared<ComposeViewModel>) -> Element {
     use_context_provider(|| SystemDark(system_dark));
     let prefs = use_model(&compose.0.session().preferences);
     let state = use_model(compose.0.state());
-    let dark = is_dark(prefs.theme, system_dark());
     // As the window was made: its decorations do not change while it is open.
     let own_title_bar = use_hook(|| !prefs.system_title_bar);
     let layout = Startup::try_get().map(|s| s.layout.clone()).unwrap_or_default();
+    // The interface font and size as the app started; they change after a restart.
+    let start = use_hook(|| Startup::try_get().map(|s| s.preferences.clone()).unwrap_or_else(|| (*prefs).clone()));
     let title = state.window_title();
     use_effect(use_reactive!(|title| window().set_title(&title)));
 
@@ -115,6 +183,35 @@ pub fn ComposeApp(compose: Shared<ComposeViewModel>) -> Element {
         });
     };
 
+    // A restart or signing out closes the window without asking (close_all).
+    let registered = use_hook(move || {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let (tx, mut requests) = tokio::sync::mpsc::unbounded_channel::<CloseRequest>();
+        open_windows().push((id, tx));
+        spawn(async move {
+            while let Some(request) = requests.recv().await {
+                let (compose, handle) = shared.read().clone();
+                let html = handle.get_html().await;
+                let changed = compose.0.has_field_changes() || compose.0.has_attachment_changes() || html != *saved_html.peek();
+                let discard = async {
+                    window().set_visible(false);
+                    compose.0.discard().await;
+                };
+                match close_for_all(changed, compose.0.save_draft(), request.save_draft, discard, request.done).await {
+                    ForcedClose::Stays => continue,
+                    ForcedClose::Saved | ForcedClose::Closed => {}
+                }
+                open_windows().retain(|(other, _)| *other != id);
+                window().set_visible(false);
+                close_now();
+                break;
+            }
+        });
+        id
+    });
+    use_drop(move || open_windows().retain(|(other, _)| *other != registered));
+
     // The desktop's close button: Dioxus hides the window right after this handler, so the window is shown again and
     // the close goes the title bar's way.
     let mut close_requests = use_signal(|| 0u32);
@@ -134,7 +231,8 @@ pub fn ComposeApp(compose: Shared<ComposeViewModel>) -> Element {
     });
 
     rsx! {
-        ThemeRoot { palette: default_palette().clone(), dark, font: prefs.ui_font_family.clone(),
+        LiveTheme { preferences: compose.0.session().preferences.clone(), color_sets: compose.0.session().color_sets.clone(),
+            font: start.ui_font_family.clone(), scale: start.ui_text_scale,
             if own_title_bar {
                 TitleBar { title: state.window_title(), layout, on_close: move |_| request_close() }
             }
@@ -176,6 +274,33 @@ pub fn ComposeApp(compose: Shared<ComposeViewModel>) -> Element {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn an_unchanged_window_answers_close_all_only_after_its_draft_is_gone() {
+        // The old process may leave on the answer (a restart), so the automatic draft must be removed first.
+        let (done, answer) = tokio::sync::oneshot::channel();
+        let answer = std::rc::Rc::new(std::cell::RefCell::new(answer));
+        let seen = answer.clone();
+        let discard = async move {
+            assert!(seen.borrow_mut().try_recv().is_err(), "answered before the draft was removed");
+        };
+        let outcome = close_for_all(false, async { true }, true, discard, done).await;
+        assert_eq!(outcome, ForcedClose::Closed);
+        assert_eq!(answer.borrow_mut().try_recv(), Ok(true));
+    }
+
+    #[tokio::test]
+    async fn a_draft_that_could_not_be_saved_keeps_the_window_for_a_restart_only() {
+        let (done, answer) = tokio::sync::oneshot::channel();
+        assert_eq!(close_for_all(true, async { false }, true, async {}, done).await, ForcedClose::Stays);
+        assert_eq!(answer.await, Ok(false));
+        let (done, answer) = tokio::sync::oneshot::channel();
+        assert_eq!(close_for_all(true, async { false }, false, async {}, done).await, ForcedClose::Closed);
+        assert_eq!(answer.await, Ok(true));
+        let (done, answer) = tokio::sync::oneshot::channel();
+        assert_eq!(close_for_all(true, async { true }, true, async { panic!("a saved draft stays") }, done).await, ForcedClose::Saved);
+        assert_eq!(answer.await, Ok(true));
+    }
 
     #[test]
     fn closing_asks_only_when_something_would_be_lost_and_waits_while_busy() {

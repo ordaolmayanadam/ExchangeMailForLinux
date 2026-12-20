@@ -431,6 +431,15 @@ mod tests {
     }
 
     #[test]
+    fn reading_override_forces_font_on_all_elements_and_defaults_change_nothing() {
+        let body = r#"<p style="font-family:Arial">x</p>"#;
+        let forced = prepare(body, &BodyOptions { font_family: "Verdana".into(), override_fonts: true, ..options() });
+        assert!(forced.contains("body,body *{font-family:'Verdana',sans-serif !important}"), "{forced}");
+        // No font chosen: forcing has nothing to force.
+        assert_eq!(prepare(body, &BodyOptions { override_fonts: true, ..options() }), prepare(body, &options()));
+    }
+
+    #[test]
     fn a_plain_text_body_is_shown_as_written() {
         assert_eq!(text_body("Merhaba,\n<b>yarın</b> & sonra"), "<pre style=\"white-space:pre-wrap;font-family:inherit;font-size:inherit\">Merhaba,\n&lt;b&gt;yarın&lt;/b&gt; &amp; sonra</pre>");
     }

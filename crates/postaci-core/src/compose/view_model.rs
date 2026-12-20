@@ -1851,6 +1851,23 @@ mod send_tests {
     }
 
     #[tokio::test]
+    async fn new_messages_are_wrapped_in_the_compose_font() {
+        let server = FakeEwsServer::new();
+        server.on("CreateItem", &ok_body("CreateItem", ""));
+        let preferences = UserPreferences { compose_font_family: "Calibri".into(), compose_font_size: 12, ..UserPreferences::default() };
+        let vm = ComposeViewModel::new(session_with(&server, preferences), ComposeTarget::New);
+        vm.set_to("a@sirket.com");
+        vm.set_subject("s");
+        vm.set_read_body(reader(&Arc::new(Mutex::new("<p>merhaba</p>".into()))));
+        vm.send().await;
+        assert_eq!(vm.state().read(|s| s.error_message.clone()), None);
+        assert_eq!(
+            body_of(&server.request("CreateItem")),
+            "<div style=\"font-family:'Calibri','Segoe UI',Calibri,Arial,sans-serif;font-size:12pt\"><p>merhaba</p></div>"
+        );
+    }
+
+    #[tokio::test]
     async fn a_failed_send_can_be_tried_again() {
         let server = FakeEwsServer::new();
         server.on_reply("CreateItem", FakeReply::Status(500, "kapalı".into())).on("CreateItem", &ok_body("CreateItem", ""));

@@ -81,6 +81,8 @@ pub struct UserPreferences {
     pub color_set: String,
     /// Linux only: the desktop draws the title bar instead of the app (design 5.3); applies after a restart.
     pub system_title_bar: bool,
+    /// Linux only: glass panels; off paints them solid, without the blur (design 6.2).
+    pub transparent_panels: bool,
 }
 
 impl Default for UserPreferences {
@@ -130,6 +132,7 @@ impl Default for UserPreferences {
             language: String::new(),
             color_set: String::new(),
             system_title_bar: false,
+            transparent_panels: true,
         }
     }
 }
@@ -144,6 +147,16 @@ mod tests {
         let p: UserPreferences = serde_json::from_str(r#"{ "SystemTitleBar": true }"#).unwrap();
         assert!(p.system_title_bar);
         assert!(serde_json::to_string(&p).unwrap().contains("\"SystemTitleBar\":true"));
+    }
+
+    #[test]
+    fn transparent_panels_are_on_unless_turned_off() {
+        assert!(UserPreferences::default().transparent_panels);
+        let p: UserPreferences = serde_json::from_str(r#"{ "TransparentPanels": false }"#).unwrap();
+        assert!(!p.transparent_panels);
+        assert!(serde_json::to_string(&p).unwrap().contains("\"TransparentPanels\":false"));
+        let old: UserPreferences = serde_json::from_str("{}").unwrap();
+        assert!(old.transparent_panels);
     }
 
     #[test]

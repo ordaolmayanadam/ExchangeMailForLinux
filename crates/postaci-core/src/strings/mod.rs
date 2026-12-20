@@ -1,4 +1,4 @@
-//! The interface's texts in Turkish and English, from the Windows version's resource files (`tools/gen-strings.ps1`).
+//! The interface's texts in Turkish and English, from the Windows version's resource files (`tools/gen-strings.py`).
 
 mod generated;
 

@@ -1,0 +1,204 @@
+//! Drives the Settings page in the real web view (WebKitGTK) on the demo mailbox: the rail button, the sections, the
+//! search (Ctrl+E), an expander, the theme, the color sets (choosing one, editing a built-in one), transparency, an
+//! auto reply saved, the signature saved and the shortcut list. Runs with its own settings folder (`POSTACI_HOME` in a
+//! temporary folder): the real settings are not touched. Prints one line per check and exits with 0 when all pass.
+//! `cargo run -q -p postaci-app --example settings_probe`
+
+use dioxus::desktop::{Config, LogicalSize, WindowBuilder};
+use dioxus::prelude::*;
+use postaci_app::args::Args;
+use postaci_app::mail::protocol;
+use postaci_app::shell::{App, Startup};
+use postaci_core::preferences::AppTheme;
+use postaci_core::strings::{fmt, text, S};
+use postaci_core::theme::builtin;
+use std::time::Duration;
+
+fn main() {
+    let home = std::env::temp_dir().join(format!("postaci-settings-probe-{}", std::process::id()));
+    std::fs::create_dir_all(&home).expect("a settings folder for the probe");
+    // SAFETY: before any other thread runs; every path the app uses is read from here on.
+    unsafe { std::env::set_var("POSTACI_HOME", &home) };
+    postaci_app::window::tune_web_view();
+    let args = Args { demo: true, demo_language: Some("tr".into()), demo_latency: Duration::from_millis(60), ..Args::default() };
+    let mut preferences = postaci_app::session::settings_store(&args).load_preferences();
+    preferences.language = "tr".into();
+    preferences.theme = AppTheme::Light;
+    postaci_app::session::apply_locale(&preferences.language);
+    Startup::set(Startup::new(args, preferences, postaci_app::window::button_layout()));
+    let config = Config::new()
+        .with_window(WindowBuilder::new().with_title("settings probe").with_inner_size(LogicalSize::new(1280.0, 860.0)))
+        .with_menu(None)
+        .with_custom_head(format!("<style>{}{}</style>", postaci_app::font::font_face_css(), postaci_app::APP_CSS))
+        .with_asynchronous_custom_protocol("postaci", |_id, request, responder| protocol::handle(request, responder))
+        .with_navigation_handler(protocol::allow_navigation);
+    dioxus::LaunchBuilder::desktop().with_cfg(config).launch(Probe);
+}
+
+#[component]
+fn Probe() -> Element {
+    use_hook(|| {
+        spawn(async {
+            let ok = run().await;
+            let _ = std::fs::remove_dir_all(std::env::var("POSTACI_HOME").unwrap_or_default());
+            std::process::exit(if ok { 0 } else { 1 });
+        })
+    });
+    rsx! { App {} }
+}
+
+async fn js(code: &str) -> serde_json::Value {
+    document::eval(code).await.unwrap_or(serde_json::Value::Null)
+}
+
+async fn wait_js(code: &str, wait: Duration) -> bool {
+    let until = tokio::time::Instant::now() + wait;
+    loop {
+        if js(code).await == serde_json::Value::Bool(true) {
+            return true;
+        }
+        if tokio::time::Instant::now() > until {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+fn report(name: &str, ok: bool, detail: &str) -> bool {
+    println!("{name}: {}{}", if ok { "ok" } else { "FAIL" }, if detail.is_empty() { String::new() } else { format!(" ({detail})") });
+    ok
+}
+
+fn q(s: &str) -> String {
+    serde_json::to_string(s).unwrap()
+}
+
+/// Clicks what `selector` finds once it is there. Waiting and clicking are apart: an answer from the page can get
+/// lost, and asking again must not click twice (a second click closes what the first opened).
+async fn click(selector: &str) -> bool {
+    let there = wait_js(&format!("const e = document.querySelector({}); return !!e && !e.disabled;", q(selector)), Duration::from_secs(5)).await;
+    if there {
+        document::eval(&format!("document.querySelector({})?.click();", q(selector)));
+    }
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    there
+}
+
+async fn press(target: &str, key: &str, ctrl: bool) {
+    js(&format!(
+        "const t = document.querySelector({}) || document.activeElement || document.body;
+         t.dispatchEvent(new KeyboardEvent('keydown', {{ key: {k}, code: {k}, ctrlKey: {ctrl}, bubbles: true, cancelable: true }}));
+         return true;",
+        q(target),
+        k = q(key)
+    ))
+    .await;
+    tokio::time::sleep(Duration::from_millis(250)).await;
+}
+
+async fn type_into(selector: &str, value: &str) {
+    js(&format!(
+        "const i = document.querySelector({}); if (i) {{ i.focus(); i.value = {}; i.dispatchEvent(new Event('input', {{ bubbles: true }})); }} return !!i;",
+        q(selector),
+        q(value)
+    ))
+    .await;
+    tokio::time::sleep(Duration::from_millis(250)).await;
+}
+
+/// Picks the `index`th choice of the list in `selector`, as a person does.
+async fn choose(selector: &str, index: usize) {
+    js(&format!(
+        "const s = document.querySelector({}); if (s) {{ s.value = '{index}'; s.dispatchEvent(new Event('change', {{ bubbles: true }})); }} return !!s;",
+        q(selector)
+    ))
+    .await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+}
+
+async fn heading() -> String {
+    js("const h = document.querySelector('.settings-page h2'); return h ? h.textContent : '';").await.as_str().unwrap_or_default().to_owned()
+}
+
+async fn section(n: usize, title: &str) -> bool {
+    click(&format!("#section-{n}")).await && wait_js(&format!("const h = document.querySelector('.settings-page h2'); return !!h && h.textContent === {};", q(title)), Duration::from_secs(5)).await
+}
+
+const ACCENT: &str = "const w = document.querySelector('.win'); return w ? getComputedStyle(w).getPropertyValue('--accent').trim() : '';";
+
+async fn run() -> bool {
+    let mut all = true;
+    if !report("the_mail_page_opens", wait_js("return !!document.querySelector('.mail-page .it');", Duration::from_secs(15)).await, "") {
+        return false;
+    }
+
+    let rail = format!(".rail-item[title={}]", q(text(S::Nav_Settings)));
+    let opened = click(&rail).await && wait_js("return !!document.querySelector('.settings-page');", Duration::from_secs(5)).await;
+    all &= report("rail_opens_settings", opened && heading().await == text(S::Nav_Mail), &heading().await);
+
+    let switched = section(3, text(S::Settings_Appearance)).await;
+    let top = js("return document.getElementById('settings-scroll').scrollTop === 0;").await == serde_json::Value::Bool(true);
+    all &= report("sections_switch", switched && top, &heading().await);
+
+    // From another section: Ctrl+E, "gorunum", Enter.
+    section(0, text(S::Nav_Mail)).await;
+    press(".settings-page", "e", true).await;
+    let focused = js("return document.activeElement && document.activeElement.id;").await;
+    type_into("#settings-search", "gorunum").await;
+    let results = wait_js("return document.querySelectorAll('#settings-results [role=option]').length > 0;", Duration::from_secs(3)).await;
+    press("#settings-search", "Enter", false).await;
+    let appearance = wait_js(&format!("return document.querySelector('.settings-page h2').textContent === {};", q(text(S::Settings_Appearance))), Duration::from_secs(5)).await;
+    all &= report("ctrl_e_searches_and_opens_appearance", focused == "settings-search" && results && appearance, &format!("focus {focused}, results {results}"));
+
+    section(0, text(S::Nav_Mail)).await;
+    let quiet = click("#card-QuietHours").await && wait_js("return !!document.getElementById('card-QuietRange');", Duration::from_secs(3)).await;
+    all &= report("quiet_hours_expander_opens", quiet, "");
+
+    section(3, text(S::Settings_Appearance)).await;
+    choose("#card-Theme select", 2).await;
+    let dark = wait_js("return document.querySelector('.win').dataset.m === 'dark';", Duration::from_secs(3)).await;
+    choose("#card-Theme select", 1).await;
+    let light = wait_js("return document.querySelector('.win').dataset.m === 'light';", Duration::from_secs(3)).await;
+    all &= report("dark_theme_darkens_the_window", dark && light, &format!("dark {dark}, light {light}"));
+
+    let before = js(ACCENT).await;
+    let lagoon = builtin()[1].name.clone();
+    click("#color-set-button").await;
+    let listed = wait_js(&format!("return [...document.querySelectorAll('.csb-option')].some(o => o.textContent.includes({}));", q(&lagoon)), Duration::from_secs(3)).await;
+    document::eval(&format!("[...document.querySelectorAll('.csb-option')].find(o => o.textContent.includes({}))?.click();", q(&lagoon)));
+    let named = wait_js(&format!("return document.getElementById('color-set-button').textContent.includes({});", q(&lagoon)), Duration::from_secs(3)).await;
+    let changed = wait_js(&format!("const w = document.querySelector('.win'); return getComputedStyle(w).getPropertyValue('--accent').trim() !== {};", before), Duration::from_secs(3)).await;
+    all &= report("choosing_a_set_changes_the_accent", listed && named && changed, &format!("listed {listed}, named {named}, {before} → {}", js(ACCENT).await));
+
+    let copy = fmt(S::Settings_ColorSetCopy, &[&lagoon]);
+    click("#card-ColorSet").await;
+    let swatch = click("#swatch-statusBusy-false").await;
+    type_into(".color-picker .hex", "#123456").await;
+    let copied = wait_js(&format!("return document.getElementById('color-set-button').textContent.includes({});", q(&copy)), Duration::from_secs(4)).await;
+    js("document.querySelector('.color-picker')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true;").await;
+    all &= report("editing_a_built_in_selects_its_copy", swatch && copied, &js("return document.getElementById('color-set-button').textContent;").await.to_string());
+
+    let solid = click("#card-TransparentPanels .sw").await && wait_js("return document.querySelector('.win').classList.contains('solid');", Duration::from_secs(3)).await;
+    click("#card-TransparentPanels .sw").await;
+    all &= report("transparency_off_makes_panels_solid", solid, "");
+
+    section(2, text(S::Settings_AutoReplies)).await;
+    click("#card-SendAutoReplies .sw").await;
+    type_into("#card-InternalReply textarea", "Yıllık izindeyim.").await;
+    let saved = click(".ar-save .btn.accent").await;
+    let banner = wait_js("return !!document.querySelector('.page-area > .bar.warning');", Duration::from_secs(8)).await;
+    all &= report("auto_reply_save_shows_the_banner", saved && banner, &format!("saved {saved}, banner {banner}"));
+
+    section(0, text(S::Nav_Mail)).await;
+    let ready = wait_js("const f = document.getElementById('compose-editor'); return !!f;", Duration::from_secs(5)).await;
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    js("const f = document.getElementById('compose-editor'); f.focus(); f.contentWindow.postMessage({ cmd: 'focus_start' }, '*'); f.contentWindow.postMessage({ cmd: 'exec', name: 'insertText', value: 'Saygılarımla ' }, '*'); return true;").await;
+    let said = wait_js(&format!("const s = document.querySelector('#card-Signature .saved'); return !!s && s.textContent.includes({});", q(text(S::Settings_Saved))), Duration::from_secs(5)).await;
+    all &= report("the_signature_says_saved", ready && said, "");
+
+    section(5, text(S::Settings_Application)).await;
+    let shortcuts = click("#card-Shortcuts").await && wait_js("return document.querySelectorAll('.shortcut-row').length > 20;", Duration::from_secs(3)).await;
+    all &= report("the_shortcut_list_opens", shortcuts, "");
+
+    all
+}

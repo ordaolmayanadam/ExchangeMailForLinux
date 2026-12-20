@@ -4,7 +4,7 @@
 
 use crate::bind::{next_event, use_model};
 use crate::compose::dialogs::{Choice, ChoiceDialog};
-use crate::compose::editor::{Editor, EditorEvent, EditorHandle};
+use crate::compose::editor::{Editor, EditorEvent, EditorHandle, EditorHost};
 use crate::compose::recipient_box::{source_of, RecipientBox};
 use crate::contacts::card::use_card_host;
 use crate::icons::Icon;
@@ -350,7 +350,7 @@ pub fn ComposeView(compose: Shared<ComposeViewModel>, handle: EditorHandle, save
             }
             div { class: "compose-body",
                 div { class: "editor-wrap",
-                    Editor { handle: handle.clone(), compose: compose.clone(), on_event: on_editor }
+                    Editor { handle: handle.clone(), host: EditorHost::compose(compose.clone()), on_event: on_editor }
                     // Where to drop files, over the editor (the attachment area shows only once there are some).
                     if dragging() {
                         div { class: "drop-overlay",

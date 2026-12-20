@@ -14,7 +14,7 @@ use crate::pages::login::LoginPage;
 use crate::pages::Shared;
 use crate::session::{first_screen, login_after_refusal, FirstScreen};
 use crate::shortcuts::{self, Command, KeyPress, Page, Pane};
-use crate::theme::{is_dark, use_system_dark, SystemDark, ThemeRoot};
+use crate::theme::{use_system_dark, LiveTheme, SystemDark};
 use crate::titlebar::{ResizeEdges, TitleBar};
 use crate::window::ButtonLayout;
 use dioxus::prelude::*;
@@ -27,10 +27,17 @@ use postaci_core::contacts::view_model::{ContactsNotice, ContactsViewModel};
 use postaci_core::login::LoginViewModel;
 use postaci_core::mail::main::{MailEvent, MainViewModel};
 use postaci_core::mail::watcher::MailboxWatcher;
+use postaci_core::model::Model;
 use postaci_core::preferences::UserPreferences;
 use postaci_core::session::MailSession;
+use postaci_core::paths::color_sets_dir;
+use postaci_core::settings::PreferenceSaver;
+use postaci_core::settings_page::layout::Section;
+use postaci_core::settings_view::{SettingsNotice, SettingsViewModel};
+use postaci_core::theme::editor::ColorSetEditor;
+use crate::settings::{SettingsPage, SettingsUi};
+use postaci_core::theme::library::ColorSetLibrary;
 use postaci_core::strings::{fmt, text, S};
-use postaci_core::theme::default_palette;
 use postaci_ews::model::MailboxAddress;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -39,13 +46,26 @@ use std::time::Duration;
 /// What `main` learned before the window opened.
 pub struct Startup {
     pub args: Args,
+    /// The preferences as the app started: the interface font and size, the language and the title bar apply only
+    /// after a restart, so the settings page compares with these.
     pub preferences: UserPreferences,
     pub layout: ButtonLayout,
+    /// The live preferences, shared by the window, the sign-in page and the session.
+    pub live: Model<UserPreferences>,
+    /// The color sets of the config folder, the preferred one chosen; the session shares them.
+    pub color_sets: ColorSetLibrary,
 }
 
 static STARTUP: OnceLock<Startup> = OnceLock::new();
 
 impl Startup {
+    pub fn new(args: Args, preferences: UserPreferences, layout: ButtonLayout) -> Startup {
+        let live = Model::new(preferences.clone());
+        let color_sets = ColorSetLibrary::new(Some(color_sets_dir(&crate::session::config_folder(&args))));
+        color_sets.select(Some(&preferences.color_set));
+        Startup { args, preferences, layout, live, color_sets }
+    }
+
     pub fn set(startup: Startup) {
         let _ = STARTUP.set(startup);
     }
@@ -71,14 +91,16 @@ pub fn App() -> Element {
     let startup = Startup::get();
     let system_dark = use_system_dark();
     use_context_provider(|| SystemDark(system_dark));
-    let dark = is_dark(startup.preferences.theme, system_dark());
     let own_title_bar = !startup.preferences.system_title_bar;
     let mut screen = use_signal(|| match first_screen(&startup.args) {
         FirstScreen::Login(vm) => Screen::Login(Shared(Arc::new(vm))),
         FirstScreen::Signed(session) => Screen::Signed(Shared(Arc::new(session))),
     });
+    // After the first screen: the demo's in-memory changes to the preferences (its sample signature) are not written.
+    use_context_provider(|| Shared(Arc::new(PreferenceSaver::start(crate::session::settings_store(&startup.args), startup.live.clone()))));
     rsx! {
-        ThemeRoot { palette: default_palette().clone(), dark, font: startup.preferences.ui_font_family.clone(),
+        LiveTheme { preferences: startup.live.clone(), color_sets: startup.color_sets.clone(),
+            font: startup.preferences.ui_font_family.clone(), scale: startup.preferences.ui_text_scale,
             if own_title_bar {
                 TitleBar { title: app_info::NAME, layout: startup.layout.clone() }
             }
@@ -89,7 +111,14 @@ pub fn App() -> Element {
                 Screen::Signed(session) => rsx! {
                     ShellView { session,
                         // The server refused the password while signed in: back to the sign-in page to type it again.
-                        on_password_refused: move |_| screen.set(Screen::Login(Shared(Arc::new(login_after_refusal(&Startup::get().args))))) }
+                        on_password_refused: move |_| screen.set(Screen::Login(Shared(Arc::new(login_after_refusal(&Startup::get().args))))),
+                        // Signed out: the compose windows close (keeping their changes as drafts), then the sign-in page.
+                        on_signed_out: move |_| {
+                            spawn(async move {
+                                crate::compose::window::close_all(false).await;
+                                screen.set(Screen::Login(Shared(Arc::new(crate::session::login_after_sign_out(&Startup::get().args)))));
+                            });
+                        } }
                 },
             }
             if own_title_bar {
@@ -105,13 +134,32 @@ fn poll_interval(preferences: &UserPreferences) -> Duration {
 }
 
 #[component]
-fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>) -> Element {
+fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>, on_signed_out: EventHandler<()>) -> Element {
     let mail = use_hook(|| Shared(Arc::new(MainViewModel::new(session.0.clone()))));
     let auto_reply = use_hook(|| Shared(Arc::new(AutoReplyViewModel::new(session.0.clone()))));
     let calendar = use_hook(|| Shared(Arc::new(CalendarViewModel::new(session.0.clone()))));
     let contacts = use_hook(|| Shared(Arc::new(ContactsViewModel::new(session.0.clone()))));
+    let saver = use_context::<Shared<PreferenceSaver>>();
+    let settings = use_hook(|| {
+        let credentials = crate::session::credentials(&Startup::get().args);
+        // The installed fonts come from fontconfig, which can take a while the first time: the lists fill when it answers.
+        let vm = SettingsViewModel::new(session.0.clone(), credentials, Vec::new(), saver.error().clone());
+        let vm = match Startup::try_get() {
+            Some(startup) => vm.started_with(startup.preferences.clone()),
+            None => vm,
+        };
+        let vm = Shared(Arc::new(vm));
+        let filled = vm.clone();
+        spawn(async move {
+            filled.set_fonts(crate::font_list::installed().await);
+        });
+        vm
+    });
+    let colors = use_hook(|| Shared(Arc::new(ColorSetEditor::new(session.color_sets.clone(), session.preferences.clone()))));
+    // The settings page keeps its section and open cards while another page is shown.
+    use_context_provider(|| SettingsUi::starting_at(Section::Mail));
     let mut page = use_signal(|| Page::Mail);
-    let mut nav_open = use_signal(|| false);
+    let nav_open = use_signal(|| false);
     // Names on every page open their card here, over the page; its buttons write, send files or set up a meeting.
     use_context_provider(|| CardHost(Signal::new(None)));
     let photos = use_hook(|| Shared(Arc::new(session.photos.clone())));
@@ -119,21 +167,10 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
     let editor = use_context_provider(|| Editor(Signal::new(Option::<EditorRequest>::None)));
     let actions = use_hook(|| card_actions(mail.clone(), calendar.clone(), editor));
     let (m, a, s, c, k) = (mail.clone(), auto_reply.clone(), session.clone(), calendar.clone(), contacts.clone());
+    let (told_settings, saver_for_restart) = (settings.clone(), saver.clone());
     // Kept for as long as the shell is shown; dropping it stops the streaming connection.
     let _watcher = use_hook(move || {
         let (mail, auto_reply, session, calendar, contacts) = (m, a, s, c, k);
-        // Preferences the page changes (column widths, conversation view, search scope…) go to disk a moment later,
-        // once for a burst of changes.
-        let saved = session.preferences.clone();
-        let mut changes = saved.subscribe();
-        spawn(async move {
-            let store = crate::session::settings_store(&Startup::get().args);
-            while changes.changed().await.is_ok() {
-                tokio::time::sleep(Duration::from_millis(500)).await;
-                changes.borrow_and_update();
-                let _ = store.save_preferences(&saved.snapshot());
-            }
-        });
         let first = mail.clone();
         spawn(async move { first.initialize().await });
         let reply = auto_reply.clone();
@@ -171,6 +208,24 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
                 && !told_contacts.swap(true, Ordering::SeqCst)
             {
                 on_password_refused.call(());
+            }
+        });
+        let mut settings_notices = told_settings.notices();
+        let restart_saver = saver_for_restart.clone();
+        spawn(async move {
+            while let Some(notice) = crate::bind::next_event(&mut settings_notices).await {
+                match notice {
+                    SettingsNotice::SignedOut => {
+                        on_signed_out.call(());
+                        break;
+                    }
+                    SettingsNotice::RestartRequested => {
+                        // Returns only when the restart failed: told in the page's bar.
+                        if let Err(message) = crate::restart::restart(&restart_saver, &Startup::get().args).await {
+                            told_settings.show_error(message);
+                        }
+                    }
+                }
             }
         });
         let mut notices = calendar.notices();
@@ -238,8 +293,7 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
             Command::GoTo(Page::Mail) => page.set(Page::Mail),
             Command::GoTo(Page::Calendar) => page.set(Page::Calendar),
             Command::GoTo(Page::Contacts) => page.set(Page::Contacts),
-            // Settings comes with its stage; its key does nothing until then.
-            Command::GoTo(_) => {}
+            Command::GoTo(Page::Settings) => page.set(Page::Settings),
             Command::GoToInbox => {
                 page.set(Page::Mail);
                 to_inbox.go_to_inbox();
@@ -249,26 +303,9 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
             }
         }
     };
-    let rail_class = if nav_open() { "rail open" } else { "rail" };
     rsx! {
         div { class: "shell", onkeydown: on_key,
-            nav { class: "{rail_class}", "data-pane": "navigation", "aria-label": text(S::Shortcuts_GroupNavigation),
-                button { class: "rail-item", title: text(S::Nav_Toggle), "aria-label": text(S::Nav_Toggle),
-                    "aria-expanded": "{nav_open()}", onclick: move |_| nav_open.toggle(),
-                    span { class: "ic", dangerous_inner_html: svg("menu", 18) } }
-                button { class: if page() == Page::Mail { "rail-item on" } else { "rail-item" }, title: text(S::Nav_Mail),
-                    "aria-current": if page() == Page::Mail { "page" } else { "false" }, onclick: move |_| page.set(Page::Mail),
-                    Icon { name: "mail", size: 18 } span { class: "rail-label", {text(S::Nav_Mail)} } }
-                button { class: if page() == Page::Calendar { "rail-item on" } else { "rail-item" }, title: text(S::Nav_Calendar),
-                    "aria-current": if page() == Page::Calendar { "page" } else { "false" }, onclick: move |_| page.set(Page::Calendar),
-                    Icon { name: "calendar-days", size: 18 } span { class: "rail-label", {text(S::Nav_Calendar)} } }
-                button { class: if page() == Page::Contacts { "rail-item on" } else { "rail-item" }, title: text(S::Nav_Contacts),
-                    "aria-current": if page() == Page::Contacts { "page" } else { "false" }, onclick: move |_| page.set(Page::Contacts),
-                    Icon { name: "users", size: 18 } span { class: "rail-label", {text(S::Nav_Contacts)} } }
-                div { class: "grow" }
-                button { class: "rail-item", title: text(S::Nav_Settings), disabled: true,
-                    Icon { name: "settings", size: 18 } span { class: "rail-label", {text(S::Nav_Settings)} } }
-            }
+            Rail { page, nav_open }
             div { class: "page-area",
                 if let Some(banner) = reply_state.banner_text() {
                     div { class: "bar warning", role: "status",
@@ -285,12 +322,35 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
                         Page::Mail => rsx! { MailPage { mail: mail.clone() } },
                         Page::Calendar => rsx! { CalendarPage { calendar: calendar.clone() } },
                         Page::Contacts => rsx! { ContactsPage { contacts: contacts.clone(), photos: Some(photos.clone()), actions } },
-                        _ => rsx! {},
+                        Page::Settings => rsx! { SettingsPage { settings: settings.clone(), auto_reply: auto_reply.clone(), colors: colors.clone() } },
                     }
                 }
             }
             EditorLayer { calendar: calendar.clone() }
             CardLayer { session: session.clone(), photos: Some(photos.clone()), actions: Some(actions) }
+        }
+    }
+}
+
+/// The rail at the window's left: the menu button, the pages and, at the bottom, Settings.
+#[component]
+pub fn Rail(page: Signal<Page>, nav_open: Signal<bool>) -> Element {
+    let rail_class = if nav_open() { "rail open" } else { "rail" };
+    let item = move |p: Page| if page() == p { "rail-item on" } else { "rail-item" };
+    let current = move |p: Page| if page() == p { "page" } else { "false" };
+    rsx! {
+        nav { class: "{rail_class}", "data-pane": "navigation", "aria-label": text(S::Shortcuts_GroupNavigation),
+            button { class: "rail-item", title: text(S::Nav_Toggle), "aria-label": text(S::Nav_Toggle),
+                "aria-expanded": "{nav_open()}", onclick: move |_| nav_open.toggle(),
+                span { class: "ic", dangerous_inner_html: svg("menu", 18) } }
+            for (p, label, icon) in [(Page::Mail, S::Nav_Mail, "mail"), (Page::Calendar, S::Nav_Calendar, "calendar-days"), (Page::Contacts, S::Nav_Contacts, "users")] {
+                button { class: item(p), title: text(label), "aria-current": current(p), onclick: move |_| page.set(p),
+                    Icon { name: icon, size: 18 } span { class: "rail-label", {text(label)} } }
+            }
+            div { class: "grow" }
+            button { class: item(Page::Settings), title: text(S::Nav_Settings), "aria-current": current(Page::Settings),
+                onclick: move |_| page.set(Page::Settings),
+                Icon { name: "settings", size: 18 } span { class: "rail-label", {text(S::Nav_Settings)} } }
         }
     }
 }
@@ -332,7 +392,7 @@ async fn send_file_to(mail: &Shared<MainViewModel>, person: &MailboxAddress) {
 
 /// F6 / Shift+F6: the page says which pane has the focus, the next one gets it.
 async fn move_focus(forward: bool) {
-    const PANES: [(Pane, &str); 7] = [
+    const PANES: [(Pane, &str); 9] = [
         (Pane::Navigation, "navigation"),
         (Pane::Folders, "folders"),
         (Pane::List, "list"),
@@ -340,6 +400,8 @@ async fn move_focus(forward: bool) {
         (Pane::Month, "month"),
         (Pane::Agenda, "agenda"),
         (Pane::Detail, "detail"),
+        (Pane::Sections, "sections"),
+        (Pane::Settings, "settings"),
     ];
     let mut eval = document::eval(
         "const p = document.activeElement && document.activeElement.closest('[data-pane]');

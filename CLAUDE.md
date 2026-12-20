@@ -25,14 +25,14 @@ Bu proje 2026-12-18'de Windows'taki geliştirme makinesinden (WSL 2) ofisteki Fe
 
 ## Durum
 
-- **Aşama 0–5 bitti** (posta, yazma, takvim, kişiler). Aşama 5 [PR #10](https://github.com/ordaolmayanadam/ExchangeMailForLinux/pull/10)'da (`asama-5` dalı); kullanıcının birleştirmesini bekliyor.
+- **Aşama 0–5 bitti** (posta, yazma, takvim, kişiler) ve main'e birleşti (PR #10, #11).
+- **Aşama 6 (Ayarlar) bitti**, dal `asama-6`; PR'ı kullanıcı birleştirir.
 - **Sırada:**
-  - Aşama 6: Ayarlar sayfası; otomatik yanıt düzenleme ve renk takımı düzenleyicisi dahil.
   - Aşama 7: masaüstü uyumu; bildirimler, tepsi, oturumla başlatma ve yazdırma.
   - Aşama 8: paketleme.
-- **Kalanlar:** `docs/core-eslesme.md`'de "Aşama 6", "Aşama 7" yazan satırlar C# tarafında henüz karşılığı olmayanları listeler.
-- **Gerçek sunucu denetimi:** Aşama 2–5'in kontrol listeleri `docs/gelistirme.md`'de "bekliyor" duruyor. Bunları kullanıcı kendi hesabıyla, kendi parolasıyla yapar; satırlara yalnız geçti/kaldı, süre, sayı ve sunucu sürümü yazılır.
-- **Gerçek masaüstü:** uygulama şimdiye dek yalnız WSLg'de çalıştı. Bu makine ilk gerçek masaüstü (KDE Plasma, Wayland). Fareyle ve klavyeyle yapılan etkileşimler, sürükleyip bırakma, pencere düğmeleri, KWallet ve yazı tipleri burada ilk kez denenecek. Bulunan her hata önce kırmızı bir testle gösterilir.
+- **Kalanlar:** `docs/core-eslesme.md`'de "Aşama 7" yazan satırlar C# tarafında henüz karşılığı olmayanları listeler.
+- **Gerçek sunucu denetimi:** Aşama 2–6'nın kontrol listeleri `docs/gelistirme.md`'de "bekliyor" duruyor. Bunları kullanıcı kendi hesabıyla, kendi parolasıyla yapar; satırlara yalnız geçti/kaldı, süre, sayı ve sunucu sürümü yazılır.
+- **Gerçek masaüstü:** uygulama önce yalnız WSLg'de çalıştı. Bu makine ilk gerçek masaüstü (KDE Plasma, Wayland; derleyici rustup `stable`). 2026-12-18'de burada `--demo` penceresi açıldı ve gerçek hesapla oturum açılıp posta kutusu yüklendi; ayrıntılı deneme yapılmadı. Fareyle ve klavyeyle yapılan etkileşimler, sürükleyip bırakma, pencere düğmeleri, KWallet ve yazı tipleri burada ilk kez denenecek. Bulunan her hata önce kırmızı bir testle gösterilir.
 - **Kurulum:** paket yok; `tools/fedora-kur.sh` kaynaktan derleyip `~/.local/bin` altına kurar (`docs/kurulum.md`).
 - **Kararlar:** planı uygularken verilen kararlar ve ertelenen küçük bulgular `docs/kararlar.md`'de.
 
@@ -100,7 +100,7 @@ Bu proje 2026-12-18'de Windows'taki geliştirme makinesinden (WSL 2) ofisteki Fe
   - `postaci-core`'da `Model<S>` (oku / güncelle / abone ol) kullanılır.
   - Görünüm modelleri `Arc<Inner>` üstünde `Clone`'dur.
   - Arayüzdeki `Shared<T>` işaretçiyle karşılaştırılır.
-- **Metinler:** `crates/postaci-core/src/strings/generated.rs` elle düzenlenmez. Windows'un `Strings.resx` dosyalarından `tools/gen-strings.ps1` (PowerShell 7) ile üretilir. Linux'a özgü metinler `crates/postaci-core/strings/Linux*.resx`'te.
+- **Metinler:** `crates/postaci-core/src/strings/generated.rs` elle düzenlenmez. Windows'un `Strings.resx` dosyalarından `tools/gen-strings.py` ile üretilir: `python3 tools/gen-strings.py --source-git <C# deposu> --commit 96d1e71`. Linux'a özgü metinler `crates/postaci-core/strings/Linux*.resx`'te.
 - **Dioxus tuzakları:**
   - rsx'te `&'static str` beklenen bir özelliğe verilen `if` ifadesi String olur; değer önce bir değişkende hesaplanır.
   - Seçimli öznitelik `Option` ile verilir; `None` olunca hiç yazılmaz.
@@ -119,11 +119,14 @@ cargo run -q -p postaci-app --example contacts_probe         # 12 denetim
 cargo run -q -p postaci-app --example calendar_probe         # 21 denetim
 cargo run -q -p postaci-app --example compose_probe          # 14 denetim
 cargo run -q -p postaci-app --example editor_probe
+cargo run -q -p postaci-app --example settings_probe         # 12 denetim; kendi geçici ayar klasörüyle
 cargo run -q -p postaci-app --example preview -- contacts light out.html   # sayfayı durağan HTML'e çizer
+cargo run -q -p postaci-app --example preview -- settings dark out.html fonts   # Ayarlar'ın bir bölümü
 cargo run -p postaci-ews --example ews-check --release       # gerçek sunucu, yalnız okuma (kullanıcı çalıştırır)
 ```
 
 - **Pencere sınamaları (`*_probe`):** gerçek WebKitGTK penceresini demo posta kutusuyla açar, her denetim için bir satır yazar ve hepsi geçerse 0 ile çıkar. Bir ekran ister. Açılan pencere ekranda görünür; kullanıcı o sırada başka işle meşgulse önce sorulur.
 - **Kararsız sınama:** pencere sınamalarında JS yanıtı ara sıra kaybolabilir. Bir denetim kararsızsa sınama sağlamlaştırılır (ör. durumu ikinci kez sormak), uygulama kodu değil. Değişiklikten sonra sınama art arda üç kez yeşil olmalı.
+- **Başsız pencere:** sınamalar kullanıcının ekranını kullanmadan başsız bir KWin'de koşturulabilir: `kwin_wayland --virtual --no-lockscreen --socket wayland-postaci-probe --width 1440 --height 900` arka planda, sınama `WAYLAND_DISPLAY=wayland-postaci-probe GDK_BACKEND=wayland` ile. Bu KWin ekran yakalamayı desteklemez; önizleme HTML'leri gerekirse geçici profilli başsız Chrome'la PNG'ye çevrilir.
 - **`tools/wsl-*.sh`:** yalnız eski Windows/WSL ortamı içindi; bu makinede gerekmez.
 - **WebKit DMA-BUF:** uygulama DMA-BUF çizimini yalnız WSL'de kendiliğinden kapatır.

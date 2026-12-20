@@ -134,6 +134,8 @@ pub struct DemoMailbox {
     pub deleted_contacts: Vec<DemoContact>,
     /// Meeting answers sent (accept, tentative, decline, remove), for the tests.
     pub answers_sent: usize,
+    /// The user's own automatic reply as last saved (SetUserOofSettings' settings); none: off.
+    pub own_auto_reply: Option<postaci_ews::xml::El>,
 }
 
 /// Options of one demo message; the defaults are a read, normal note in a conversation of its own.
@@ -243,6 +245,7 @@ impl DemoMailbox {
             contacts: Vec::new(),
             deleted_contacts: Vec::new(),
             answers_sent: 0,
+            own_auto_reply: None,
             auto_replies: vec![(
                 burak.clone(),
                 t(

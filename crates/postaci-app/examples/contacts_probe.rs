@@ -26,7 +26,7 @@ fn main() {
     // The column as it comes, whatever an earlier demo run kept.
     preferences.contacts_list_pane_width = 0;
     postaci_app::session::apply_locale(&preferences.language);
-    Startup::set(Startup { args, preferences, layout: postaci_app::window::button_layout() });
+    Startup::set(Startup::new(args, preferences, postaci_app::window::button_layout()));
     let config = Config::new()
         .with_window(WindowBuilder::new().with_title("contacts probe").with_inner_size(LogicalSize::new(1440.0, 900.0)))
         .with_menu(None)
@@ -261,7 +261,17 @@ async fn card() -> bool {
 
     click("#card-from").await;
     wait_js("const n = document.querySelector('#person-card .pc-name'); return !!n && n.textContent === 'Burak Şahin';", Duration::from_secs(8)).await;
-    let asked = click_button("#person-card .pc-actions", text(S::Person_ScheduleMeeting)).await;
+    // Asked again when the answer is lost: by then the card is closed and the dialog open.
+    let label = serde_json::to_string(text(S::Person_ScheduleMeeting)).unwrap();
+    let asked = wait_js(
+        &format!(
+            "if (document.getElementById('appt')) return true;
+             const b = [...document.querySelectorAll('#person-card .pc-actions button')].find(b => !b.disabled && b.textContent.includes({label}));
+             if (b) b.click(); return !!b;"
+        ),
+        Duration::from_secs(5),
+    )
+    .await;
     let invited = wait_js(
         "return !document.getElementById('person-card') && !!document.getElementById('appt')
            && [...document.querySelectorAll('#appt .rcp-name')].some(p => p.textContent.includes('Burak Şahin'));",

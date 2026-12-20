@@ -32,6 +32,10 @@ pub enum Pane {
     Agenda,
     /// The selected event's details.
     Detail,
+    /// The settings page's section list.
+    Sections,
+    /// The settings page's cards.
+    Settings,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,6 +60,17 @@ pub fn handle(press: KeyPress<'_>) -> Option<Command> {
         (false, true, "F6") => Some(Command::PreviousPane),
         _ => None,
     }
+}
+
+/// The settings page's commands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingsCommand {
+    /// Ctrl+E: to the search box, as on the mail page.
+    FocusSearch,
+}
+
+pub fn settings(press: KeyPress<'_>) -> Option<SettingsCommand> {
+    (press.ctrl && !press.shift && !press.alt && press.key.eq_ignore_ascii_case("e")).then_some(SettingsCommand::FocusSearch)
 }
 
 /// The pane after (or before) `current` among the page's `panes`, wrapping around.
@@ -306,5 +321,18 @@ mod tests {
         // Ctrl+Shift+I and the shell's keys are not the page's; Alt is never a page shortcut.
         assert_eq!(mail_key("I", true, true, o), None);
         assert_eq!(mail(KeyPress { key: "d", ctrl: true, shift: false, alt: true }, o), None);
+    }
+
+    #[test]
+    fn ctrl_e_on_settings_goes_to_the_search() {
+        let press = |key, ctrl| KeyPress { key, ctrl, shift: false, alt: false };
+        assert_eq!(settings(press("e", true)), Some(SettingsCommand::FocusSearch));
+        assert_eq!(settings(press("E", true)), Some(SettingsCommand::FocusSearch));
+        assert_eq!(settings(press("e", false)), None);
+    }
+
+    #[test]
+    fn the_settings_panes_are_in_the_f6_order() {
+        assert_eq!(next_pane(&[Pane::Navigation, Pane::Sections, Pane::Settings], Pane::Sections, true), Pane::Settings);
     }
 }

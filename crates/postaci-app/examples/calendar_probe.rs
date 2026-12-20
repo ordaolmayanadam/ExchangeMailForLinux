@@ -23,7 +23,7 @@ fn main() {
     preferences.calendar_sidebar_width = 0;
     preferences.calendar_detail_pane_width = 0;
     postaci_app::session::apply_locale(&preferences.language);
-    Startup::set(Startup { args, preferences, layout: postaci_app::window::button_layout() });
+    Startup::set(Startup::new(args, preferences, postaci_app::window::button_layout()));
     let config = Config::new()
         .with_window(WindowBuilder::new().with_title("calendar probe").with_inner_size(LogicalSize::new(1440.0, 900.0)))
         .with_menu(None)

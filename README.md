@@ -22,7 +22,8 @@ Uygulama henüz kullanıma hazır değil.
 | 4a | Takvim: hafta, gün ve ay görünümü, ayrıntı, yanıt, silme; okuma bölmesinde toplantı şeridi | 4a bitti; gerçek sunucu denetimi bekliyor |
 | 4b | Takvime yazmak: etkinlik diyaloğu, yeni etkinlik, düzenleme, sürükleyerek taşıma, uygunluk | 4b bitti; gerçek sunucu denetimi bekliyor |
 | 5 | Kişiler: Kişiler sayfası, kişi diyaloğu, kişi kartı | Bitti; gerçek sunucu denetimi bekliyor |
-| 6–8 | Ayarlar, masaüstü uyumu, paketleme | |
+| 6 | Ayarlar: sekiz bölüm, arama, otomatik yanıtlar, renk takımı düzenleyicisi, yazı tipleri, oturumu kapatma | Bitti; gerçek sunucu denetimi bekliyor. Oturumla başlatma ve tepsi Aşama 7'de |
+| 7–8 | Masaüstü uyumu, paketleme | |
 
 ## Depo yapısı
 

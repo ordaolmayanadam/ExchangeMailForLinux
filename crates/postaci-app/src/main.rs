@@ -25,7 +25,7 @@ fn main() {
     }
     postaci_app::session::apply_locale(&preferences.language);
     let system_title_bar = preferences.system_title_bar;
-    Startup::set(Startup { args, preferences, layout: window::button_layout() });
+    Startup::set(Startup::new(args, preferences, window::button_layout()));
     let config = Config::new()
         .with_window(
             WindowBuilder::new()

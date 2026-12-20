@@ -41,8 +41,13 @@ pub fn apply_locale(preference: &str) {
     set_culture(culture);
 }
 
+/// The folder of settings, preferences and color sets; the demo keeps its own.
+pub fn config_folder(args: &Args) -> std::path::PathBuf {
+    if args.demo { config_dir().join("demo") } else { config_dir() }
+}
+
 pub fn settings_store(args: &Args) -> SettingsStore {
-    if args.demo { SettingsStore::new(config_dir().join("demo")) } else { SettingsStore::new(config_dir()) }
+    SettingsStore::new(config_folder(args))
 }
 
 pub enum FirstScreen {
@@ -65,18 +70,42 @@ pub fn login(args: &Args) -> LoginViewModel {
     login_with(args, LoginViewModel::new)
 }
 
+/// The sign-in page after signing out: never connects by itself.
+pub fn login_after_sign_out(args: &Args) -> LoginViewModel {
+    login_with(args, LoginViewModel::after_sign_out)
+}
+
 /// The sign-in page after the server refused the password while signed in: asks for it, never retries it.
 pub fn login_after_refusal(args: &Args) -> LoginViewModel {
     login_with(args, LoginViewModel::after_password_refused)
 }
 
 fn login_with(args: &Args, new: NewLogin) -> LoginViewModel {
+    let login = login_view(args, new);
+    // The window's preferences: the session shares them, so the theme it follows is the one the settings page edits.
+    match crate::shell::Startup::try_get() {
+        Some(startup) => login.with_preferences(startup.live.clone()).with_color_sets(startup.color_sets.clone()),
+        None => login,
+    }
+}
+
+fn login_view(args: &Args, new: NewLogin) -> LoginViewModel {
     let store = settings_store(args);
     #[cfg(feature = "demo")]
     if args.demo {
         return new(store, Arc::new(MemoryCredentialStore::default()), demo::login(args), Clock::system());
     }
     new(store, keyring(), Arc::new(ServerTransports), Clock::system())
+}
+
+/// Where the password is kept: the desktop's keyring, or (for the demo) memory.
+pub fn credentials(args: &Args) -> Arc<dyn CredentialStore> {
+    #[cfg(feature = "demo")]
+    if args.demo {
+        return Arc::new(MemoryCredentialStore::default());
+    }
+    let _ = args;
+    keyring()
 }
 
 fn keyring() -> Arc<dyn CredentialStore> {
@@ -87,10 +116,11 @@ fn keyring() -> Arc<dyn CredentialStore> {
 }
 
 #[cfg(feature = "demo")]
-mod demo {
+pub(crate) mod demo {
     use super::*;
     use crate::args::DEMO_OFFLINE_AFTER;
     use chrono::Local;
+    use postaci_core::model::Model;
     use postaci_core::settings::AccountSettings;
     use postaci_core::strings::language;
     use postaci_demo::{DemoLogin, DemoMailbox, DemoOptions, DemoTransport, EWS_URL};
@@ -117,16 +147,24 @@ mod demo {
     pub fn session(args: &Args, store: &SettingsStore) -> MailSession {
         let demo = transport(args);
         let account = AccountSettings { email: demo.mailbox().me.address.clone(), ews_url: EWS_URL.into(), ..AccountSettings::default() };
-        let mut preferences = store.load_preferences();
-        // Arriving demo mail would put a notification on the desktop every few seconds for as long as it runs.
-        if args.demo_incoming.is_some() {
-            preferences.show_notifications = false;
+        // The window's live preferences when there is a window (the preview example has none).
+        let preferences = crate::shell::Startup::try_get().map(|s| s.live.clone()).unwrap_or_else(|| Model::new(store.load_preferences()));
+        preferences.update(|p| {
+            // Arriving demo mail would put a notification on the desktop every few seconds for as long as it runs.
+            if args.demo_incoming.is_some() {
+                p.show_notifications = false;
+            }
+            // A sample signature, so new mail shows how one looks; kept in memory, the settings file stays as it is
+            // (the app's saver starts after the first screen).
+            if p.signature_html.trim().is_empty() && p.signature.trim().is_empty() {
+                p.signature_html = postaci_demo::signature_html(language());
+            }
+        });
+        let session = MailSession::with_preferences(demo.client_with(&options(args)), account, preferences, Clock::system());
+        match crate::shell::Startup::try_get() {
+            Some(startup) => session.with_color_sets(startup.color_sets.clone()),
+            None => session,
         }
-        // A sample signature, so new mail shows how one looks; kept in memory, the settings file stays as it is.
-        if preferences.signature_html.trim().is_empty() && preferences.signature.trim().is_empty() {
-            preferences.signature_html = postaci_demo::signature_html(language());
-        }
-        MailSession::new(demo.client_with(&options(args)), account, preferences, Clock::system())
     }
 
     pub fn login(args: &Args) -> Arc<dyn TransportFactory> {

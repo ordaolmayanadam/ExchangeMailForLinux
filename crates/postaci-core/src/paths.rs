@@ -2,7 +2,7 @@
 //! `$XDG_STATE_HOME/postaci`, temporary files under `$XDG_CACHE_HOME/postaci`. `POSTACI_HOME` puts all three in one
 //! folder (tests, a portable copy).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// The three folders.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,6 +36,11 @@ fn dirs() -> Dirs {
 /// Settings, preferences and color sets.
 pub fn config_dir() -> PathBuf {
     dirs().config
+}
+
+/// The user's color sets, one JSON file each, in a config folder (the demo's has its own).
+pub fn color_sets_dir(config: &Path) -> PathBuf {
+    config.join("ColorSets")
 }
 
 /// The diagnostics log.
@@ -81,5 +86,11 @@ mod tests {
         assert_eq!(d.config, PathBuf::from("/p/config"));
         assert_eq!(d.state, PathBuf::from("/p/state"));
         assert_eq!(d.cache, PathBuf::from("/p/cache"));
+    }
+
+    #[test]
+    fn color_sets_live_in_the_config_folder() {
+        assert_eq!(color_sets_dir(Path::new("/c/postaci")), PathBuf::from("/c/postaci/ColorSets"));
+        assert_eq!(color_sets_dir(Path::new("/c/postaci/demo")), PathBuf::from("/c/postaci/demo/ColorSets"));
     }
 }
