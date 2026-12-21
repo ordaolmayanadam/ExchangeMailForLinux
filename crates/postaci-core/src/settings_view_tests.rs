@@ -269,3 +269,43 @@ fn a_failed_restart_is_told_until_closed() {
     vm.dismiss_error();
     assert_eq!(vm.state().read(|s| s.error_message.clone()), None);
 }
+
+/// A startup service in memory; it can be made to fail.
+#[derive(Default)]
+struct FakeStartup {
+    on: std::sync::Mutex<bool>,
+    fails: bool,
+}
+
+impl StartupService for FakeStartup {
+    fn state(&self) -> StartupState {
+        if *self.on.lock().unwrap() { StartupState::Enabled } else { StartupState::Disabled }
+    }
+
+    fn set(&self, on: bool) -> Result<StartupState, String> {
+        if self.fails {
+            return Err("salt okunur".into());
+        }
+        *self.on.lock().unwrap() = on;
+        Ok(self.state())
+    }
+}
+
+#[test]
+fn start_at_login_is_applied_through_its_service() {
+    assert!(!settings().can_start_at_login(), "no service: no card");
+    let service = Arc::new(FakeStartup::default());
+    let vm = settings().with_startup(service.clone());
+    assert!(vm.can_start_at_login() && !vm.start_at_login());
+    vm.set_start_at_login(true);
+    assert!(vm.start_at_login() && *service.on.lock().unwrap());
+    // Turned off in the desktop's startup settings: read again when the page opens.
+    *service.on.lock().unwrap() = false;
+    vm.load_startup();
+    assert!(!vm.start_at_login());
+
+    let failing = settings().with_startup(Arc::new(FakeStartup { fails: true, ..FakeStartup::default() }));
+    failing.set_start_at_login(true);
+    assert!(!failing.start_at_login());
+    assert_eq!(failing.state().read(|s| s.error_message.clone()), Some(fmt(S::Settings_StartupChangeFailed, &[&"salt okunur"])));
+}

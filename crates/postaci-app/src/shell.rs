@@ -163,6 +163,12 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
             Some(startup) => vm.started_with(startup.preferences.clone()),
             None => vm,
         };
+        // Starting at login: the user's autostart file; the demo has none, so its card is not shown.
+        #[cfg(target_os = "linux")]
+        let vm = match crate::desktop::autostart::Autostart::for_user().filter(|_| Startup::try_get().is_some_and(|s| !s.args.demo)) {
+            Some(autostart) => vm.with_startup(Arc::new(autostart)),
+            None => vm,
+        };
         let vm = Shared(Arc::new(vm));
         let filled = vm.clone();
         spawn(async move {

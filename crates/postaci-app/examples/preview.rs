@@ -76,7 +76,7 @@ struct SettingsPreview {
 /// The settings page as the shell shows it, its expanders open.
 #[component]
 fn SettingsHost(preview: SettingsPreview) -> Element {
-    let open: std::collections::HashSet<CardId> = section_entries(preview.section, linux_cards())
+    let open: std::collections::HashSet<CardId> = section_entries(preview.section, linux_cards(&preview.props.settings))
         .into_iter()
         .filter_map(|e| match e {
             Entry::Card(c) if c.kind == CardKind::Expander => Some(c.id),

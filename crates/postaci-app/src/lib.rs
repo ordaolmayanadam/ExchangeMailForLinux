@@ -1326,10 +1326,25 @@ mod tests {
         }
 
         #[tokio::test]
-        async fn start_at_login_is_not_shown_yet() {
+        async fn start_at_login_shows_with_a_service_and_not_in_the_demo() {
+            // The demo has no service: no card.
             let html = render(Some(Section::Application));
             assert!(!html.contains(text(S::Settings_StartWithWindows)));
             assert!(html.contains(text(S::Settings_MinimizeToTray)));
+            struct On;
+            impl postaci_core::startup::StartupService for On {
+                fn state(&self) -> postaci_core::startup::StartupState {
+                    postaci_core::startup::StartupState::Enabled
+                }
+                fn set(&self, _: bool) -> Result<postaci_core::startup::StartupState, String> {
+                    Ok(self.state())
+                }
+            }
+            let p = props(None);
+            let settings = Shared(Arc::new(Arc::try_unwrap(p.settings.0).ok().unwrap().with_startup(Arc::new(On))));
+            let html = render_with(SettingsPageProps { settings, ..props(None) }, Some(Section::Application));
+            let start = card(&html, CardId::StartAtLogin);
+            assert!(start.contains(text(S::Settings_StartWithWindows)) && start.contains("aria-checked=\"true\""), "{start}");
         }
 
         #[tokio::test]

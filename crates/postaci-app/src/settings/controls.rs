@@ -81,6 +81,12 @@ pub fn control(id: CardId, label: &str, ctx: &Ctx) -> Option<Element> {
             Toggle { label: label.to_owned(), on, disabled, on_change: move |v| vm.preferences().update(|p| set(p, v)) }
         });
     }
+    if id == CardId::StartAtLogin {
+        let on = vm.start_at_login();
+        return Some(rsx! {
+            Toggle { label: label.to_owned(), on, on_change: move |v| vm.set_start_at_login(v) }
+        });
+    }
     if let Some((options, index, pick)) = list(id, &vm) {
         return Some(rsx! {
             Choice { label: label.to_owned(), options, index, on_change: move |i| pick(&vm, i) }

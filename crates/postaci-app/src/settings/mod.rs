@@ -55,10 +55,9 @@ pub struct Ctx {
     pub dark: bool,
 }
 
-/// The Linux cards this desktop has.
-pub fn linux_cards() -> LinuxCards {
-    // The start-at-login service comes with Aşama 7.
-    LinuxCards { start_at_login: false }
+/// The Linux cards this app has: starting at login only with its service (not in the demo).
+pub fn linux_cards(settings: &SettingsViewModel) -> LinuxCards {
+    LinuxCards { start_at_login: settings.can_start_at_login() }
 }
 
 #[component]
@@ -75,6 +74,9 @@ pub fn SettingsPage(
 ) -> Element {
     let own = use_hook(|| SettingsUi::starting_at(section.unwrap_or(Section::Mail)));
     let ui = try_use_context::<SettingsUi>().unwrap_or(own);
+    // The desktop's startup settings can turn starting at login off outside the app: read when the page opens.
+    let reread = settings.clone();
+    use_hook(move || reread.load_startup());
     let prefs = use_model(settings.preferences());
     let state = use_model(settings.state());
     let saver_error = use_model(settings.saver_error());
@@ -116,7 +118,8 @@ pub fn SettingsPage(
             document::eval(&format!("const o = document.getElementById('section-{n}'); if (o) o.focus();"));
         }
     };
-    let entries = section_entries(current, linux_cards());
+    let linux = linux_cards(&settings);
+    let entries = section_entries(current, linux);
     let first_group = matches!(entries.first(), Some(Entry::Group(_)));
     let dismiss = settings.clone();
     let closing = settings.clone();
@@ -124,7 +127,7 @@ pub fn SettingsPage(
         div { class: "settings-page", onkeydown: on_key,
             section { class: "set-nav", "data-pane": "sections", "aria-label": text(S::Nav_Settings),
                 h1 { {text(S::Nav_Settings)} }
-                search::SearchBox { ui, linux: linux_cards(), account, initial_query: search }
+                search::SearchBox { ui, linux, account, initial_query: search }
                 div { class: "set-list", role: "listbox", "aria-label": text(S::Nav_Settings), onkeydown: list_key,
                     for (n, s) in Section::ALL.into_iter().enumerate() {
                         button { id: "section-{n}", class: if s == current { "sli on" } else { "sli" }, role: "option",

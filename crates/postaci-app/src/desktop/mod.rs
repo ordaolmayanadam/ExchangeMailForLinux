@@ -2,6 +2,8 @@
 //! else `xdg-open`); files are saved and folders picked with the desktop's own dialog (the file chooser portal).
 
 #[cfg(target_os = "linux")]
+pub mod autostart;
+#[cfg(target_os = "linux")]
 pub mod badge;
 #[cfg(target_os = "linux")]
 pub mod instance;
