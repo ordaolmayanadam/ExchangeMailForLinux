@@ -23,6 +23,8 @@ pub struct Args {
     pub tray: bool,
     /// `--version`: prints [`version_line`] and leaves without a window (for the packages' checks).
     pub version: bool,
+    /// `--remove-desktop-entry`: takes away the desktop entry and icon an AppImage put, and leaves.
+    pub remove_desktop_entry: bool,
     /// Every demo answer comes this much later; set by the window tests to have a slow server, not on the command line.
     pub demo_latency: Duration,
 }
@@ -55,6 +57,7 @@ impl Args {
             measure: has("--measure"),
             tray: has("--tray"),
             version: has("--version"),
+            remove_desktop_entry: has("--remove-desktop-entry"),
             demo_latency: Duration::ZERO,
         }
     }
@@ -136,6 +139,8 @@ mod tests {
         assert!(a.version);
         assert!(a.to_args().is_empty());
         assert_eq!(version_line(), format!("Postacı {}", env!("CARGO_PKG_VERSION")));
+        let r = parse("--remove-desktop-entry");
+        assert!(r.remove_desktop_entry && r.to_args().is_empty());
     }
 
     #[test]

@@ -39,7 +39,12 @@ pub async fn restart(saver: &PreferenceSaver, args: &Args) -> Result<(), String>
     // The new start puts its own icon in the tray (C# `RemoveTrayIcon`) and shows its own notices.
     crate::tray::remove().await;
     crate::notices::close_open_notices().await;
-    let exe = std::fs::read_link("/proc/self/exe").or_else(|_| std::env::current_exe()).map_err(|e| failed(&e))?;
+    // From an AppImage, the AppImage: its mount goes once this process leaves.
+    #[cfg(target_os = "linux")]
+    let exe = crate::desktop::appimage::this_program();
+    #[cfg(not(target_os = "linux"))]
+    let exe = std::env::current_exe().ok();
+    let exe = exe.ok_or_else(|| failed(&"the program's path is not known"))?;
     let release = || {
         #[cfg(target_os = "linux")]
         if let Some(instance) = crate::desktop::instance::current() {

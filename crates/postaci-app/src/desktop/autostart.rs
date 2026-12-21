@@ -21,13 +21,13 @@ impl Autostart {
         Autostart { dir, exe }
     }
 
-    /// The user's autostart folder, starting the installed program (`~/.local/bin/postaci`, as `tools/fedora-kur.sh`
-    /// installs it), else this one.
+    /// The user's autostart folder, starting the AppImage this app runs from, else the installed program
+    /// (`~/.local/bin/postaci`, as `tools/fedora-kur.sh` installs it), else this one (the RPM's `/usr/bin/postaci`).
     pub fn for_user() -> Option<Autostart> {
         let home = std::env::var_os("HOME").map(PathBuf::from);
         let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).or_else(|| home.as_ref().map(|h| h.join(".config")))?;
         let installed = home.map(|h| h.join(".local/bin/postaci")).filter(|p| p.is_file());
-        let exe = installed.or_else(|| std::fs::read_link("/proc/self/exe").ok()).or_else(|| std::env::current_exe().ok())?;
+        let exe = super::appimage::running_from().or(installed).or_else(super::appimage::this_program)?;
         Some(Autostart::new(config.join("autostart"), exe))
     }
 
@@ -49,7 +49,14 @@ impl Autostart {
 impl StartupService for Autostart {
     fn state(&self) -> StartupState {
         self.move_old_file();
-        state(std::fs::read_to_string(self.path()).ok().as_deref())
+        let text = std::fs::read_to_string(self.path()).ok();
+        let now = state(text.as_deref());
+        // Left on but starting another program (a moved AppImage, an earlier install): it starts this one.
+        let wanted = desktop_file(&self.exe);
+        if now == StartupState::Enabled && text.as_deref() != Some(wanted.as_str()) {
+            let _ = write_whole(&self.path(), &wanted);
+        }
+        now
     }
 
     fn set(&self, on: bool) -> Result<StartupState, String> {
@@ -121,6 +128,23 @@ mod tests {
         let autostart = Autostart::new(dir.join("autostart"), PathBuf::from("/usr/bin/postaci"));
         assert_eq!(autostart.state(), StartupState::Disabled);
         assert!(!dir.join("autostart/postaci.desktop").exists() && !dir.join(format!("autostart/{FILE}")).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_file_starting_another_program_is_made_to_start_this_one() {
+        // The AppImage was moved, or the app is now the RPM's: an autostart file left on starts what runs now.
+        let dir = folder("stale");
+        std::fs::create_dir_all(dir.join("autostart")).unwrap();
+        std::fs::write(dir.join(format!("autostart/{FILE}")), desktop_file(Path::new("/old/Postaci.AppImage"))).unwrap();
+        let autostart = Autostart::new(dir.join("autostart"), PathBuf::from("/new/Postaci.AppImage"));
+        assert_eq!(autostart.state(), StartupState::Enabled);
+        assert!(std::fs::read_to_string(dir.join(format!("autostart/{FILE}"))).unwrap().contains("Exec=/new/Postaci.AppImage --tray"));
+        // Turned off in the desktop's settings: left as it is.
+        let off = format!("{}Hidden=true\n", desktop_file(Path::new("/old/Postaci.AppImage")));
+        std::fs::write(dir.join(format!("autostart/{FILE}")), &off).unwrap();
+        assert_eq!(autostart.state(), StartupState::Disabled);
+        assert_eq!(std::fs::read_to_string(dir.join(format!("autostart/{FILE}"))).unwrap(), off);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
