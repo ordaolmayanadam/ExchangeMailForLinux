@@ -1,6 +1,9 @@
 //! The desktop's services: links open in the default browser and files in their default app (the OpenURI portal,
 //! else `xdg-open`); files are saved and folders picked with the desktop's own dialog (the file chooser portal).
 
+#[cfg(target_os = "linux")]
+pub mod notify_dbus;
+
 use std::path::{Path, PathBuf};
 
 /// Opens a link (http, https, mailto) in the app the desktop uses for it.

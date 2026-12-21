@@ -42,4 +42,8 @@ zbus = { version = "5.19", default-features = false, features = ["tokio"] }
 [dev-dependencies]
 dioxus-ssr = "0.7.10"
 postaci-ews = { path = "../postaci-ews", features = ["fake"] }
-tokio = { version = "1.54.1", features = ["sync", "time", "rt", "macros", "test-util"] }
+tokio = { version = "1.54.1", features = ["sync", "time", "rt", "macros", "test-util", "net"] }
+
+# A notification server in memory, over a socket pair, for the notification tests.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = { version = "5.19", default-features = false, features = ["tokio", "p2p"] }
