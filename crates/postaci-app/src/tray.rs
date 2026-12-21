@@ -54,8 +54,8 @@ const COLORED_UNREAD: &[(i32, &[u8])] = &[
 /// The Windows version's monochrome envelope (`assets/icon/make_tray.ps1`) as symbolic icons, which the panel draws
 /// in its own color: by the style KDE replaces, by the `-symbolic` name GNOME.
 const SYMBOLIC: [(&str, &str); 2] = [
-    ("postaci-tray-symbolic", include_str!("../assets/tray/postaci-tray-symbolic.svg")),
-    ("postaci-tray-unread-symbolic", include_str!("../assets/tray/postaci-tray-unread-symbolic.svg")),
+    ("postacitray-symbolic", include_str!("../assets/tray/postacitray-symbolic.svg")),
+    ("postacitray-unread-symbolic", include_str!("../assets/tray/postacitray-unread-symbolic.svg")),
 ];
 
 /// Puts the symbolic icons in an icon folder under `cache` for the tray to find (its `IconThemePath`); that folder.
@@ -348,6 +348,20 @@ mod tests {
     }
 
     #[test]
+    fn no_shortening_of_a_tray_icons_name_finds_the_app_icon() {
+        // KDE's icon loader, not finding a name in a theme, tries it shorter by dashes ("a-b-symbolic", "a-b", "a")
+        // before the tray's own folder: a name that shortens to the app's icon showed the colored app icon.
+        for (name, _) in SYMBOLIC {
+            let mut shorter = name;
+            while let Some((head, _)) = shorter.rsplit_once('-') {
+                assert_ne!(head, crate::window::APP_ID, "{name}");
+                shorter = head;
+            }
+            assert_ne!(shorter, crate::window::APP_ID, "{name}");
+        }
+    }
+
+    #[test]
     fn the_unread_dot_sits_at_the_bottom_right() {
         let unread = SYMBOLIC[1].1;
         assert!(unread.contains(r#"<circle class="ColorScheme-Text" fill="currentColor" cx="13" cy="12" r="2.6"/>"#), "{unread}");
@@ -389,8 +403,8 @@ mod tests {
         assert_eq!(colored.icon(), TrayIcon::Pixmaps(COLORED));
         assert_eq!(TrayModel { unread: 3, ..colored.clone() }.icon(), TrayIcon::Pixmaps(COLORED_UNREAD));
         let mono = TrayModel { monochrome: true, ..TrayModel::default() };
-        assert_eq!(mono.icon(), TrayIcon::Name("postaci-tray-symbolic"));
-        assert_eq!(TrayModel { unread: 3, ..mono }.icon(), TrayIcon::Name("postaci-tray-unread-symbolic"));
+        assert_eq!(mono.icon(), TrayIcon::Name("postacitray-symbolic"));
+        assert_eq!(TrayModel { unread: 3, ..mono }.icon(), TrayIcon::Name("postacitray-unread-symbolic"));
         // Each picture is square and whole.
         for (size, data) in COLORED.iter().chain(COLORED_UNREAD) {
             assert_eq!(data.len(), (size * size * 4) as usize);

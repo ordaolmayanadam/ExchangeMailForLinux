@@ -446,7 +446,7 @@ Postacı artık masaüstünün bir parçası gibi davranır. Bütün parçalar f
   - Düğmeler pencere açmadan iş görür; tıklama pencereyi öne getirip iletiyi açar.
 - **Anımsatıcılar:** `ReminderWatcher` (`core/reminders/watcher.rs`) dakikada bir `GetReminders` sorar. Bildirim ekranda kalır; düğmeler Katıl (toplantı adresi varsa), Ertele, Kapat, Hazırlan. Başka yerde kapatılan anımsatıcının bildirimi kalkar. Parola reddedilince sormayı bırakır.
 - **Tepsi:** StatusNotifierItem (`ksni`, `app/tray.rs`).
-  - Simge renkli (Windows'un uygulama simgesi, `tools/tray-icons.py`) ya da tek renkli (varsayılan): Windows'un tek renkli zarfı symbolic SVG olarak (`postaci-tray-symbolic`, `postaci-tray-unread-symbolic`); önbellekteki `icons` klasöründen (`IconThemePath`) verilir, panel kendi rengiyle çizer (KDE stil sayfasıyla, GNOME `-symbolic` adıyla). İpucunda okunmamış sayısı.
+  - Simge renkli (Windows'un uygulama simgesi, `tools/tray-icons.py`) ya da tek renkli (varsayılan): Windows'un tek renkli zarfı symbolic SVG olarak (`postacitray-symbolic`, `postacitray-unread-symbolic`); önbellekteki `icons` klasöründen (`IconThemePath`) verilir, panel kendi rengiyle çizer (KDE stil sayfasıyla, GNOME `-symbolic` adıyla). İpucunda okunmamış sayısı.
   - Sol tık pencereyi gösterir. Menü: Aç, Yeni posta, Yeni postaları denetle (oturum yokken soluk), Çıkış.
   - "Kapatınca tepsiye küçült" açıksa kapatma düğmesi pencereyi gizler; ilk seferinde bir bildirim bunu söyler.
   - Tepsi yoksa (eklentisiz GNOME) Ayarlar'daki iki kart kapalı ve devre dışı, nedeni yazılı; kapatmak uygulamayı kapatır.
