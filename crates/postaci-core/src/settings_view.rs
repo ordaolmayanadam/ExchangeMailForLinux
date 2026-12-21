@@ -48,6 +48,8 @@ struct Inner {
     saver_error: Model<Option<String>>,
     start: UserPreferences,
     startup: Option<Arc<dyn StartupService>>,
+    /// The desktop shows tray icons (a panel with a StatusNotifierHost).
+    tray: bool,
     state: Model<SettingsState>,
     notices: broadcast::Sender<SettingsNotice>,
 }
@@ -110,6 +112,7 @@ impl SettingsViewModel {
             saver_error,
             start,
             startup: None,
+            tray: true,
             state: Model::new(SettingsState { info_message: None, error_message: None, has_saved_password, start_at_login: false }),
             notices: broadcast::channel(4).0,
         }))
@@ -224,6 +227,18 @@ impl SettingsViewModel {
         Arc::get_mut(&mut self.0).expect("not shared yet").startup = Some(startup);
         self.load_startup();
         self
+    }
+
+    /// The desktop has no tray (GNOME without its extension): the tray cards are off and say why. Before the model is
+    /// shared.
+    pub fn without_tray(mut self) -> SettingsViewModel {
+        Arc::get_mut(&mut self.0).expect("not shared yet").tray = false;
+        self
+    }
+
+    /// The desktop shows tray icons.
+    pub fn tray_available(&self) -> bool {
+        self.0.tray
     }
 
     /// The card "Oturum açılışında başlat" is shown.

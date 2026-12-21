@@ -36,12 +36,16 @@ fn main() {
     }
     postaci_app::session::apply_locale(&preferences.language);
     let system_title_bar = preferences.system_title_bar;
-    Startup::set(Startup::new(args, preferences, window::button_layout()));
+    // A start for the tray opens the window hidden; the app shows it when there is no tray or signing in needs the user.
+    let hidden = args.tray;
+    let tray_host = postaci_app::tray::host_available();
+    Startup::set(Startup::new(args, preferences, window::button_layout()).with_tray_host(tray_host));
     let config = Config::new()
         .with_window(
             WindowBuilder::new()
                 .with_title(app_info::NAME)
                 .with_decorations(system_title_bar)
+                .with_visible(!hidden)
                 .with_inner_size(LogicalSize::new(1440.0, 900.0))
                 .with_min_inner_size(LogicalSize::new(720.0, 480.0)),
         )

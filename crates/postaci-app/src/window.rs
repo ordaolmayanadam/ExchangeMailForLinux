@@ -81,9 +81,69 @@ pub fn bring_to_front(token: Option<String>) {
     window.set_focus();
 }
 
+/// How the window starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Visibility {
+    Shown,
+    /// Not shown at all: the app waits in the tray.
+    Hidden,
+    /// On the taskbar only (a start for the tray on a desktop without one: an invisible app could not be reached).
+    Minimized,
+}
+
+/// The window at a start (C# `App.OnLaunched`): a start for the tray (`--tray`) keeps it hidden when there is a tray
+/// and the saved account signs in by itself; signing in that needs the user shows it.
+pub fn start_visibility(for_tray: bool, tray: bool, can_auto_connect: bool) -> Visibility {
+    match (for_tray && can_auto_connect, tray) {
+        (false, _) => Visibility::Shown,
+        (true, true) => Visibility::Hidden,
+        (true, false) => Visibility::Minimized,
+    }
+}
+
+/// What closing the main window does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloseAction {
+    /// Hides it to the tray; the first time, a notice says the app still runs.
+    Hide { hint: bool },
+    Quit,
+}
+
+/// Closing the main window (C# `MainWindow.OnClosing`): to the tray when it is there and the preference asks for it.
+pub fn close_action(preferences: &postaci_core::preferences::UserPreferences, tray: bool) -> CloseAction {
+    if tray && preferences.minimize_to_tray { CloseAction::Hide { hint: !preferences.tray_hint_shown } } else { CloseAction::Quit }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_start_for_the_tray_never_shows_the_window() {
+        assert_eq!(start_visibility(true, true, true), Visibility::Hidden);
+        assert_eq!(start_visibility(false, true, true), Visibility::Shown, "an ordinary start");
+    }
+
+    #[test]
+    fn a_start_for_the_tray_shows_the_window_when_signing_in_needs_the_user() {
+        assert_eq!(start_visibility(true, true, false), Visibility::Shown);
+    }
+
+    #[test]
+    fn without_a_tray_a_start_for_the_tray_is_minimized() {
+        assert_eq!(start_visibility(true, false, true), Visibility::Minimized);
+        assert_eq!(start_visibility(true, false, false), Visibility::Shown);
+    }
+
+    #[test]
+    fn closing_hides_to_the_tray_once_with_a_hint() {
+        use postaci_core::preferences::UserPreferences;
+        let to_tray = UserPreferences { minimize_to_tray: true, tray_hint_shown: false, ..UserPreferences::default() };
+        assert_eq!(close_action(&to_tray, true), CloseAction::Hide { hint: true });
+        assert_eq!(close_action(&UserPreferences { tray_hint_shown: true, ..to_tray.clone() }, true), CloseAction::Hide { hint: false });
+        assert_eq!(close_action(&to_tray, false), CloseAction::Quit, "no tray: closing quits");
+        assert_eq!(close_action(&UserPreferences { minimize_to_tray: false, ..to_tray }, true), CloseAction::Quit);
+    }
     use WindowButton::*;
 
     #[test]

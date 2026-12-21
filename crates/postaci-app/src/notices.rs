@@ -47,6 +47,34 @@ pub async fn desktop() -> Option<&'static DesktopNotices> {
         .as_ref()
 }
 
+/// A plain notice outside any session (the app still runs in the tray), signed in or not, as C# `ShowInfo`: whatever
+/// the notification preferences. Returns when it was clicked, with the click's activation token (`Some(None)`
+/// without one); None when it closed unclicked or could not be shown.
+pub async fn tell(title: &str, body: &str, demo: bool) -> Option<Option<String>> {
+    let desktop = desktop().await?;
+    let mut notice = postaci_core::notifications::content::info(title, body, demo);
+    if desktop.notifier.capabilities().body_markup {
+        notice.body = notice.body.iter().map(|line| postaci_core::notifications::text::markup(line)).collect();
+    }
+    let mut events = desktop.events();
+    let shown = desktop.notifier.show(&notice).await?;
+    clicked(shown, &mut events).await
+}
+
+/// Waits for the notice's click (or its closing); its token comes before the click.
+async fn clicked(shown: u32, events: &mut broadcast::Receiver<NotifierEvent>) -> Option<Option<String>> {
+    let mut token = None;
+    loop {
+        match events.recv().await {
+            Ok(NotifierEvent::Token { id, token: t }) if id == shown => token = Some(t),
+            Ok(NotifierEvent::Action { id, .. }) if id == shown => return Some(token),
+            Ok(NotifierEvent::Closed { id }) if id == shown => return None,
+            Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {}
+            Err(broadcast::error::RecvError::Closed) => return None,
+        }
+    }
+}
+
 /// The notifications of one signed-in session; dropping it (signing out, a refused password) stops the reminders and
 /// takes the session's notices off the screen.
 pub struct NoticeSession {
@@ -147,6 +175,21 @@ mod tests {
     use chrono::{FixedOffset, TimeZone};
     use std::sync::Mutex;
     use std::time::Duration;
+
+    #[tokio::test]
+    async fn a_plain_notice_reports_its_own_click_with_its_token() {
+        let (events, mut received) = broadcast::channel(8);
+        for e in [
+            NotifierEvent::Action { id: 3, key: "default".into() },
+            NotifierEvent::Token { id: 7, token: "t7".into() },
+            NotifierEvent::Action { id: 7, key: "default".into() },
+        ] {
+            events.send(e).unwrap();
+        }
+        assert_eq!(clicked(7, &mut received).await, Some(Some("t7".into())), "another notice's click is not its own");
+        events.send(NotifierEvent::Closed { id: 8 }).unwrap();
+        assert_eq!(clicked(8, &mut received).await, None, "closed unclicked");
+    }
 
     #[derive(Default)]
     struct FakeNotifier {

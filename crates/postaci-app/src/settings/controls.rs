@@ -74,9 +74,11 @@ fn font(id: CardId, vm: &SettingsViewModel) -> Option<(String, PickFont)> {
 pub fn control(id: CardId, label: &str, ctx: &Ctx) -> Option<Element> {
     let vm = ctx.settings.clone();
     if let Some((get, set)) = switch(id) {
-        let on = get(&ctx.prefs);
-        // Quiet hours mean nothing without notifications.
-        let disabled = matches!(id, CardId::QuietWeekends | CardId::QuietInMeetings | CardId::NotifyHighImportance) && !ctx.prefs.show_notifications;
+        // Quiet hours mean nothing without notifications; the tray cards nothing without a tray (shown off).
+        let no_tray = is_tray_card(id) && !ctx.settings.tray_available();
+        let on = get(&ctx.prefs) && !no_tray;
+        let disabled = no_tray
+            || matches!(id, CardId::QuietWeekends | CardId::QuietInMeetings | CardId::NotifyHighImportance) && !ctx.prefs.show_notifications;
         return Some(rsx! {
             Toggle { label: label.to_owned(), on, disabled, on_change: move |v| vm.preferences().update(|p| set(p, v)) }
         });
@@ -117,7 +119,14 @@ pub fn summary(id: CardId, ctx: &Ctx) -> Option<String> {
 
 /// A description the page computes (the auto reply status, the password row); None: the card's own text.
 pub fn description(id: CardId, ctx: &Ctx) -> Option<String> {
+    if is_tray_card(id) && !ctx.settings.tray_available() {
+        return Some(text(S::Settings_LinuxTrayUnavailable).to_owned());
+    }
     super::extra::description(id, ctx)
+}
+
+fn is_tray_card(id: CardId) -> bool {
+    matches!(id, CardId::MinimizeToTray | CardId::MonochromeTrayIcon)
 }
 
 /// The card is greyed out (quiet hours without notifications).

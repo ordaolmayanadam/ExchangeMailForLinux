@@ -15,7 +15,7 @@ pub fn command(exe: &Path, args: &Args) -> Command {
     command
 }
 
-/// Lets go of what the new start has to take over (the app's name on the session bus, later the tray icon), then
+/// Lets go of what the new start has to take over (the app's name on the session bus), then
 /// starts it: holding the name, this app would have the new one hand itself over to it and leave.
 pub fn hand_over(release: impl FnOnce(), start: impl FnOnce() -> std::io::Result<()>) -> std::io::Result<()> {
     release();
@@ -30,6 +30,8 @@ pub async fn restart(saver: &PreferenceSaver, args: &Args) -> Result<(), String>
     if !crate::compose::window::close_all(true).await {
         return Err(failed(&text(S::Settings_LinuxRestartDraftFailed)));
     }
+    // The new start puts its own icon in the tray (C# `RemoveTrayIcon`).
+    crate::tray::remove().await;
     let exe = std::fs::read_link("/proc/self/exe").or_else(|_| std::env::current_exe()).map_err(|e| failed(&e))?;
     let release = || {
         #[cfg(target_os = "linux")]

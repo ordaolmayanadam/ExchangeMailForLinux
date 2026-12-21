@@ -8,6 +8,7 @@ pub mod compose;
 pub mod contacts;
 pub mod desktop;
 pub mod notices;
+pub mod tray;
 pub mod font;
 pub mod font_list;
 pub mod icons;
@@ -1345,6 +1346,23 @@ mod tests {
             let html = render_with(SettingsPageProps { settings, ..props(None) }, Some(Section::Application));
             let start = card(&html, CardId::StartAtLogin);
             assert!(start.contains(text(S::Settings_StartWithWindows)) && start.contains("aria-checked=\"true\""), "{start}");
+        }
+
+        #[tokio::test]
+        async fn tray_settings_are_off_without_a_tray() {
+            // With a tray (the default): the switches as the preferences say.
+            let html = render(Some(Section::Application));
+            let to_tray = card(&html, CardId::MinimizeToTray);
+            assert!(to_tray.contains("aria-checked=\"true\"") && !to_tray.contains("disabled"), "{to_tray}");
+            assert!(!html.contains(&text(S::Settings_LinuxTrayUnavailable).replace('\'', "&#39;")));
+            let p = props(None);
+            let settings = Shared(Arc::new(Arc::try_unwrap(p.settings.0).ok().unwrap().without_tray()));
+            let html = render_with(SettingsPageProps { settings, ..props(None) }, Some(Section::Application));
+            for id in [CardId::MinimizeToTray, CardId::MonochromeTrayIcon] {
+                let c = card(&html, id);
+                assert!(c.contains("aria-checked=\"false\"") && c.contains("disabled"), "{c}");
+                assert!(c.contains(&text(S::Settings_LinuxTrayUnavailable).replace('\'', "&#39;")), "{c}");
+            }
         }
 
         #[tokio::test]
