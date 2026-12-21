@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Starts the AppImage once on a clean system and checks that it works: packaging/appimage/smoke.sh <AppImage>.
-# Made for a fresh container with only Xvfb, D-Bus, fonts and Mesa (the paket workflow installs them): the AppImage
-# has to bring everything else. With --demo, so no account is needed and nothing goes to the network. Checks:
+# Made for a fresh container with only Xvfb, D-Bus, fonts, Mesa and the base libraries every desktop has (the paket
+# workflow installs them): the AppImage has to bring everything else. With --demo, so no account is needed and nothing goes to the network. Checks:
 #   - `--version` answers;
 #   - WebKitGTK's web process starts, and from inside the AppImage (it draws the page);
 #   - the AppImage puts its desktop entry, starting the AppImage itself, and `--remove-desktop-entry` takes it away.
@@ -16,6 +16,15 @@ mkdir -p "$HOME" "$XDG_RUNTIME_DIR" "$TMPDIR"
 chmod 700 "$XDG_RUNTIME_DIR"
 pass() { echo "ok   $1"; }
 fail() { echo "FAIL $1" >&2; [ -f "$work/app.log" ] && tail -40 "$work/app.log" >&2; exit 1; }
+
+# What the AppImage leaves to the system (linuxdeploy's exclude list: glibc, Mesa, X11, fontconfig, HarfBuzz...) must
+# be on it: every library its programs need and cannot find, at once.
+(cd "$work" && "$appimage" --appimage-extract > /dev/null)
+missing=$(find "$work/squashfs-root/usr" -type f \( -perm -u+x -o -name '*.so*' \) -exec sh -c \
+  'file -b "$1" | grep -q ELF && LD_LIBRARY_PATH="$2" ldd "$1" 2>/dev/null | grep "not found"' _ {} "$work/squashfs-root/usr/lib" \; | sort -u)
+[ -z "$missing" ] || fail "libraries the system does not have:
+$missing"
+pass "every library is in the AppImage or on the system"
 
 version=$("$appimage" --version) || fail "--version"
 [[ $version == "Postacı "* ]] || fail "--version said: $version"
