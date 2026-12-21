@@ -205,7 +205,7 @@ impl MainViewModel {
     /// Takes rows out of the list once `action` (a move or delete on the server) is done; their folders' counts
     /// follow, and what moved into the first row's place is selected, to keep working down the list. None when it
     /// failed (the rows stay and the error shows).
-    async fn remove_from_list<T>(&self, keys: &[String], action: impl Future<Output = Result<T, EwsError>>, reselect: bool) -> Option<T> {
+    pub(super) async fn remove_from_list<T>(&self, keys: &[String], action: impl Future<Output = Result<T, EwsError>>, reselect: bool) -> Option<T> {
         let done = match action.await {
             Ok(done) => done,
             Err(e) => {
