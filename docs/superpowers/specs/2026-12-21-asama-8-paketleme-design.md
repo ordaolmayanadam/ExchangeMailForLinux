@@ -43,9 +43,20 @@ Ayar, önbellek ve durum klasörleri (`~/.config/postaci` vb.) değişmez; var o
 - `io.github.ordaolmayanadam.Postaci.metainfo.xml`: AppStream kaydı. Ad, özet, açıklama, lisans (MIT), sürüm notu. Discover bunu gösterir; AppImage araçları da ister. `appstreamcli validate --no-net` ile denetlenir.
 - Simge: `crates/postaci-app/assets/icons/postaci.svg`, kimlik adıyla kurulur.
 
+## Nerede derlenir: GitHub Actions
+
+Paketler bu makinede değil, GitHub Actions'ta derlenir (kullanıcının kararı, 2026-12-21). Bu makineye derleme için hiçbir şey indirilmez. İş akışı `.github/workflows/paket.yml`:
+
+- **Elle başlatma** (`workflow_dispatch`): iki paket derlenir, denenir ve iş akışının ekleri (artifact) olarak kalır.
+- **Sürüm etiketi** (`v*`, ör. `v1.0.0`): aynısı, ardından paketler ve SHA-256 dosyası bir GitHub sürüm sayfasına konur.
+  - Depo özel olduğu için sürüm sayfası da yalnız depo sahibine görünür.
+  - Etiketi kullanıcı onaylayınca Claude gönderir.
+- İş akışı yalnız sürüm sayfası için `contents: write` izni alır; PR'larda çalışmaz. Mevcut CI (test ve clippy) olduğu gibi kalır.
+- Süre tahmini her çalışmada 15–25 dakika. Özel depoda bu, hesabın aylık ücretsiz Actions dakikasından düşer.
+
 ## RPM
 
-- `packaging/rpm/postaci.spec`. `tools/paketle.sh rpm` bu makinede derler: önce `cargo build --release --locked`, sonra `rpmbuild -bb`. Çıktı `dist/postaci-1.0.0-1.fc45.x86_64.rpm`; `dist/` git dışında.
+- `packaging/rpm/postaci.spec`. Actions'ta `fedora:45` kabında derlenir: Fedora'nın paketleriyle (`webkit2gtk4.1-devel` vb.) ve rustup ile `stable` derleyiciyle `cargo build --release --locked`, sonra `rpmbuild -bb`. Çıktı `postaci-1.0.0-1.fc45.x86_64.rpm`.
 - İçerik:
   - `/usr/bin/postaci`
   - masaüstü dosyası
@@ -53,20 +64,19 @@ Ayar, önbellek ve durum klasörleri (`~/.config/postaci` vb.) değişmez; var o
   - simge
   - `LICENSE`
 - Bağımlılıklar (`webkit2gtk4.1`, `gtk3`, `libsoup3`, `openssl-libs`, `libxdo`) `rpmbuild`'in ikili inceleme adımından kendiliğinden çıkar. Tepsi ve bildirim çalışma anında D-Bus ile konuştuğu için ek paket istemez.
-- Kaynak RPM yapılmaz: ikili, depodaki kilitli bağımlılıklarla (`Cargo.lock`) bu makinede derlenir. Paket Fedora 45 ve sonrası içindir.
-- Kurulum `sudo dnf install ./dist/postaci-….rpm`; parolayı kullanıcı girer.
+- Kaynak RPM yapılmaz: ikili, depodaki kilitli bağımlılıklarla (`Cargo.lock`) kapta derlenir. Paket Fedora 45 ve sonrası içindir.
+- Kurulum `sudo dnf install ./postaci-….rpm`; parolayı kullanıcı girer.
 
 ## AppImage
 
 ### Derleme ortamı
 
-- Ubuntu 22.04 kabında (`podman`) derlenir. AppImage'ın çalıştığı en eski sistemi derlendiği sistemin glibc'si belirler: 22.04'ün glibc 2.35'i Debian 12, Pardus 23 ve Ubuntu 22.04 ve sonrasını kapsar. Bu makinede (glibc 2.44) derlense yalnız çok yeni dağıtımlarda çalışırdı.
-- Kabın içinde rustup ile `stable` derleyici, apt ile `libwebkit2gtk-4.1-dev`, `libxdo-dev` ve `libssl-dev`. Crate'ler bu makinenin cargo önbelleğinden salt okunur bağlanır; `--locked --offline` ile derlenir.
-- `tools/paketle.sh appimage` kabı kurar ve çalıştırır. Çıktı `dist/Postaci-1.0.0-x86_64.AppImage` ve yanında SHA-256 dosyası.
+- Actions'ın `ubuntu-22.04` makinesinde derlenir. AppImage'ın çalıştığı en eski sistemi derlendiği sistemin glibc'si belirler: 22.04'ün glibc 2.35'i Debian 12, Pardus 23 ve Ubuntu 22.04 ve sonrasını kapsar.
+- apt ile `libwebkit2gtk-4.1-dev`, `libxdo-dev` ve `libssl-dev`; derleyici `stable`, CI'daki gibi. Çıktı `Postaci-1.0.0-x86_64.AppImage`.
 
 ### İçerik ve WebKitGTK
 
-- Paketi `linuxdeploy` ve `linuxdeploy-plugin-gtk` kurar. GTK, WebKitGTK, libsoup ve bağımlılıkları paketin içine konur. Grafik sürücüleri (Mesa, libGL, libdrm), glibc ve D-Bus'ın kendisi dışarıda kalır; bunlar `linuxdeploy`'un dışlama listesiyle sistemden gelir.
+- Paketi `linuxdeploy` ve `linuxdeploy-plugin-gtk` kurar. İş akışı ikisini belli bir sürümden indirir ve SHA-256 özetlerini denetler. Paketlemenin adımları bir betikte durur (`packaging/appimage/build.sh`), iş akışı yalnız onu çağırır. GTK, WebKitGTK, libsoup ve bağımlılıkları paketin içine konur. Grafik sürücüleri (Mesa, libGL, libdrm), glibc ve D-Bus'ın kendisi dışarıda kalır; bunlar `linuxdeploy`'un dışlama listesiyle sistemden gelir.
 - WebKitGTK yardımcı süreçlerini (`WebKitWebProcess`, `WebKitNetworkProcess`) derlendiği sabit yolda (`/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1`) arar. Tauri'nin AppImage'larının yaptığı gibi:
   - bu klasör paketin içine kopyalanır,
   - kütüphanedeki `/usr` yolu aynı uzunlukta `././` ile değiştirilir,
@@ -92,16 +102,11 @@ Her biri saf bir işlevle yazılır ve sahte ortamla test edilir.
 
 Kalır; yeni kimlik adlarıyla kurar. Daha önce kendi kurduğu `postaci.desktop` ve `postaci.svg` dosyalarını siler (yalnız bu iki dosya, tam yollarıyla). Ortak masaüstü dosyasını `packaging/` altından alır.
 
-## İndirilecekler (izin gerekir)
+## İndirilecekler
 
-| Ne | Nereden | Neden |
-|---|---|---|
-| `ubuntu:22.04` kap görüntüsü | Docker Hub (resmî görüntü) | AppImage derleme ortamı |
-| Ubuntu paketleri (`libwebkit2gtk-4.1-dev`, `libxdo-dev`, `libssl-dev`, `build-essential`, `curl`, `file`) | Ubuntu arşivi, kabın içinde | derleme |
-| rustup ve `stable` derleyici | `sh.rustup.rs`, kabın içinde | derleme |
-| `linuxdeploy-x86_64.AppImage` ve `linuxdeploy-plugin-gtk.sh` | GitHub `linuxdeploy` kuruluşu, sürüm sabitlenip SHA-256'sı betiğe yazılır | paketleme |
+Bu makineye derleme için hiçbir şey indirilmez. Actions kendi makinesine şunları indirir: Ubuntu ve Fedora paketleri, `fedora:45` kap görüntüsü, Rust derleyicisi, `linuxdeploy` ve GTK eklentisi.
 
-Bunlar `dist/` ve kap önbelleği dışında makineye bir şey kurmaz. RPM için indirilecek bir şey yok.
+Bu makineye inen tek şey, kullanıcının denemesi için iki paket olur (`gh run download` ya da sürüm sayfasından). Claude bunları yalnız kullanıcı izin verince `~/inbox/` altına indirir.
 
 ## Doğrulama
 
@@ -110,9 +115,14 @@ Bunlar `dist/` ve kap önbelleği dışında makineye bir şey kurmaz. RPM için
   - kimliğin her yerde aynı olduğu,
   - `APPIMAGE` varken yeniden başlatma ve oturum açılışı yolu,
   - masaüstü kaydının ne zaman yazıldığı.
-- Yeni dosyalar için `desktop-file-validate` ve `appstreamcli validate --no-net`; betik ikisini de çalıştırır.
-- **RPM:** `rpm -qlp` ile içerik ve `rpm -qp --requires` ile bağımlılıklar denetlenir. Kurulumu kullanıcı yapar.
-- **AppImage:** WebKitGTK yüklü olmayan temiz bir Fedora kabında `--demo` ile çalıştırılır. Ekran olarak başsız KWin'in Wayland soketi kaba bağlanır. Pencerenin açıldığı ve `WebKitWebProcess`'in paketin içinden başladığı süreç ağacından görülür. Böylece bu makinenin kendi WebKitGTK'sı bir eksikliği örtemez.
+- Yeni dosyalar için `desktop-file-validate` ve `appstreamcli validate --no-net`; iş akışı ikisini de çalıştırır.
+- **RPM** (iş akışında):
+  - `rpm -qlp` ile içerik ve `rpm -qp --requires` ile bağımlılıklar denetlenir.
+  - Ardından ayrı, temiz bir `fedora:45` kabında `dnf install` ile kurulur; bağımlılıkların çözüldüğü ve `postaci --version`'un çalıştığı görülür.
+- **AppImage** (iş akışında): WebKitGTK yüklü olmayan temiz bir kapta `--appimage-extract-and-run --demo` ile, Xvfb ekranında çalıştırılır.
+  - Pencerenin açıldığı ve `WebKitWebProcess`'in paketin içinden başladığı süreç ağacından görülür.
+  - Böylece derleme makinesinin WebKitGTK'sı bir eksikliği örtemez.
+- `postaci --version` eklenir; sürümü yazar ve çıkar (Windows'ta karşılığı yok, paket denemeleri için).
 - Pencere sınamaları ve `cargo test` / clippy her zamanki gibi.
 - Kullanıcının denemesi:
   - RPM'yi kurup menüden açmak,
@@ -123,4 +133,4 @@ Bunlar `dist/` ve kap önbelleği dışında makineye bir şey kurmaz. RPM için
 
 - GNOME denemesi (kullanıcının kararı).
 - Flatpak, .deb, imzalı paket, kendiliğinden güncelleme.
-- GitHub sürüm sayfası ve CI'da paket derleme. Paketler `dist/`'te kalır; yayımlamayı kullanıcı isterse ayrıca yapılır.
+- Herkese açık dağıtım; depo özel kalır.
