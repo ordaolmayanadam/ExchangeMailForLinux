@@ -141,6 +141,24 @@ mod tests {
     }
 
     #[test]
+    fn the_recipient_lines_are_read_at_the_body_size() {
+        // Windows' Caption (12 px) read too small in the app's font next to the 14 px sender line.
+        assert_eq!(px(".to-line", "font-size:calc("), 13.5);
+        // Its parts are `small`, which the browser shrinks again unless told otherwise: 12 px was drawn at about 10.
+        assert!(rule(".to-line small").contains("font-size:inherit"), "{}", rule(".to-line small"));
+    }
+
+    #[test]
+    fn drop_downs_are_drawn_by_the_app_not_the_gtk_theme() {
+        // WebKitGTK draws a native select with the GTK theme's own box, whose corners clashed with the app's.
+        let select = rule(".timeselect");
+        assert!(select.contains("appearance:none") && select.contains("-webkit-appearance:none"), "{select}");
+        assert!(select.contains("border-radius:8px"), "{select}");
+        // Its arrow, from the palette.
+        assert!(select.contains("var(--muted)"), "{select}");
+    }
+
+    #[test]
     fn blocks_take_a_light_tint_of_their_status() {
         assert!(rule(".blk.busy").contains("background:color-mix(in srgb,var(--status-busy) 20%,transparent)"));
         assert!(rule(".blk.busy.on").contains("background:color-mix(in srgb,var(--status-busy) 40%,transparent)"));
@@ -1078,6 +1096,23 @@ mod tests {
         fn the_theme_follows_the_live_preferences() {
             assert!(render(UserPreferences { theme: AppTheme::Dark, ..Default::default() }, 100).contains("data-m=\"dark\""));
             assert!(render(UserPreferences { theme: AppTheme::Light, ..Default::default() }, 100).contains("data-m=\"light\""));
+        }
+
+        #[component]
+        fn Rounded(rounded: bool) -> Element {
+            rsx! { LiveTheme { preferences: Model::new(UserPreferences::default()), color_sets: ColorSetLibrary::new(None),
+                font: String::new(), scale: 100, rounded, span { "x" } } }
+        }
+
+        #[test]
+        fn a_window_with_the_apps_own_title_bar_has_round_corners() {
+            let render = |rounded| {
+                let mut dom = VirtualDom::new_with_props(Rounded, RoundedProps { rounded });
+                dom.rebuild_in_place();
+                dioxus_ssr::render(&dom)
+            };
+            assert!(render(true).contains("class=\"win round\""));
+            assert!(render(false).contains("class=\"win\""));
         }
 
         #[test]

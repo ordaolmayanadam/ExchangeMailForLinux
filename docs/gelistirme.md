@@ -446,7 +446,7 @@ Postacı artık masaüstünün bir parçası gibi davranır. Bütün parçalar f
   - Düğmeler pencere açmadan iş görür; tıklama pencereyi öne getirip iletiyi açar.
 - **Anımsatıcılar:** `ReminderWatcher` (`core/reminders/watcher.rs`) dakikada bir `GetReminders` sorar. Bildirim ekranda kalır; düğmeler Katıl (toplantı adresi varsa), Ertele, Kapat, Hazırlan. Başka yerde kapatılan anımsatıcının bildirimi kalkar. Parola reddedilince sormayı bırakır.
 - **Tepsi:** StatusNotifierItem (`ksni`, `app/tray.rs`).
-  - Simge renkli (Windows'un uygulama simgesi, `tools/tray-icons.py`) ya da tek renkli (varsayılan): Windows'un tek renkli zarfı symbolic SVG olarak (`postacitray-symbolic`, `postacitray-unread-symbolic`); önbellekteki `icons` klasöründen (`IconThemePath`) verilir, panel kendi rengiyle çizer (KDE stil sayfasıyla, GNOME `-symbolic` adıyla). İpucunda okunmamış sayısı.
+  - Simge renkli (Windows'un uygulama simgesi, `tools/tray-icons.py`) ya da tek renkli (varsayılan): 1 px çizgili zarf, okunmamışta sağ altta dolu nokta, symbolic SVG olarak (`postacitray-symbolic`, `postacitray-unread-symbolic`; 22 ve 16 px, `tools/tray-symbolic.py`, masaüstünün tepsi simgesi standardına göre). Önbellekteki `icons` klasöründen (`IconThemePath`) verilir, panel kendi rengiyle çizer (KDE stil sayfasıyla, GNOME `-symbolic` adıyla). İpucunda okunmamış sayısı.
   - Sol tık pencereyi gösterir. Menü: Aç, Yeni posta, Yeni postaları denetle (oturum yokken soluk), Çıkış.
   - "Kapatınca tepsiye küçült" açıksa kapatma düğmesi pencereyi gizler; ilk seferinde bir bildirim bunu söyler.
   - Tepsi yoksa (eklentisiz GNOME) Ayarlar'daki iki kart kapalı ve devre dışı, nedeni yazılı; kapatmak uygulamayı kapatır.
@@ -468,7 +468,7 @@ Pencere sınamaları `dbus-run-session` altında, özel bir oturum veri yoluyla 
 
 ### Gerçek pencere denetimi (`--demo`, Fedora KDE, başsız KWin)
 
-2026-12-21, başsız KWin üstünde, `dbus-run-session` altında `desktop_probe` ile; art arda üç koşuda 12/12, çıkış 0 (symbolic simge ve pencere düğmeleri denetimleri eklenince art arda üç koşuda 14/14; köşe denetimi saydamlıkla birlikte kaldırıldı). Sınama aynı süreçte sahte bir bildirim sunucusu ve sahte bir tepsi izleyicisi kurar. Aynı ağaçta `settings_probe` 12/12, `contacts_probe` 12/12, `calendar_probe` 21/21, `compose_probe` 14/14, `editor_probe` 5/5.
+2026-12-21, başsız KWin üstünde, `dbus-run-session` altında `desktop_probe` ile; art arda üç koşuda 12/12, çıkış 0 (symbolic simge ve pencere düğmeleri denetimleri eklenince art arda üç koşuda 14/14; ortam ve köşe denetimleriyle art arda üç koşuda 16/16, başlık çubuğu hizasıyla 17/17). Sınama aynı süreçte sahte bir bildirim sunucusu ve sahte bir tepsi izleyicisi kurar. Aynı ağaçta `settings_probe` 12/12, `contacts_probe` 12/12, `calendar_probe` 21/21, `compose_probe` 14/14, `editor_probe` 5/5.
 
 | Adım | Sonuç |
 |---|---|
@@ -499,7 +499,8 @@ Kullanıcının kendi ekranında, `--demo --demo-incoming=30` ile. Ekran görün
 |---|---|
 | Tepsi simgesi ve menüsü görünüyor; renkli ve tek renkli arasında geçiş anında; okunmamış posta gelince simge değişiyor | bekliyor |
 | Tek renkli simge açık ve koyu Plasma temasında panelin rengini alıyor; okunmamışta nokta sağ altta | bekliyor |
-| Yuvarlak köşeler için saydam pencere | kaldı: Plasma'da (Wayland) sayfa yalnız farenin geçtiği yerlerde çiziliyordu, DMA-BUF kapalıyken de; saydamlık geri alındı, köşeler köşeli |
+| Yuvarlak köşeler için saydam pencere | ilk deneme kaldı: Plasma'da (Wayland) sayfa yalnız farenin geçtiği yerlerde çiziliyordu; o denemede DMA-BUF dioxus yüzünden hep kapalıydı. DMA-BUF açıkken yeniden: bekliyor |
+| Ayarlar'da başlık çubuğu değişip "Şimdi yeniden başlat" denince uygulama Wayland'de, masaüstünün ölçeğiyle açılıyor | ilk deneme kaldı (XWayland'de, ölçeksiz açıldı: dioxus `GDK_BACKEND=x11` bırakıyordu); düzeltmeden sonra: bekliyor |
 | `tools/fedora-kur.sh` sonrası görev çubuğunda ve menüde Postacı'nın simgesi | bekliyor (başsız KWin'de pencere `postaci` kaydıyla eşleşti, simge adı `postaci`; kayıt yokken `wayland`) |
 | Kapatma düğmesi pencereyi tepsiye gizliyor, ilk seferki bilgi bildirimi geliyor; bildirime tıklamak pencereyi açıyor | bekliyor |
 | Yeni posta bildirimi geliyor; Okundu yap ve Sil çalışıyor; bildirime tıklamak iletiyi açıyor | bekliyor |

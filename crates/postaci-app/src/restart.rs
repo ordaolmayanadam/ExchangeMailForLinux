@@ -8,10 +8,11 @@ use postaci_core::strings::{fmt, text, S};
 use std::path::Path;
 use std::process::Command;
 
-/// The program again, with the same arguments.
+/// The program again, with the same arguments. Not with the token the desktop started this one with: it is good for
+/// one window only, and GTK leaves it in the environment.
 pub fn command(exe: &Path, args: &Args) -> Command {
     let mut command = Command::new(exe);
-    command.args(args.to_args());
+    command.args(args.to_args()).env_remove("XDG_ACTIVATION_TOKEN").env_remove("DESKTOP_STARTUP_ID");
     command
 }
 
@@ -66,5 +67,12 @@ mod tests {
         let c = command(Path::new("/usr/bin/postaci"), &args);
         assert_eq!(c.get_program(), "/usr/bin/postaci");
         assert_eq!(c.get_args().collect::<Vec<_>>(), ["--demo", "--demo-language=en"]);
+    }
+
+    #[test]
+    fn the_restart_does_not_hand_on_the_used_activation_token() {
+        let c = command(Path::new("/usr/bin/postaci"), &Args::default());
+        let removed: Vec<_> = c.get_envs().filter(|(_, v)| v.is_none()).map(|(k, _)| k.to_owned()).collect();
+        assert!(removed.contains(&"XDG_ACTIVATION_TOKEN".into()) && removed.contains(&"DESKTOP_STARTUP_ID".into()), "{removed:?}");
     }
 }

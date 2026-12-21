@@ -69,6 +69,14 @@ pub fn tune_web_view() {
     }
 }
 
+/// Every window's settings start here. Dioxus by default answers a Wayland session by writing `GDK_BACKEND=x11` and
+/// `WEBKIT_DISABLE_DMABUF_RENDERER=1` into the app's environment once GTK is up: the first window stays on Wayland,
+/// but what the app starts inherits them, so a restart came back on XWayland, unscaled. The app stays on Wayland
+/// and draws with DMA-BUF; [`tune_web_view`] turns that off where it has to, and so can the person, by setting it.
+pub fn web_config() -> dioxus::desktop::Config {
+    dioxus::desktop::Config::new().with_disable_dma_buf_on_wayland(false)
+}
+
 /// Brings the window to the front (a notification or the tray was clicked): shown, no longer minimized, focused.
 /// `token` is the desktop's activation token for the click: GTK's `set_startup_id` hands it on (xdg-activation on
 /// Wayland), without which a Wayland desktop may only mark the window as wanting attention.
@@ -95,10 +103,10 @@ fn activation_token(token: Option<String>) -> Option<String> {
     token.filter(|t| !t.trim().is_empty())
 }
 
-/// A window's frame: the desktop's title bar, or the app's own. Opaque either way, so the app's own has square
-/// corners: a transparent WebKitGTK window was drawn only where the pointer passed on Plasma (`kararlar.md`).
+/// A window's frame: the desktop's title bar, or the app's own; then the window is transparent, so the page can
+/// round its corners (a desktop draws no frame, so no corners, around a window without its title bar).
 pub fn frame(builder: dioxus::desktop::WindowBuilder, system_title_bar: bool) -> dioxus::desktop::WindowBuilder {
-    builder.with_decorations(system_title_bar)
+    builder.with_decorations(system_title_bar).with_transparent(!system_title_bar)
 }
 
 /// The main window as it is made. Always hidden: Dioxus then applies the page's changes at once rather than on the
@@ -160,14 +168,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_apps_own_frame_is_opaque() {
-        // A transparent WebKitGTK window on the user's Plasma (Wayland, KWin's effects) was drawn only where the
-        // pointer passed, with or without the DMA-BUF renderer.
+    fn the_apps_own_frame_is_transparent_around_its_round_corners() {
         let own = frame(dioxus::desktop::WindowBuilder::new(), false);
-        assert!(!own.window.decorations && !own.window.transparent);
+        assert!(!own.window.decorations && own.window.transparent);
         let system = frame(dioxus::desktop::WindowBuilder::new(), true);
-        assert!(system.window.decorations && !system.window.transparent);
-        assert!(!main_window(false).window.transparent);
+        assert!(system.window.decorations && !system.window.transparent, "the desktop draws the system title bar's corners");
+        assert!(main_window(false).window.transparent);
     }
 
     #[test]

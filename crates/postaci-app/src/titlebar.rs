@@ -20,6 +20,10 @@ pub fn TitleBar(
 ) -> Element {
     let maximized = use_maximized();
     let buttons = move |side: Vec<WindowButton>| {
+        // A side without buttons keeps no room (the title bar's gap would push the logo off the rail's icons).
+        if side.is_empty() {
+            return rsx! {};
+        }
         rsx! {
             div { class: "wcs",
                 // No drag, and the focus stays where it was (Windows' caption buttons take none).
