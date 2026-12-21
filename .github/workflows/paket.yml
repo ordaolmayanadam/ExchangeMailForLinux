@@ -96,9 +96,9 @@ jobs:
       matrix:
         include:
           - image: registry.fedoraproject.org/fedora:45
-            install: dnf install -y --setopt=install_weak_deps=False git file xorg-x11-server-Xvfb dbus-daemon procps-ng mesa-dri-drivers mesa-libEGL mesa-libGL mesa-libgbm libdrm fontconfig freetype harfbuzz libX11 libX11-xcb libxcb expat zlib-ng-compat alsa-lib libICE libSM libgpg-error dejavu-sans-fonts
+            install: dnf install -y --setopt=install_weak_deps=False git file xorg-x11-server-Xvfb dbus-daemon procps-ng mesa-dri-drivers mesa-libEGL mesa-libGL mesa-libgbm libdrm fontconfig freetype harfbuzz fribidi libX11 libX11-xcb libxcb expat zlib-ng-compat alsa-lib libICE libSM libgpg-error dejavu-sans-fonts
           - image: ubuntu:24.04
-            install: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates git file xvfb dbus procps libgl1 libegl1 libgbm1 libdrm2 fontconfig libfreetype6 libharfbuzz0b libx11-6 libx11-xcb1 libxcb1 libexpat1 zlib1g libasound2t64 libice6 libsm6 libgpg-error0 fonts-dejavu-core
+            install: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates git file xvfb dbus procps libgl1 libegl1 libgbm1 libdrm2 fontconfig libfreetype6 libharfbuzz0b libfribidi0 libx11-6 libx11-xcb1 libxcb1 libexpat1 zlib1g libasound2t64 libice6 libsm6 libgpg-error0 fonts-dejavu-core
     container: ${{ matrix.image }}
     steps:
       - name: Yalnız ekran, D-Bus, yazı tipi, Mesa ve AppImage'ın dışarıda bıraktığı temel kütüphaneler
