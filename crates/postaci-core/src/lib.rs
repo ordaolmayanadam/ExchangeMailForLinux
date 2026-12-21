@@ -17,6 +17,7 @@ pub mod model;
 pub mod notifications;
 pub mod paths;
 pub mod preferences;
+pub mod reminders;
 pub mod session;
 pub mod settings;
 pub mod settings_page;
