@@ -308,10 +308,57 @@ impl Server<'_> {
                 m("SetUserOofSettingsResponse").child(response_message("ResponseMessage"))
             }
             "Subscribe" => response(&name, vec![success(&name).child(m("SubscriptionId").text("demo-subscription")).child(m("Watermark").text("demo"))]),
-            // The calendar's reminders come with the reminders' stage: none for now.
-            "GetReminders" => m("GetRemindersResponse").attr("ResponseClass", "Success").child(m("ResponseCode").text("NoError")).child(m("Reminders")),
+            "GetReminders" => self.reminders(op),
+            "PerformReminderAction" => {
+                for action in op.descendants().into_iter().filter(|d| d.local() == "ReminderItemAction") {
+                    let Some(event) = action.get(ns::T, "ItemId").map(id) else { continue };
+                    match action.child_value(ns::T, "ActionType").as_deref() {
+                        Some("Dismiss") => {
+                            self.mailbox.reminders_dismissed.insert(event);
+                        }
+                        _ => {
+                            if let Some(until) = action.child_value(ns::T, "NewReminderTime").and_then(|v| DateTime::parse_from_rfc3339(&v).ok()) {
+                                self.mailbox.reminders_snoozed.insert(event, until);
+                            }
+                        }
+                    }
+                }
+                m("PerformReminderActionResponse").attr("ResponseClass", "Success").child(m("ResponseCode").text("NoError")).child(m("UpdatedItemIds"))
+            }
             _ => response(&name, vec![error(&name, "ErrorInvalidOperation", &format!("The demo mailbox does not support {name}."))]),
         }
+    }
+
+    /// The reminders whose time falls in the window: each timed event with a reminder, at its snoozed time if it was
+    /// snoozed, until it is dismissed.
+    fn reminders(&self, op: &El) -> El {
+        let time = |name: &str| op.child_value(ns::M, name).and_then(|v| DateTime::parse_from_rfc3339(&v).ok());
+        let (Some(begin), Some(end)) = (time("BeginTime"), time("EndTime")) else {
+            return m("GetRemindersResponse").attr("ResponseClass", "Error").child(m("ResponseCode").text("ErrorInvalidRequest"));
+        };
+        let mut reminders = m("Reminders");
+        for e in &self.mailbox.events {
+            if e.is_all_day || e.is_cancelled || self.mailbox.reminders_dismissed.contains(&e.id) {
+                continue;
+            }
+            let Some(minutes) = e.reminder_minutes else { continue };
+            let at = self.mailbox.reminders_snoozed.get(&e.id).copied().unwrap_or(e.start - chrono::Duration::minutes(i64::from(minutes)));
+            if at < begin || at > end {
+                continue;
+            }
+            reminders = reminders.child(
+                t("Reminder")
+                    .child(t("Subject").text(&e.subject))
+                    .child(t("Location").text(&e.location))
+                    .child(t("ReminderTime").text(utc(&at)))
+                    .child(t("StartDate").text(utc(&e.start)))
+                    .child(t("EndDate").text(utc(&e.end)))
+                    .child(item_id(&e.id))
+                    .child(t("ReminderGroup").text("Calendar"))
+                    .child(t("UID").text(&e.id)),
+            );
+        }
+        m("GetRemindersResponse").attr("ResponseClass", "Success").child(m("ResponseCode").text("NoError")).child(reminders)
     }
 
     fn get_folder(&self, folder_id: &str) -> El {

@@ -27,6 +27,9 @@ mod calendar_tests;
 mod contacts_tests;
 
 #[cfg(test)]
+mod reminders_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use chrono::Local;
