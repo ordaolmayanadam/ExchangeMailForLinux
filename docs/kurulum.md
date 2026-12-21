@@ -17,7 +17,7 @@ Betik şunları yapar:
 1. Eksik paketleri `sudo dnf` ile kurar. Derleme için `gcc`, `git`, `pkgconf-pkg-config`, `openssl-devel`, `webkit2gtk4.1-devel` (GTK3 ve libsoup3'ü de getirir) ve `libxdo-devel` gerekir. `rustup` kurulu değilse Fedora'nın `rust` ve `cargo` paketleri de kurulur. sudo parolasını kullanıcı kendisi girer.
 2. `cargo build --release --locked -p postaci-app` ile derler. İlk derleme birkaç dakika sürer.
 3. Programı `~/.local/bin/postaci` olarak kurar.
-4. Uygulama menüsüne `~/.local/share/applications/postaci.desktop` kaydını yazar. Uygulamanın kendi simgesi henüz yok; menüde temanın posta simgesi görünür.
+4. Uygulamanın simgesini (Windows sürümününki) `~/.local/share/icons/hicolor/scalable/apps/postaci.svg` olarak kurar ve uygulama menüsüne `~/.local/share/applications/postaci.desktop` kaydını yazar. Kaydın adı pencerenin kimliğiyle (Wayland app_id `postaci`) aynıdır; görev çubuğu simgeyi bu eşleşmeyle bulur. Kayıt yoksa (ör. uygulama yalnız `cargo run` ile açılmışsa) görev çubuğunda Wayland'ın genel "W" simgesi görünür.
 
 Güncellemek için depoda `git pull` yapılır ve betik yeniden çalıştırılır. Kaldırmak için yukarıdaki iki dosya silinir. Ayarlar `~/.config/postaci`, tanılama günlüğü `~/.local/state/postaci`, geçici dosyalar `~/.cache/postaci` altında kalır.
 

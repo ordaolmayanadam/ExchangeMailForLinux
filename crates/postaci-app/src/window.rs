@@ -87,9 +87,18 @@ pub fn bring_to_front(token: Option<String>) {
     window.set_focus();
 }
 
+/// The app id of the windows (Wayland's `app_id`, X11's class): GTK sends the program name, set to this at start.
+pub const APP_ID: &str = "postaci";
+
 /// The token to hand to the window: none when the desktop gave none (an empty one included).
 fn activation_token(token: Option<String>) -> Option<String> {
     token.filter(|t| !t.trim().is_empty())
+}
+
+/// A window's frame: the desktop's title bar, or the app's own; then the window is transparent, so the page can
+/// round its corners (a desktop draws no frame, so no corners, around a window without its title bar).
+pub fn frame(builder: dioxus::desktop::WindowBuilder, system_title_bar: bool) -> dioxus::desktop::WindowBuilder {
+    builder.with_decorations(system_title_bar).with_transparent(!system_title_bar)
 }
 
 /// The main window as it is made. Always hidden: Dioxus then applies the page's changes at once rather than on the
@@ -98,9 +107,8 @@ fn activation_token(token: Option<String>) -> Option<String> {
 /// drawn ([`start_visibility`]).
 pub fn main_window(system_title_bar: bool) -> dioxus::desktop::WindowBuilder {
     use dioxus::desktop::LogicalSize;
-    dioxus::desktop::WindowBuilder::new()
+    frame(dioxus::desktop::WindowBuilder::new(), system_title_bar)
         .with_title(postaci_core::app_info::NAME)
-        .with_decorations(system_title_bar)
         .with_visible(false)
         .with_inner_size(LogicalSize::new(1440.0, 900.0))
         .with_min_inner_size(LogicalSize::new(720.0, 480.0))
@@ -152,6 +160,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_apps_own_frame_is_transparent_around_its_round_corners() {
+        let own = frame(dioxus::desktop::WindowBuilder::new(), false);
+        assert!(!own.window.decorations && own.window.transparent);
+        let system = frame(dioxus::desktop::WindowBuilder::new(), true);
+        assert!(system.window.decorations && !system.window.transparent, "the desktop draws the system title bar's corners");
+        assert!(main_window(false).window.transparent);
+    }
+
+    #[test]
     fn the_main_window_is_made_hidden_so_hiding_it_later_does_not_stop_the_app() {
         let builder = main_window(false);
         assert!(!builder.window.visible);
@@ -174,6 +191,17 @@ mod tests {
     fn without_a_tray_a_start_for_the_tray_is_minimized() {
         assert_eq!(start_visibility(true, false, true), Visibility::Minimized);
         assert_eq!(start_visibility(true, false, false), Visibility::Shown);
+    }
+
+    #[test]
+    fn the_install_names_the_desktop_entry_and_the_icon_by_the_windows_app_id() {
+        // The desktop finds a Wayland window's icon through the desktop entry named by its app id.
+        let script = include_str!("../../../tools/fedora-kur.sh");
+        assert!(script.contains(&format!("\"$apps_dir/{APP_ID}.desktop\"")), "the entry's file");
+        assert!(script.contains(&format!("\nIcon={APP_ID}\n")), "its icon");
+        assert!(script.contains(&format!("\nStartupWMClass={APP_ID}\n")), "the window it stands for");
+        assert!(script.contains(&format!("crates/postaci-app/assets/icons/{APP_ID}.svg")), "the icon installed");
+        assert!(script.contains(&format!("hicolor/scalable/apps/{APP_ID}.svg")));
     }
 
     #[test]

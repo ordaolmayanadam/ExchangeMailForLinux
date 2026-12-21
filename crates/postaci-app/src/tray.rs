@@ -1,5 +1,5 @@
 //! The tray icon (C# `TrayIcon`, `MainWindow.BuildTrayMenu`/`UpdateTray`), as a StatusNotifierItem (`ksni`): the
-//! app's colored icon with an unread mark, or the icon theme's mail icons in the panel's color; the unread count in
+//! app's colored icon with an unread mark, or a symbolic envelope in the panel's color; the unread count in
 //! its tooltip; a click shows the window; its menu opens the window, writes, checks for mail, or quits.
 
 use postaci_core::app_info;
@@ -51,9 +51,26 @@ const COLORED_UNREAD: &[(i32, &[u8])] = &[
     (48, include_bytes!("../assets/tray/postaci-unread-48.argb")),
     (64, include_bytes!("../assets/tray/postaci-unread-64.argb")),
 ];
-/// The icon theme's mail status icons (Breeze has them for the tray), which the panel colors itself.
-const THEME: &str = "mail-unread";
-const THEME_UNREAD: &str = "mail-unread-new";
+/// The Windows version's monochrome envelope (`assets/icon/make_tray.ps1`) as symbolic icons, which the panel draws
+/// in its own color: by the style KDE replaces, by the `-symbolic` name GNOME.
+const SYMBOLIC: [(&str, &str); 2] = [
+    ("postaci-tray-symbolic", include_str!("../assets/tray/postaci-tray-symbolic.svg")),
+    ("postaci-tray-unread-symbolic", include_str!("../assets/tray/postaci-tray-unread-symbolic.svg")),
+];
+
+/// Puts the symbolic icons in an icon folder under `cache` for the tray to find (its `IconThemePath`); that folder.
+pub fn put_symbolic_icons(cache: &std::path::Path) -> std::io::Result<std::path::PathBuf> {
+    let theme = cache.join("icons");
+    let folder = theme.join("hicolor/scalable/status");
+    std::fs::create_dir_all(&folder)?;
+    for (name, svg) in SYMBOLIC {
+        let file = folder.join(format!("{name}.svg"));
+        if std::fs::read_to_string(&file).ok().as_deref() != Some(svg) {
+            std::fs::write(&file, svg)?;
+        }
+    }
+    Ok(theme)
+}
 
 impl TrayModel {
     pub fn menu(&self) -> Vec<TrayEntry> {
@@ -81,8 +98,8 @@ impl TrayModel {
         match (self.monochrome, self.unread > 0) {
             (false, false) => TrayIcon::Pixmaps(COLORED),
             (false, true) => TrayIcon::Pixmaps(COLORED_UNREAD),
-            (true, false) => TrayIcon::Name(THEME),
-            (true, true) => TrayIcon::Name(THEME_UNREAD),
+            (true, false) => TrayIcon::Name(SYMBOLIC[0].0),
+            (true, true) => TrayIcon::Name(SYMBOLIC[1].0),
         }
     }
 }
@@ -98,6 +115,8 @@ mod sni {
     pub struct PostaciTray {
         pub model: TrayModel,
         pub clicks: broadcast::Sender<TrayClick>,
+        /// The folder of the symbolic icons (empty: none could be put there).
+        pub theme_path: String,
     }
 
     impl PostaciTray {
@@ -113,6 +132,10 @@ mod sni {
 
         fn title(&self) -> String {
             app_info::NAME.into()
+        }
+
+        fn icon_theme_path(&self) -> String {
+            self.theme_path.clone()
         }
 
         fn icon_name(&self) -> String {
@@ -181,7 +204,14 @@ pub async fn start(monochrome: bool, demo: bool) -> bool {
     #[cfg(target_os = "linux")]
     {
         use ksni::TrayMethods;
-        match (sni::PostaciTray { model, clicks: clicks().clone() }).spawn().await {
+        let theme_path = match put_symbolic_icons(&postaci_core::paths::cache_dir()) {
+            Ok(path) => path.to_string_lossy().into_owned(),
+            Err(e) => {
+                postaci_core::diagnostics::log("Tray icons not written", &format!("{:?}", e.kind()));
+                String::new()
+            }
+        };
+        match (sni::PostaciTray { model, clicks: clicks().clone(), theme_path }).spawn().await {
             Ok(handle) => {
                 let _ = TRAY.set(handle);
                 // What changed while the icon was being put up.
@@ -307,6 +337,40 @@ mod tests {
     }
 
     #[test]
+    fn the_symbolic_icons_take_the_panels_color() {
+        for (name, svg) in SYMBOLIC {
+            assert!(name.ends_with("-symbolic"), "GNOME recolors by the name");
+            assert!(svg.contains(r#"<style id="current-color-scheme" type="text/css">.ColorScheme-Text{"#), "KDE recolors by the style: {name}");
+            assert!(!svg.contains("stroke"), "GTK paints a symbolic icon's shapes filled: {name}");
+            assert_eq!(svg.replace("url(#", "").matches('#').count(), 1, "one color, the style's: {name}");
+            assert_eq!(svg.matches("fill=\"").count(), svg.matches("fill=\"currentColor\"").count(), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_unread_dot_sits_at_the_bottom_right() {
+        let unread = SYMBOLIC[1].1;
+        assert!(unread.contains(r#"<circle class="ColorScheme-Text" fill="currentColor" cx="13" cy="12" r="2.6"/>"#), "{unread}");
+        // The clear ring around it is centered on it too.
+        assert!(unread.contains("M9.3,12A3.7,3.7 0 1 0 16.7,12A3.7,3.7 0 1 0 9.3,12Z"), "{unread}");
+    }
+
+    #[test]
+    fn the_symbolic_icons_are_put_where_the_tray_looks() {
+        let cache = std::env::temp_dir().join(format!("postaci-tray-icons-{}", std::process::id()));
+        for _ in 0..2 {
+            let theme = put_symbolic_icons(&cache).unwrap();
+            // KDE takes the folder's parent as the app's name only when the folder is called "icons".
+            assert_eq!(theme, cache.join("icons"));
+            for (name, svg) in SYMBOLIC {
+                let file = theme.join("hicolor/scalable/status").join(format!("{name}.svg"));
+                assert_eq!(std::fs::read_to_string(file).unwrap(), *svg);
+            }
+        }
+        std::fs::remove_dir_all(&cache).unwrap();
+    }
+
+    #[test]
     fn the_tooltip_counts_unread_mail() {
         assert_eq!(TrayModel::default().tooltip(), "Postacı");
         assert_eq!(TrayModel { signed_in: true, unread: 1, ..TrayModel::default() }.tooltip(), fmt(S::Tray_UnreadTooltip_One, &[&"Postacı", &1]));
@@ -320,13 +384,13 @@ mod tests {
     }
 
     #[test]
-    fn monochrome_uses_theme_icons() {
+    fn monochrome_uses_the_symbolic_envelope() {
         let colored = TrayModel::default();
         assert_eq!(colored.icon(), TrayIcon::Pixmaps(COLORED));
         assert_eq!(TrayModel { unread: 3, ..colored.clone() }.icon(), TrayIcon::Pixmaps(COLORED_UNREAD));
         let mono = TrayModel { monochrome: true, ..TrayModel::default() };
-        assert_eq!(mono.icon(), TrayIcon::Name("mail-unread"));
-        assert_eq!(TrayModel { unread: 3, ..mono }.icon(), TrayIcon::Name("mail-unread-new"));
+        assert_eq!(mono.icon(), TrayIcon::Name("postaci-tray-symbolic"));
+        assert_eq!(TrayModel { unread: 3, ..mono }.icon(), TrayIcon::Name("postaci-tray-unread-symbolic"));
         // Each picture is square and whole.
         for (size, data) in COLORED.iter().chain(COLORED_UNREAD) {
             assert_eq!(data.len(), (size * size * 4) as usize);
