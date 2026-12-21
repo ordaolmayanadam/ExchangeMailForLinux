@@ -7,12 +7,27 @@ use postaci_app::{window, APP_CSS};
 use postaci_core::preferences::AppTheme;
 
 fn main() {
+    let args = Args::from_env();
+    if args.version {
+        println!("{}", postaci_app::args::version_line());
+        return;
+    }
+    #[cfg(target_os = "linux")]
+    if args.remove_desktop_entry {
+        use postaci_app::desktop::appimage::{data_dirs, remove};
+        match data_dirs().map(|(home, _)| remove(&home)) {
+            Some(Ok(true)) => println!("Removed the desktop entry and icon the AppImage put."),
+            Some(Ok(false)) => println!("There is no desktop entry the AppImage put."),
+            Some(Err(e)) => eprintln!("The desktop entry could not be removed: {}", e.kind()),
+            None => eprintln!("The user's data folder is not known."),
+        }
+        return;
+    }
     // The windows' app id, which names the desktop entry (and so the icon) the desktop shows for them.
     #[cfg(target_os = "linux")]
     gtk::glib::set_prgname(Some(window::APP_ID));
     postaci_app::measure::start();
     window::tune_web_view();
-    let args = Args::from_env();
     let clear_opened = || postaci_app::mail::attachments::clear_opened(&postaci_core::paths::cache_dir());
     // One Postacı per session: a second start shows the running one's window and leaves, before clearing anything
     // the running one may still use.
@@ -35,6 +50,13 @@ fn main() {
         };
         if !go_on_then(go_on, clear_opened) {
             return;
+        }
+        // From an AppImage: its own desktop entry and icon, so the desktop knows its windows and notifications.
+        use postaci_app::desktop::appimage::{data_dirs, integrate, running_from};
+        if let (Some(appimage), Some((home, system))) = (running_from(), data_dirs())
+            && let Err(e) = integrate(&home, &system, &appimage)
+        {
+            postaci_core::diagnostics::log("AppImage desktop entry", &format!("{:?}", e.kind()));
         }
     }
     #[cfg(not(target_os = "linux"))]

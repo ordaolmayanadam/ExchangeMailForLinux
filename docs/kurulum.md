@@ -1,10 +1,46 @@
-# Kurulum (Fedora)
+# Kurulum
 
-Paket (Aşama 8) henüz yok. Bu arada uygulama kaynaktan derlenip yalnız o kullanıcıya kurulur. Betik Fedora 45 için yazıldı; KDE Plasma'da da GNOME'da da aynı.
+Postacı iki paketle gelir. İkisini de GitHub Actions derler (`.github/workflows/paket.yml`), temiz bir kapta kurup dener ve sürüm sayfasına koyar. Depo özel olduğu için indirmeden önce GitHub'da oturum açılır: `sudo dnf install gh`, ardından `gh auth login`.
 
-## Kurmak
+| Paket | Nerede | Kurulduğu yer |
+|---|---|---|
+| RPM | Fedora 45 (KDE Plasma ya da GNOME) | `/usr/bin/postaci`, menü kaydı ve simge sistem genelinde |
+| AppImage | glibc'si en az Ubuntu 22.04'ünkü olan her x86_64 dağıtım | kurulmaz; dosya nerede duruyorsa oradan çalışır |
 
-Depo özel olduğu için indirmeden önce GitHub'da oturum açılır (`sudo dnf install gh`, ardından `gh auth login`). İstenirse depo bir USB bellekle ya da zip olarak da taşınabilir.
+Paketleri indirmek ve doğrulamak için (`1.0.0` yerine sürüm):
+
+```bash
+gh release download v1.0.0 -R ordaolmayanadam/ExchangeMailForLinux -D ~/Downloads/postaci
+cd ~/Downloads/postaci
+sha256sum -c SHA256SUMS
+```
+
+## RPM (Fedora)
+
+```bash
+sudo dnf install ./postaci-1.0.0-1.fc45.x86_64.rpm
+```
+
+dnf, WebKitGTK gibi gerekenleri kendisi kurar. Postacı uygulama menüsünde görünür. Güncellemek için yeni RPM aynı komutla kurulur. Kaldırmak için `sudo dnf remove postaci` kullanılır.
+
+## AppImage
+
+```bash
+chmod +x Postaci-1.0.0-x86_64.AppImage
+./Postaci-1.0.0-x86_64.AppImage
+```
+
+- **Menü kaydı:** ilk açılışta uygulama kendi menü kaydını ve simgesini kullanıcının klasörüne koyar: `~/.local/share/applications/io.github.ordaolmayanadam.Postaci.desktop` ve `~/.local/share/icons/hicolor/scalable/apps/`. Kayıt AppImage'ın bulunduğu yeri gösterir. Dosya taşınınca bir sonraki açılışta kayıt da güncellenir.
+- **Kayıt yazılmayan durumlar:** RPM kuruluysa ya da `tools/fedora-kur.sh` ile kurulmuşsa kayıt yazılmaz; onların kaydına dokunulmaz. AppImage denendikten sonra RPM kurulursa, AppImage'ın eski kaydı bir sonraki AppImage açılışında silinir; hemen silmek için `--remove-desktop-entry` kullanılır.
+- **Kaldırmak:** önce `./Postaci-1.0.0-x86_64.AppImage --remove-desktop-entry` çalıştırılır; menü kaydını ve simgeyi siler. Ardından dosyanın kendisi silinir.
+- **Güncellemek:** eski dosya yenisiyle değiştirilir.
+- **FUSE:** AppImage kendini FUSE ile bağlar; masaüstü dağıtımlarında bu genelde kuruludur. FUSE yoksa:
+  - Bir kez çıkarılır: `./Postaci-1.0.0-x86_64.AppImage --appimage-extract`, ardından `squashfs-root/AppRun` ile açılır. Yeniden başlatma da `AppRun` ile yapılır. Menü kaydı bu durumda yazılmaz.
+  - `--appimage-extract-and-run` yalnız bir kerelik deneme içindir. Bu kipte yeniden başlatma, oturum açılışında başlatma ve ikinci açılış çalışmayabilir: çıkarılan klasör ilk süreç kapanınca silinir.
+
+## Kaynaktan (geliştirici kurulumu)
+
+Paket beklemeden son kodu denemek için uygulama kaynaktan derlenip yalnız o kullanıcıya kurulur. Betik Fedora 45 için yazıldı.
 
 ```bash
 gh repo clone ordaolmayanadam/ExchangeMailForLinux
@@ -14,18 +50,26 @@ bash tools/fedora-kur.sh
 
 Betik şunları yapar:
 
-1. Eksik paketleri `sudo dnf` ile kurar. Derleme için `gcc`, `git`, `pkgconf-pkg-config`, `openssl-devel`, `webkit2gtk4.1-devel` (GTK3 ve libsoup3'ü de getirir) ve `libxdo-devel` gerekir. `rustup` kurulu değilse Fedora'nın `rust` ve `cargo` paketleri de kurulur. sudo parolasını kullanıcı kendisi girer.
-2. `cargo build --release --locked -p postaci-app` ile derler. İlk derleme birkaç dakika sürer.
-3. Programı `~/.local/bin/postaci` olarak kurar.
-4. Uygulamanın simgesini (Windows sürümününki) `~/.local/share/icons/hicolor/scalable/apps/postaci.svg` olarak kurar ve uygulama menüsüne `~/.local/share/applications/postaci.desktop` kaydını yazar. Kaydın adı pencerenin kimliğiyle (Wayland app_id `postaci`) aynıdır; görev çubuğu simgeyi bu eşleşmeyle bulur. Kayıt yoksa (ör. uygulama yalnız `cargo run` ile açılmışsa) görev çubuğunda Wayland'ın genel "W" simgesi görünür.
+1. **Paketler:** eksikleri `sudo dnf` ile kurar. Derleme için gerekenler:
+   - `gcc`, `git`, `pkgconf-pkg-config`, `openssl-devel`;
+   - `webkit2gtk4.1-devel` (GTK3 ve libsoup3'ü de getirir) ve `libxdo-devel`;
+   - `rustup` kurulu değilse Fedora'nın `rust` ve `cargo` paketleri.
 
-Güncellemek için depoda `git pull` yapılır ve betik yeniden çalıştırılır. Kaldırmak için yukarıdaki iki dosya silinir. Ayarlar `~/.config/postaci`, tanılama günlüğü `~/.local/state/postaci`, geçici dosyalar `~/.cache/postaci` altında kalır.
+   sudo parolasını kullanıcı kendisi girer.
+2. **Derleme:** `cargo build --release --locked -p postaci-app` ile derler. İlk derleme birkaç dakika sürer.
+3. **Program:** `~/.local/bin/postaci` olarak kurar.
+4. **Simge ve menü kaydı:** simgeyi `~/.local/share/icons/hicolor/scalable/apps/io.github.ordaolmayanadam.Postaci.svg` olarak kurar ve menü kaydını `~/.local/share/applications/io.github.ordaolmayanadam.Postaci.desktop` olarak yazar. Eski adlı `postaci.desktop` ve `postaci.svg` silinir. Kaydın adı pencerenin kimliğiyle (Wayland app_id) aynıdır; görev çubuğu simgeyi bu eşleşmeyle bulur.
 
-Önce Exchange'e bağlanmadan denemek için örnek posta kutusu açılabilir:
+Güncellemek için depoda `git pull` yapılır ve betik yeniden çalıştırılır. Kaldırmak için yukarıdaki üç dosya silinir.
 
-```bash
-~/.local/bin/postaci --demo
-```
+Paketleri bu makinede derlemek de mümkün: `packaging/rpm/build.sh` RPM'i `target/paket/` altına koyar. AppImage betiği (`packaging/appimage/build.sh`) Ubuntu 22.04 içindir ve Actions'ta çalışır.
+
+## Her kurulumda
+
+- **Klasörler:** ayarlar `~/.config/postaci`, tanılama günlüğü `~/.local/state/postaci`, geçici dosyalar `~/.cache/postaci` altında. Paket kaldırılınca bunlar kalır.
+- **Örnek posta kutusu:** Exchange'e bağlanmadan denemek için `postaci --demo` (AppImage'da `./Postaci-….AppImage --demo`) kullanılır.
+- **Sürüm:** `postaci --version` sürümü yazar.
+- **Oturum açılışında başlatma:** Ayarlar'da açılınca `~/.config/autostart/io.github.ordaolmayanadam.Postaci.desktop` yazılır. O sırada çalışan programı başlatır; AppImage'da AppImage'ın kendisini. Gösterdiği program artık yoksa (AppImage taşındı, kurulum kaldırıldı) bir sonraki açılışta çalışan programa çevrilir.
 
 ## Bilinenler
 
@@ -34,9 +78,9 @@ Güncellemek için depoda `git pull` yapılır ve betik yeniden çalıştırıl�
 - **Boş ya da donuk pencere:** bazı ekran kartı sürücülerinde (özellikle NVIDIA'nın kendi sürücüsünde) WebKitGTK boş bir pencere gösterebilir. Bu durumda program şöyle açılır:
 
   ```bash
-  WEBKIT_DISABLE_DMABUF_RENDERER=1 ~/.local/bin/postaci
+  WEBKIT_DISABLE_DMABUF_RENDERER=1 postaci
   ```
 
 - **Derleyici:** Fedora'nın Rust paketi projeyi derlemeye yetmezse (hata `rustc` sürümünü söyler), `rustup` kurulur ve betik yeniden çalıştırılır. rustup varsa betik onu kullanır.
-- **Eksik özellikler:** ayarlar sayfası (Aşama 6), bildirimler ve sistem tepsisi (Aşama 7), yazdırma ve paket (Aşama 8).
-- **Denenmemiş:** gerçek sunucu denetimleri Aşama 2–5 için hâlâ bekliyor. Bu betik gerçek bir Fedora makinesinde henüz çalıştırılmadı.
+- **GNOME:** paketler GNOME'da denenmedi; denetimler KDE Plasma'da yapıldı.
+- **Denenmemiş:** gerçek sunucu denetimleri Aşama 2–7 için hâlâ bekliyor (`docs/gelistirme.md`).

@@ -15,10 +15,25 @@ static GATE: Mutex<()> = Mutex::new(());
 /// Writes "`operation`: `detail`" with the local time. `detail` is a result or an error kind
 /// ("Unreachable(Timeout)", "401", "1.2 s"), never mail content or a name.
 pub fn log(operation: &str, detail: &str) {
-    if cfg!(test) {
-        return; // tests never write to the real log
+    #[cfg(test)]
+    {
+        // Tests never write to the real log; a test reads what its own thread would have written.
+        TEST_LINES.with(|lines| lines.borrow_mut().push(format!("{operation}: {detail}")));
+        return;
     }
+    #[allow(unreachable_code)]
     write_to(&crate::paths::state_dir(), chrono::Local::now().naive_local(), &format!("{operation}: {detail}"));
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_LINES: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// What this test's thread logged since the last call.
+#[cfg(test)]
+pub(crate) fn take_test_lines() -> Vec<String> {
+    TEST_LINES.with(|lines| std::mem::take(&mut *lines.borrow_mut()))
 }
 
 pub(crate) fn write_to(dir: &Path, at: NaiveDateTime, text: &str) {

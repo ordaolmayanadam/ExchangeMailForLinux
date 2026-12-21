@@ -28,11 +28,12 @@ Bu proje 2026-12-18'de Windows'taki geliştirme makinesinden (WSL 2) ofisteki Fe
 - **Aşama 0–5 bitti** (posta, yazma, takvim, kişiler) ve main'e birleşti (PR #10, #11).
 - **Aşama 6 (Ayarlar) bitti** ve main'e birleşti (PR #12).
 - **Aşama 7 (masaüstü uyumu) bitti** ve main'e birleşti (PR #13). Bildirimler, anımsatıcılar, tepsi, rozet, tek örnek, oturum açılışında başlatma, yazdırma.
-- **Sırada:** Aşama 8: paketleme.
+- **Aşama 8 (paketleme)** `asama-8` dalında: RPM ve AppImage GitHub Actions'ta derlenir (`.github/workflows/paket.yml`), sürüm 1.0.0, uygulama kimliği `io.github.ordaolmayanadam.Postaci`. Paket iş akışı PR'da çalışır; `v*` etiketi sürüm sayfasını oluşturur. Etiketi kullanıcının onayıyla Claude gönderir.
+- **Sırada:** paketlerin kullanıcı denetimi (`docs/gelistirme.md`, Aşama 8); ardından ilk sürüm. GNOME'da denetim yapılmaz (kullanıcının kararı).
 - **Gerçek masaüstü ve sunucu denetimi:** Aşama 7'nin iki kontrol listesi `docs/gelistirme.md`'de "bekliyor"; tepsi, bildirim ve yazdırma pencereleri kullanıcının ekranında denenir.
 - **Gerçek sunucu denetimi:** Aşama 2–7'nin kontrol listeleri `docs/gelistirme.md`'de "bekliyor" duruyor. Bunları kullanıcı kendi hesabıyla, kendi parolasıyla yapar; satırlara yalnız geçti/kaldı, süre, sayı ve sunucu sürümü yazılır.
 - **Gerçek masaüstü:** uygulama önce yalnız WSLg'de çalıştı. Bu makine ilk gerçek masaüstü (KDE Plasma, Wayland; derleyici rustup `stable`). 2026-12-18'de burada `--demo` penceresi açıldı ve gerçek hesapla oturum açılıp posta kutusu yüklendi; ayrıntılı deneme yapılmadı. Fareyle ve klavyeyle yapılan etkileşimler, sürükleyip bırakma, pencere düğmeleri, KWallet ve yazı tipleri burada ilk kez denenecek. Bulunan her hata önce kırmızı bir testle gösterilir.
-- **Kurulum:** paket yok; `tools/fedora-kur.sh` kaynaktan derleyip `~/.local/bin` altına kurar (`docs/kurulum.md`).
+- **Kurulum:** RPM (Fedora) ya da AppImage; geliştirici kurulumu `tools/fedora-kur.sh` kaynaktan derleyip `~/.local/bin` altına kurar (`docs/kurulum.md`).
 - **Kararlar:** planı uygularken verilen kararlar ve ertelenen küçük bulgular `docs/kararlar.md`'de.
 
 ## Belgeler
@@ -70,6 +71,7 @@ Bu proje 2026-12-18'de Windows'taki geliştirme makinesinden (WSL 2) ofisteki Fe
   - Commit mesajları Türkçe; sonunda oturumun verdiği Co-Authored-By satırı olur.
   - PR açıklaması Claude Code satırıyla biter.
   - PR'ları kullanıcı birleştirir; Claude birleştirmez, otomatik birleştirmeyi açmaz.
+  - `.github/workflows/` altındaki bir dosyayı göndermek için `gh` belirtecinde `workflow` kapsamı gerekir. Kapsamı kullanıcı kendisi verir: `gh auth refresh -h github.com -s workflow`.
 - **İzin gerekenler:**
   - Yeni crate ya da herhangi bir dosya indirmek.
   - Kabukla dosya silmek (`rm -rf` yok).
@@ -119,10 +121,11 @@ dbus-run-session -- cargo run -q -p postaci-app --example calendar_probe        
 dbus-run-session -- cargo run -q -p postaci-app --example compose_probe          # 14 denetim
 dbus-run-session -- cargo run -q -p postaci-app --example editor_probe
 dbus-run-session -- cargo run -q -p postaci-app --example settings_probe         # 12 denetim; kendi geçici ayar klasörüyle
-dbus-run-session -- cargo run -q -p postaci-app --example desktop_probe   # 17 denetim; sahte bildirim sunucusu ve tepsi
+dbus-run-session -- cargo run -q -p postaci-app --example desktop_probe   # 18 denetim; sahte bildirim sunucusu ve tepsi
 cargo run -q -p postaci-app --example preview -- contacts light out.html   # sayfayı durağan HTML'e çizer
 cargo run -q -p postaci-app --example preview -- settings dark out.html fonts   # Ayarlar'ın bir bölümü
 cargo run -p postaci-ews --example ews-check --release       # gerçek sunucu, yalnız okuma (kullanıcı çalıştırır)
+packaging/rpm/build.sh                                       # RPM: target/paket/ (AppImage yalnız Actions'ta)
 ```
 
 - **Pencere sınamaları (`*_probe`):** gerçek WebKitGTK penceresini demo posta kutusuyla açar, her denetim için bir satır yazar ve hepsi geçerse 0 ile çıkar. Bir ekran ister. Açılan pencere ekranda görünür; kullanıcı o sırada başka işle meşgulse önce sorulur.

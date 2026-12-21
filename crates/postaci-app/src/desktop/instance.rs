@@ -5,10 +5,10 @@
 use crate::args::Args;
 use std::sync::Mutex;
 use std::time::Duration;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::mpsc;
 
 /// The app's name on the session bus (provisional: the app's id is settled with the packaging).
-pub const NAME: &str = "io.github.ordaolmayanadam.Postaci";
+pub const NAME: &str = postaci_core::app_info::APP_ID;
 const PATH: &str = "/io/github/ordaolmayanadam/Postaci";
 /// How long a start waits for the session bus to say who has the name.
 const WAIT: Duration = Duration::from_secs(3);
@@ -41,10 +41,18 @@ pub enum Claim {
     Alone,
 }
 
+/// What the app asks of the thread that holds the name.
+enum Command {
+    /// Let go of it; done when it is.
+    Release(std::sync::mpsc::Sender<()>),
+    /// Take it again; whether that worked.
+    TakeBack(std::sync::mpsc::Sender<bool>),
+}
+
 /// The name, held for as long as the app runs.
 pub struct Instance {
     activations: Mutex<Option<mpsc::UnboundedReceiver<String>>>,
-    release: Mutex<Option<oneshot::Sender<std::sync::mpsc::Sender<()>>>>,
+    commands: mpsc::UnboundedSender<Command>,
 }
 
 impl Instance {
@@ -55,11 +63,17 @@ impl Instance {
 
     /// Lets go of the name (before a restart, so the new start does not hand itself over to this one).
     pub fn release(&self) {
-        let Some(release) = self.release.lock().unwrap().take() else { return };
         let (done, released) = std::sync::mpsc::channel();
-        if release.send(done).is_ok() {
+        if self.commands.send(Command::Release(done)).is_ok() {
             let _ = released.recv_timeout(WAIT);
         }
+    }
+
+    /// Takes the name again after a restart could not start the new one, so a later start still finds this app
+    /// (rather than running a second Postacı); later starts wake its window as before. Whether it has it.
+    pub fn take_back(&self) -> bool {
+        let (done, taken) = std::sync::mpsc::channel();
+        self.commands.send(Command::TakeBack(done)).is_ok() && taken.recv_timeout(WAIT).unwrap_or(false)
     }
 }
 
@@ -131,16 +145,23 @@ async fn serve(name: &'static str, wake: Option<String>, answer: std::sync::mpsc
     };
     match connection.request_name_with_flags(name, zbus::fdo::RequestNameFlags::DoNotQueue.into()).await {
         Ok(_) => {
-            let (release, released) = oneshot::channel();
-            let instance = Instance { activations: Mutex::new(Some(received)), release: Mutex::new(Some(release)) };
+            let (commands, mut asked) = mpsc::unbounded_channel();
+            let instance = Instance { activations: Mutex::new(Some(received)), commands };
             if answer.send(Claim::First(instance)).is_err() {
                 return;
             }
-            // Held until a restart lets go of it, or the app ends.
-            if let Ok(done) = released.await {
-                let _ = connection.release_name(name).await;
-                drop(connection);
-                let _ = done.send(());
+            // Held until a restart lets go of it, or the app ends; the connection stays, serving the activator.
+            while let Some(command) = asked.recv().await {
+                match command {
+                    Command::Release(done) => {
+                        let _ = connection.release_name(name).await;
+                        let _ = done.send(());
+                    }
+                    Command::TakeBack(done) => {
+                        let taken = connection.request_name_with_flags(name, zbus::fdo::RequestNameFlags::DoNotQueue.into()).await;
+                        let _ = done.send(taken.is_ok());
+                    }
+                }
             }
         }
         Err(zbus::Error::NameTaken) => {
@@ -184,6 +205,21 @@ mod tests {
         assert!(runtime.block_on(async { tokio::time::timeout(Duration::from_millis(300), activations.recv()).await }).is_err());
         first.release();
         assert!(matches!(claim(name, None), Claim::First(_)), "a restart finds the name free");
+    }
+
+    /// On a private bus, as above.
+    #[test]
+    #[ignore = "needs a session bus of its own (dbus-run-session)"]
+    fn a_name_let_go_for_a_restart_that_failed_is_taken_back_and_still_wakes_the_window() {
+        let name = "io.github.ordaolmayanadam.PostaciTest2";
+        let Claim::First(first) = claim(name, None) else { panic!("the first start takes the name") };
+        let mut activations = first.activations().unwrap();
+        first.release();
+        assert!(first.take_back(), "the name is free again");
+        assert!(matches!(claim(name, Some("tok".into())), Claim::Running), "a later start finds this app");
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let token = runtime.block_on(async { tokio::time::timeout(WAIT, activations.recv()).await });
+        assert_eq!(token.ok().flatten().as_deref(), Some("tok"));
     }
 
     #[test]

@@ -30,7 +30,7 @@ pub fn desktop_file(exe: &Path) -> String {
 
 /// An `Exec` argument: quoted when it has a reserved character, `"`, `` ` ``, `$` and `\` escaped inside the quotes;
 /// `%` doubled (a field code otherwise). The value's string escapes come first, so every backslash is written twice.
-fn exec_argument(arg: &str) -> String {
+pub fn exec_argument(arg: &str) -> String {
     let arg = arg.replace('%', "%%");
     let reserved = |c: char| c.is_whitespace() || "\"'\\><~|&;$*?#()`".contains(c);
     if !arg.chars().any(reserved) {
@@ -45,6 +45,28 @@ fn exec_argument(arg: &str) -> String {
     }
     quoted.push('"');
     quoted.replace('\\', "\\\\")
+}
+
+/// The program an autostart file starts: the first argument of its `Exec` line, as [`exec_argument`] wrote it.
+pub fn exec_program(contents: &str) -> Option<std::path::PathBuf> {
+    let exec = contents.lines().find_map(|l| l.strip_prefix("Exec="))?;
+    // The value's string escapes: `\\` is one backslash.
+    let exec = exec.replace("\\\\", "\\");
+    let mut program = String::new();
+    let mut chars = exec.chars();
+    if exec.starts_with('"') {
+        chars.next();
+        while let Some(c) = chars.next() {
+            match c {
+                '\\' => program.extend(chars.next()),
+                '"' => break,
+                c => program.push(c),
+            }
+        }
+    } else {
+        program.extend(chars.take_while(|c| !c.is_whitespace()));
+    }
+    Some(std::path::PathBuf::from(program.replace("%%", "%")))
 }
 
 /// The state an autostart file (none: no file) gives.
@@ -68,6 +90,14 @@ pub fn state(contents: Option<&str>) -> StartupState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_program_a_file_starts_is_read_back() {
+        for exe in ["/usr/bin/postaci", "/home/u/Uygulamalar ve Araçlar/Postaci.AppImage", "/a/b\\c \"d\" $e `f` 100%"] {
+            assert_eq!(exec_program(&desktop_file(Path::new(exe))).as_deref(), Some(Path::new(exe)), "{exe}");
+        }
+        assert_eq!(exec_program("[Desktop Entry]\nName=x\n"), None);
+    }
 
     #[test]
     fn the_file_starts_postaci_in_the_tray() {

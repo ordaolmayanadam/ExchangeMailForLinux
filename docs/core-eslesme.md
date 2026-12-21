@@ -1589,6 +1589,18 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `Week_range_starts_on_culture_first_day` | `core/format/groups.rs`: `a_us_week_starts_on_sunday` |
 | `Tray_and_startup_settings_are_applied_and_saved` | `core/settings_view_tests.rs`: `start_at_login_is_applied_through_its_service`; `postaci-app/src/lib.rs`: `settings_page::a_switch_says_on_or_off` |
 | `Startup_turned_off_in_Windows_cannot_be_turned_on_here` | değişti: Linux'ta kullanıcının kapatabileceği ayrı bir yer yok; masaüstünün kapattığı dosya (`Hidden=true`, `X-GNOME-Autostart-enabled=false`) kapalı okunur, açmak dosyayı yeniden yazar — `core/startup.rs`: `a_file_turned_off_by_the_desktop_reads_as_off` |
+## `96d1e71` sonrası Windows değişiklikleri (Aşama 8)
+
+Windows deposunda `96d1e71`'den sonra gelen içerik commit'leri: `b5bcf5c`, `83adac3`, `1730e37`.
+
+| C# değişikliği ya da testi | Rust karşılığı |
+|---|---|
+| `b5bcf5c` `ShowCheckError` hatayı günlüğe yazar; `A_check_that_fails_after_waking_is_written_to_the_log` | `core/mail/connection.rs`: `show_check_error` ("Check for new mail: <tür>"), test `a_check_that_fails_is_written_to_the_log` |
+| `b5bcf5c` `A_bar_or_line_shown_for_a_text_goes_away_when_the_text_is_cleared` (`FallbackValue`) | **XAML'e özgü**: x:Bind null bağımsız değişkenle işlevi yeniden çağırmıyordu. Çubuklar `Option` ile çizilir, metin silinince Dioxus yeniden çizer; denetim `core/mail/connection.rs`: `send_receive_says_what_went_wrong_and_the_next_check_takes_it_away` |
+| `b5bcf5c` `MessageGroups` başlık değişikliği izi; `A_change_of_headings_is_noted_in_the_log_before_it_is_applied_without_any_subject`, `Filling_the_list_page_by_page_is_not_logged` | yok: WinUI'nin liste denetiminin başlık düzenlemesinde uygulamayı hatasız kapatan çöküşü için tanı izi; Linux'ta o denetim yok |
+| `83adac3` iz satırında null olabilirlik uyarısı | yok: C# derleyici uyarısı |
+| `1730e37` liste saati testleri bilgisayarın saat dilimine göre | yok: Rust testleri saati ve saat dilimini kendisi verir |
+
 ## Bu tabloyu çıkarırken bulunanlar
 
 Tablo çıkarılırken karşılığı olmayan C# senaryoları Rust'a taşındı; üçü kırmızı geldi ve düzeltildi:

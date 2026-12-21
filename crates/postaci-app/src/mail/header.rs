@@ -38,7 +38,7 @@ pub fn RecipientLinks(people: Vec<MailboxAddress>, id: String) -> Element {
         }
         if shown < people.len() {
             " "
-            button { class: "name-link more", onclick: move |_| opened.set(Some(rest.clone())),
+            button { class: "name-link more-people", onclick: move |_| opened.set(Some(rest.clone())),
                 {fmt(S::Mail_MoreRecipients, &[&(people.len() - shown)])} }
         }
     }

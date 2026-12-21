@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.ordaolmayanadam.Postaci</id>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Postacı</name>
+  <summary>Mail, calendar and contacts for on-premises Exchange</summary>
+  <summary xml:lang="tr">Şirket içi Exchange için posta, takvim ve kişiler</summary>
+  <developer id="io.github.ordaolmayanadam">
+    <name>ordaolmayanadam</name>
+  </developer>
+  <description>
+    <p>Postacı connects to an on-premises Exchange Server with EWS: mail with conversations and search, writing with
+      attachments and signatures, the calendar with meeting invitations and reminders, and the address book.</p>
+    <p xml:lang="tr">Postacı şirket içi Exchange Server'a EWS ile bağlanır: konuşmalar ve aramayla posta, ek ve imzayla
+      yazma, toplantı davetleri ve anımsatıcılarla takvim, adres defteri.</p>
+    <p>It signs in with NTLM or Basic and keeps the password in the desktop's keyring.</p>
+    <p xml:lang="tr">NTLM ya da Basic ile oturum açar; parolayı masaüstünün anahtarlığında tutar.</p>
+  </description>
+  <launchable type="desktop-id">io.github.ordaolmayanadam.Postaci.desktop</launchable>
+  <url type="homepage">https://github.com/ordaolmayanadam/ExchangeMailForLinux</url>
+  <categories>
+    <category>Network</category>
+    <category>Email</category>
+  </categories>
+  <provides>
+    <binary>postaci</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="1.0.0" date="2026-12-21">
+      <description>
+        <p>The first release: mail, writing, calendar, contacts, settings and the desktop's notifications, tray and
+          badge.</p>
+      </description>
+    </release>
+  </releases>
+</component>

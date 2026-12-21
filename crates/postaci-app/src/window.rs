@@ -96,7 +96,7 @@ pub fn bring_to_front(token: Option<String>) {
 }
 
 /// The app id of the windows (Wayland's `app_id`, X11's class): GTK sends the program name, set to this at start.
-pub const APP_ID: &str = "postaci";
+pub const APP_ID: &str = postaci_core::app_info::APP_ID;
 
 /// The token to hand to the window: none when the desktop gave none (an empty one included).
 fn activation_token(token: Option<String>) -> Option<String> {
@@ -202,14 +202,27 @@ mod tests {
     }
 
     #[test]
+    fn the_app_id_is_the_same_everywhere() {
+        let id = postaci_core::app_info::APP_ID;
+        assert_eq!(APP_ID, id, "the windows' app id");
+        assert_eq!(crate::desktop::instance::name(false), Some(id), "the bus name");
+        assert_eq!(crate::desktop::notify_dbus::DESKTOP_ENTRY, id, "the notifications' desktop entry");
+        assert_eq!(crate::desktop::badge::APP_URI, format!("application://{id}.desktop"), "the launcher badge");
+        assert_eq!(crate::desktop::autostart::FILE, format!("{id}.desktop"), "the autostart file");
+    }
+
+    #[test]
     fn the_install_names_the_desktop_entry_and_the_icon_by_the_windows_app_id() {
-        // The desktop finds a Wayland window's icon through the desktop entry named by its app id.
+        // The desktop finds a Wayland window's icon through the desktop entry named by its app id; the entry is the
+        // packages' own (`packaging/`), starting the installed program.
         let script = include_str!("../../../tools/fedora-kur.sh");
+        assert!(script.contains(&format!("packaging/{APP_ID}.desktop")), "the packages' entry");
+        assert!(script.contains("s#@EXEC@#$bin_dir/postaci#"), "starting the installed program");
         assert!(script.contains(&format!("\"$apps_dir/{APP_ID}.desktop\"")), "the entry's file");
-        assert!(script.contains(&format!("\nIcon={APP_ID}\n")), "its icon");
-        assert!(script.contains(&format!("\nStartupWMClass={APP_ID}\n")), "the window it stands for");
-        assert!(script.contains(&format!("crates/postaci-app/assets/icons/{APP_ID}.svg")), "the icon installed");
-        assert!(script.contains(&format!("hicolor/scalable/apps/{APP_ID}.svg")));
+        assert!(script.contains("icons_dir=\"$HOME/.local/share/icons/hicolor/scalable/apps\""));
+        assert!(script.contains(&format!("\"$icons_dir/{APP_ID}.svg\"")), "the icon, by the id");
+        // What the install wrote before 1.0, under the old id, goes.
+        assert!(script.contains("rm -f \"$apps_dir/postaci.desktop\" \"$icons_dir/postaci.svg\""));
     }
 
     #[test]

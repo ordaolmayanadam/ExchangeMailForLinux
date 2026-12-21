@@ -30,24 +30,17 @@ cargo build --release --locked -p postaci-app
 
 bin_dir="$HOME/.local/bin"
 apps_dir="$HOME/.local/share/applications"
+icons_dir="$HOME/.local/share/icons/hicolor/scalable/apps"
 install -Dm755 "$CARGO_TARGET_DIR/release/postaci" "$bin_dir/postaci"
 
-# Uygulamanın simgesi (Windows sürümününki) ve menüdeki kaydı. Kaydın adı pencerenin kimliğiyle (Wayland app_id:
-# postaci) aynı; masaüstü görev çubuğundaki simgeyi bu eşleşmeyle bulur.
-install -Dm644 crates/postaci-app/assets/icons/postaci.svg "$HOME/.local/share/icons/hicolor/scalable/apps/postaci.svg"
+# Uygulamanın simgesi (Windows sürümününki) ve menüdeki kaydı, paketlerin kullandığı dosyadan. Kaydın ve simgenin adı
+# pencerenin kimliğiyle (Wayland app_id) aynı; masaüstü görev çubuğundaki simgeyi bu eşleşmeyle bulur.
+install -Dm644 crates/postaci-app/assets/icons/postaci.svg "$icons_dir/io.github.ordaolmayanadam.Postaci.svg"
 mkdir -p "$apps_dir"
-cat > "$apps_dir/postaci.desktop" <<EOF
-[Desktop Entry]
-Type=Application
-Name=Postacı
-GenericName=E-posta istemcisi
-Comment=Exchange posta, takvim ve kişiler
-Exec=$bin_dir/postaci
-Icon=postaci
-StartupWMClass=postaci
-Terminal=false
-Categories=Network;Email;Office;
-EOF
+sed "s#@EXEC@#$bin_dir/postaci#" "packaging/io.github.ordaolmayanadam.Postaci.desktop" > "$apps_dir/io.github.ordaolmayanadam.Postaci.desktop.part"
+mv "$apps_dir/io.github.ordaolmayanadam.Postaci.desktop.part" "$apps_dir/io.github.ordaolmayanadam.Postaci.desktop"
+# 1.0'dan önceki kurulumun eski kimlikle yazdığı kayıt ve simge.
+rm -f "$apps_dir/postaci.desktop" "$icons_dir/postaci.svg"
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$apps_dir" >/dev/null 2>&1 || true
 
 echo

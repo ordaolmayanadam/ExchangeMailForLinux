@@ -15,7 +15,7 @@ const APP_NAME: &str = "Postacı";
 /// The icon of the installed app (its desktop file's `Icon`).
 const APP_ICON: &str = "internet-mail";
 /// The installed desktop file, without `.desktop`: the server finds the app's name and icon there.
-const DESKTOP_ENTRY: &str = "postaci";
+pub(crate) const DESKTOP_ENTRY: &str = postaci_core::app_info::APP_ID;
 /// How long the server has to say what it can do.
 const ASK_WAIT: Duration = Duration::from_secs(3);
 
@@ -119,10 +119,22 @@ impl DbusNotifier {
         let mut stream = zbus::MessageStream::for_match_rule(rule, connection, None).await?;
         let caps = capabilities(&proxy.get_capabilities().await?);
         let (tx, rx) = mpsc::unbounded_channel();
+        let connection = connection.clone();
         tokio::spawn(async move {
             use futures_util::StreamExt;
+            // The server's unique name, asked again when a signal comes from another (the server may have restarted).
+            let mut owner: Option<String> = None;
             while let Some(message) = stream.next().await {
                 let Ok(message) = message else { continue };
+                let sender = message.header().sender().map(|s| s.to_string());
+                if let Some(sender) = &sender
+                    && owner.as_ref() != Some(sender)
+                {
+                    owner = server_name(&connection).await;
+                }
+                if !from_server(sender.as_deref(), owner.as_deref()) {
+                    continue;
+                }
                 if let Some(event) = event_of(&message)
                     && tx.send(event).is_err()
                 {
@@ -163,6 +175,22 @@ impl Notifier for DbusNotifier {
             }
         })
     }
+}
+
+/// Whether a signal is the notification server's own: on a bus, sent by the owner of its name, so another program
+/// cannot press a notice's "Sil"; a direct connection (no sender) has only the server at its other end.
+fn from_server(sender: Option<&str>, owner: Option<&str>) -> bool {
+    match sender {
+        None => true,
+        Some(sender) => owner == Some(sender),
+    }
+}
+
+/// The unique name owning `org.freedesktop.Notifications` on the bus now.
+async fn server_name(connection: &zbus::Connection) -> Option<String> {
+    let bus = zbus::fdo::DBusProxy::new(connection).await.ok()?;
+    let name = zbus::names::BusName::try_from("org.freedesktop.Notifications").ok()?;
+    bus.get_name_owner(name).await.ok().map(|owner| owner.to_string())
 }
 
 /// A signal of the notification server, as an event.
@@ -207,7 +235,7 @@ mod tests {
     #[test]
     fn hints_carry_urgency_category_and_desktop_entry() {
         let h = hints(&notice(Urgency::Normal, Some("email.arrived")));
-        assert_eq!(h.get("desktop-entry"), Some(&Value::from("postaci")));
+        assert_eq!(h.get("desktop-entry"), Some(&Value::from(postaci_core::app_info::APP_ID)));
         assert_eq!(h.get("urgency"), Some(&Value::U8(1)));
         assert_eq!(h.get("category"), Some(&Value::from("email.arrived")));
         let h = hints(&notice(Urgency::Critical, None));
@@ -272,6 +300,14 @@ mod tests {
 
         #[zbus(signal)]
         async fn notification_closed(emitter: &SignalEmitter<'_>, id: u32, reason: u32) -> zbus::Result<()>;
+    }
+
+    #[test]
+    fn only_the_servers_own_signals_count() {
+        assert!(from_server(Some(":1.7"), Some(":1.7")));
+        assert!(!from_server(Some(":1.9"), Some(":1.7")), "another program");
+        assert!(!from_server(Some(":1.9"), None), "no server on the bus");
+        assert!(from_server(None, None), "a direct connection: only the server is there");
     }
 
     #[tokio::test]

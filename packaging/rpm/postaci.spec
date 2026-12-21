@@ -1,0 +1,52 @@
+# Postacı's RPM, from the program built beforehand (packaging/rpm/build.sh): the files come in as sources.
+%global debug_package %{nil}
+%global app_id io.github.ordaolmayanadam.Postaci
+
+Name:           postaci
+Version:        %{pkg_version}
+Release:        1%{?dist}
+Summary:        Mail, calendar and contacts for on-premises Exchange
+License:        MIT
+URL:            https://github.com/ordaolmayanadam/ExchangeMailForLinux
+ExclusiveArch:  x86_64
+
+Source0:        postaci
+Source1:        %{app_id}.desktop
+Source2:        %{app_id}.metainfo.xml
+Source3:        postaci.svg
+Source4:        LICENSE
+
+BuildRequires:  desktop-file-utils
+BuildRequires:  appstream
+
+%description
+Postacı connects to an on-premises Exchange Server with EWS: mail with
+conversations and search, writing with attachments and signatures, the
+calendar with meeting invitations and reminders, and the address book.
+
+%prep
+
+%build
+
+%install
+install -Dm755 %{SOURCE0} %{buildroot}%{_bindir}/postaci
+mkdir -p %{buildroot}%{_datadir}/applications
+sed 's#@EXEC@#%{_bindir}/postaci#' %{SOURCE1} > %{buildroot}%{_datadir}/applications/%{app_id}.desktop
+install -Dm644 %{SOURCE2} %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xml
+install -Dm644 %{SOURCE3} %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
+install -Dm644 %{SOURCE4} %{buildroot}%{_licensedir}/%{name}/LICENSE
+
+%check
+desktop-file-validate %{buildroot}%{_datadir}/applications/%{app_id}.desktop
+appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xml
+
+%files
+%license %{_licensedir}/%{name}/LICENSE
+%{_bindir}/postaci
+%{_datadir}/applications/%{app_id}.desktop
+%{_metainfodir}/%{app_id}.metainfo.xml
+%{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
+
+%changelog
+* Mon Dec 21 2026 ordaolmayanadam - 1.0.0-1
+- First release.

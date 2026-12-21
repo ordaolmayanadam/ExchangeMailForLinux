@@ -715,6 +715,20 @@ mod tests {
             assert!(!six.contains("Kişi 4"));
             assert!(six.contains(&fmt(S::Mail_MoreRecipients, &[&3])));
         }
+
+        #[test]
+        fn the_more_link_stays_in_its_line() {
+            // It was "name-link more", and `.more` is the message list's loading strip (position:absolute): the link
+            // left the header and stood over the sender's picture.
+            let six = render(6);
+            let more = &six[..six.find(&fmt(S::Mail_MoreRecipients, &[&3])).unwrap()];
+            let class = &more[more.rfind("class=\"").unwrap() + 7..];
+            let class = &class[..class.find('"').unwrap()];
+            for name in class.split_whitespace() {
+                let rule = crate::APP_CSS.find(&format!("\n.{name}{{")).map(|at| &crate::APP_CSS[at..at + crate::APP_CSS[at..].find('}').unwrap()]);
+                assert!(!rule.is_some_and(|r| r.contains("position:")), "{class}: {rule:?}");
+            }
+        }
     }
 
     mod recipient_box {
