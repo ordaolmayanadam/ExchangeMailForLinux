@@ -45,4 +45,12 @@ mod tests {
         assert!(METAINFO.contains("<project_license>MIT</project_license>"));
         assert!(METAINFO.contains("<binary>postaci</binary>"));
     }
+
+    #[test]
+    fn the_rpms_newest_change_is_this_version() {
+        let spec = include_str!("../../../../packaging/rpm/postaci.spec");
+        let newest = spec.split("%changelog\n").nth(1).and_then(|c| c.lines().next()).unwrap_or_default();
+        assert!(newest.ends_with(&format!(" - {VERSION}-1")), "{newest}");
+        assert!(spec.contains(&format!("%global app_id {APP_ID}")));
+    }
 }
