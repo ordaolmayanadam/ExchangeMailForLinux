@@ -1,0 +1,139 @@
+# Paketler: RPM (Fedora 45) ve AppImage (Ubuntu 22.04'te derlenir; glibc'si en az onunki olan her dağıtımda çalışır).
+# Her biri derlendikten sonra temiz bir kapta kurulup denenir. v* etiketinde paketler ve SHA256SUMS sürüme eklenir.
+name: Paket
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - 'packaging/**'
+      - '.github/workflows/paket.yml'
+      - 'Cargo.lock'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: paket-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rpm:
+    name: RPM derle (Fedora 45)
+    runs-on: ubuntu-24.04
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - name: Derleme paketleri
+        run: dnf install -y --setopt=install_weak_deps=False gcc git pkgconf-pkg-config openssl-devel webkit2gtk4.1-devel libxdo-devel rust cargo rpm-build desktop-file-utils appstream
+      - uses: actions/checkout@v5
+      - name: Derle ve paketle
+        run: packaging/rpm/build.sh
+      - name: Paketin içi
+        run: |
+          rpm -qlp target/paket/*.rpm
+          rpm -qp --requires target/paket/*.rpm | grep -v '^rpmlib'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rpm
+          path: target/paket/*.rpm
+          if-no-files-found: error
+
+  rpm-dene:
+    name: RPM kur ve dene (temiz Fedora 45)
+    needs: rpm
+    runs-on: ubuntu-24.04
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: rpm
+      - name: Kur
+        run: dnf install -y ./postaci-*.rpm
+      - name: Dene
+        run: |
+          postaci --version
+          rpm -V postaci
+          test -f /usr/share/applications/io.github.ordaolmayanadam.Postaci.desktop
+          test -f /usr/share/icons/hicolor/scalable/apps/io.github.ordaolmayanadam.Postaci.svg
+
+  appimage:
+    name: AppImage derle (Ubuntu 22.04)
+    runs-on: ubuntu-24.04
+    container: ubuntu:22.04
+    steps:
+      - name: Derleme paketleri
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git file build-essential pkg-config \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libxdo-dev libssl-dev libsoup-3.0-dev \
+            librsvg2-common glib-networking
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Derle ve paketle
+        run: packaging/appimage/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: appimage
+          path: target/paket/*.AppImage
+          if-no-files-found: error
+
+  appimage-dene:
+    name: AppImage dene (${{ matrix.image }})
+    needs: appimage
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: registry.fedoraproject.org/fedora:45
+            install: dnf install -y --setopt=install_weak_deps=False xorg-x11-server-Xvfb dbus-daemon procps-ng mesa-dri-drivers mesa-libEGL mesa-libGL mesa-libgbm fontconfig dejavu-sans-fonts
+          - image: ubuntu:24.04
+            install: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends xvfb dbus procps libgl1 libegl1 libgbm1 fontconfig fonts-dejavu-core
+    container: ${{ matrix.image }}
+    steps:
+      - name: Yalnız ekran, D-Bus, yazı tipi ve Mesa
+        run: ${{ matrix.install }}
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: packaging/appimage
+      - uses: actions/download-artifact@v4
+        with:
+          name: appimage
+      - name: Dene
+        run: |
+          chmod +x Postaci-*.AppImage
+          packaging/appimage/smoke.sh Postaci-*.AppImage
+
+  surum:
+    name: Sürüme ekle
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [rpm-dene, appimage-dene]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - name: Etiket ve sürüm aynı mı
+        run: |
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "Etiket $GITHUB_REF_NAME, Cargo.toml $version" >&2; exit 1; }
+      - uses: actions/download-artifact@v4
+        with:
+          path: paket
+          merge-multiple: true
+      - name: SHA256SUMS
+        working-directory: paket
+        run: sha256sum * > SHA256SUMS && cat SHA256SUMS
+      - name: Sürüm
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" paket/* --verify-tag \
+            --title "Postacı ${GITHUB_REF_NAME#v}" --notes "Kurulum ve doğrulama: docs/kurulum.md"
