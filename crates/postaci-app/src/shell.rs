@@ -10,6 +10,7 @@ use crate::contacts::card::{CardActions, CardHost, CardLayer};
 use crate::contacts::page::ContactsPage;
 use crate::icons::{svg, Icon};
 use crate::mail::MailPage;
+use crate::notices::NoticeSession;
 use crate::pages::login::LoginPage;
 use crate::pages::Shared;
 use crate::session::{first_screen, login_after_refusal, FirstScreen};
@@ -28,6 +29,7 @@ use postaci_core::login::LoginViewModel;
 use postaci_core::mail::main::{MailEvent, MainViewModel};
 use postaci_core::mail::watcher::MailboxWatcher;
 use postaci_core::model::Model;
+use postaci_core::notifications::center::{Activation, NoticeCommand};
 use postaci_core::preferences::UserPreferences;
 use postaci_core::session::MailSession;
 use postaci_core::paths::color_sets_dir;
@@ -39,6 +41,8 @@ use crate::settings::{SettingsPage, SettingsUi};
 use postaci_core::theme::library::ColorSetLibrary;
 use postaci_core::strings::{fmt, text, S};
 use postaci_ews::model::MailboxAddress;
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -280,6 +284,23 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
         });
         watcher
     });
+    // New mail and reminder notifications, and what their clicks show; only in the app (not in previews or tests).
+    let (nm, nc, ns) = (mail.clone(), calendar.clone(), session.clone());
+    let _notices = use_hook(move || {
+        let slot: Rc<RefCell<Option<NoticeSession>>> = Rc::default();
+        let Some(startup) = Startup::try_get() else { return slot };
+        let (filled, demo) = (slot.clone(), startup.args.demo);
+        spawn(async move {
+            let Some(desktop) = crate::notices::desktop().await else { return };
+            let (notices, mut commands) =
+                NoticeSession::start(ns.0.clone(), nm.0.as_ref().clone(), nm.events(), desktop.notifier.clone(), desktop.events(), demo);
+            *filled.borrow_mut() = Some(notices);
+            while let Some(activation) = commands.recv().await {
+                show_notice(activation, &nm, &nc, page).await;
+            }
+        });
+        slot
+    });
     let reply_state = use_model(auto_reply.state());
     let to_inbox = mail.clone();
     let turn_off = auto_reply.clone();
@@ -329,6 +350,33 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
             EditorLayer { calendar: calendar.clone() }
             CardLayer { session: session.clone(), photos: Some(photos.clone()), actions: Some(actions) }
         }
+    }
+}
+
+/// What a notification's click shows: the window comes to the front, then the page it is about.
+async fn show_notice(activation: Activation, mail: &Shared<MainViewModel>, calendar: &Shared<CalendarViewModel>, mut page: Signal<Page>) {
+    if activation.command.shows_window() {
+        crate::window::bring_to_front(activation.token);
+    }
+    match activation.command {
+        NoticeCommand::OpenMessage(id) => {
+            page.set(Page::Mail);
+            mail.open_inbox_message(&id).await;
+        }
+        NoticeCommand::OpenInbox => {
+            page.set(Page::Mail);
+            mail.go_to_inbox();
+        }
+        NoticeCommand::OpenCalendar => page.set(Page::Calendar),
+        NoticeCommand::Prepare { id, start } => {
+            page.set(Page::Calendar);
+            calendar.initialize().await;
+            calendar.show_event(&id, start).await;
+        }
+        NoticeCommand::Join(url) => {
+            crate::desktop::open_uri(&url).await;
+        }
+        _ => {}
     }
 }
 

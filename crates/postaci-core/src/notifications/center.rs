@@ -253,6 +253,14 @@ impl NotificationCenter {
         self.show(content::info(title, body, self.0.demo), Shown::Info).await;
     }
 
+    /// Signing out: every notice of the session goes, and what comes back for them later is ignored.
+    pub async fn close_all(&self) {
+        let ids: Vec<u32> = self.0.shown.lock().unwrap().keys().copied().collect();
+        for id in ids {
+            self.close(id).await;
+        }
+    }
+
     /// What the server sent back; a click gives what to do. A button's notice goes.
     pub async fn event(&self, event: NotifierEvent) -> Option<Activation> {
         let (id, key) = match event {
@@ -578,6 +586,18 @@ mod tests {
         assert_eq!(s.center.event(action(1, ActionKey::MarkRead)).await, None, "closed: forgotten");
         s.center.messages_read(&["1".into()]).await;
         assert!(s.notifier.closed().is_empty());
+    }
+
+    #[tokio::test]
+    async fn signing_out_closes_every_notice() {
+        let s = setup(FULL, UserPreferences::default());
+        s.center.new_mail(&[normal("1")], &s.mail).await;
+        s.center.reminder_due(&due(None), None).await;
+        s.center.close_all().await;
+        let mut closed = s.notifier.closed();
+        closed.sort();
+        assert_eq!(closed, [1, 2]);
+        assert_eq!(s.center.event(action(1, ActionKey::MarkRead)).await, None);
     }
 
     #[tokio::test]

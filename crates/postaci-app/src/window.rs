@@ -69,6 +69,18 @@ pub fn tune_web_view() {
     }
 }
 
+/// Brings the window to the front (a notification or the tray was clicked): shown, no longer minimized, focused.
+/// `token` is the desktop's activation token for the click. It is not handed to the window yet: that takes GTK's
+/// `set_startup_id`, which needs the `gtk` crate. Without it, a Wayland desktop may only mark the window as wanting
+/// attention.
+pub fn bring_to_front(token: Option<String>) {
+    let _ = token;
+    let window = dioxus::desktop::window();
+    window.set_visible(true);
+    window.set_minimized(false);
+    window.set_focus();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -100,3 +112,4 @@ mod tests {
         assert!(!dma_buf_off(Some(wsl), Some("0"))); // the user's own choice stays
     }
 }
+

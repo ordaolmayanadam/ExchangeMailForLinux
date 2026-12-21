@@ -7,6 +7,7 @@ pub mod calendar;
 pub mod compose;
 pub mod contacts;
 pub mod desktop;
+pub mod notices;
 pub mod font;
 pub mod font_list;
 pub mod icons;
