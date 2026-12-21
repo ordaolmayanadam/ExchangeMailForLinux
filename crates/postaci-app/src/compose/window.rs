@@ -43,9 +43,8 @@ pub fn config(compose: &ComposeViewModel) -> Config {
     let title = compose.state().read(|s| s.window_title());
     Config::new()
         .with_window(
-            WindowBuilder::new()
+            crate::window::frame(WindowBuilder::new(), system_title_bar)
                 .with_title(title)
-                .with_decorations(system_title_bar)
                 .with_inner_size(LogicalSize::new(920.0, 760.0))
                 .with_min_inner_size(LogicalSize::new(720.0, 480.0)),
         )
@@ -156,6 +155,7 @@ pub fn ComposeApp(compose: Shared<ComposeViewModel>) -> Element {
     let state = use_model(compose.0.state());
     // As the window was made: its decorations do not change while it is open.
     let own_title_bar = use_hook(|| !prefs.system_title_bar);
+    let maximized = crate::titlebar::use_maximized();
     let layout = Startup::try_get().map(|s| s.layout.clone()).unwrap_or_default();
     // The interface font and size as the app started; they change after a restart.
     let start = use_hook(|| Startup::try_get().map(|s| s.preferences.clone()).unwrap_or_else(|| (*prefs).clone()));
@@ -232,7 +232,7 @@ pub fn ComposeApp(compose: Shared<ComposeViewModel>) -> Element {
 
     rsx! {
         LiveTheme { preferences: compose.0.session().preferences.clone(), color_sets: compose.0.session().color_sets.clone(),
-            font: start.ui_font_family.clone(), scale: start.ui_text_scale,
+            font: start.ui_font_family.clone(), scale: start.ui_text_scale, rounded: own_title_bar && !maximized(),
             if own_title_bar {
                 TitleBar { title: state.window_title(), layout, on_close: move |_| request_close() }
             }

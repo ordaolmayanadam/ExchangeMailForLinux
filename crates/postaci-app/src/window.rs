@@ -95,15 +95,20 @@ fn activation_token(token: Option<String>) -> Option<String> {
     token.filter(|t| !t.trim().is_empty())
 }
 
+/// A window's frame: the desktop's title bar, or the app's own; then the window is transparent, so the page can
+/// round its corners (a desktop draws no frame, so no corners, around a window without its title bar).
+pub fn frame(builder: dioxus::desktop::WindowBuilder, system_title_bar: bool) -> dioxus::desktop::WindowBuilder {
+    builder.with_decorations(system_title_bar).with_transparent(!system_title_bar)
+}
+
 /// The main window as it is made. Always hidden: Dioxus then applies the page's changes at once rather than on the
 /// next animation frame, which a hidden window never gets (WebKit stops them), so a window hidden later (closed to
 /// the tray) would hold up every task of the app, the tray's click among them. The app shows it once its page is
 /// drawn ([`start_visibility`]).
 pub fn main_window(system_title_bar: bool) -> dioxus::desktop::WindowBuilder {
     use dioxus::desktop::LogicalSize;
-    dioxus::desktop::WindowBuilder::new()
+    frame(dioxus::desktop::WindowBuilder::new(), system_title_bar)
         .with_title(postaci_core::app_info::NAME)
-        .with_decorations(system_title_bar)
         .with_visible(false)
         .with_inner_size(LogicalSize::new(1440.0, 900.0))
         .with_min_inner_size(LogicalSize::new(720.0, 480.0))
@@ -153,6 +158,15 @@ pub fn close_action(preferences: &postaci_core::preferences::UserPreferences, tr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_apps_own_frame_is_transparent_around_its_round_corners() {
+        let own = frame(dioxus::desktop::WindowBuilder::new(), false);
+        assert!(!own.window.decorations && own.window.transparent);
+        let system = frame(dioxus::desktop::WindowBuilder::new(), true);
+        assert!(system.window.decorations && !system.window.transparent, "the desktop draws the system title bar's corners");
+        assert!(main_window(false).window.transparent);
+    }
 
     #[test]
     fn the_main_window_is_made_hidden_so_hiding_it_later_does_not_stop_the_app() {

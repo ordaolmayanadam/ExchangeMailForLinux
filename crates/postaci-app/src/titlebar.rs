@@ -18,15 +18,7 @@ pub fn TitleBar(
     on_close: Option<EventHandler<()>>,
     children: Element,
 ) -> Element {
-    let mut maximized = use_signal(|| window().is_maximized());
-    use_wry_event_handler(move |event, _| {
-        if let Event::WindowEvent { event: WindowEvent::Resized(_), .. } = event {
-            let now = window().is_maximized();
-            if now != *maximized.peek() {
-                maximized.set(now);
-            }
-        }
-    });
+    let maximized = use_maximized();
     let buttons = move |side: Vec<WindowButton>| {
         rsx! {
             div { class: "wcs",
@@ -78,6 +70,22 @@ pub fn TitleBar(
             {buttons(layout.right.clone())}
         }
     }
+}
+
+/// Whether this window is maximized, followed as it changes.
+pub fn use_maximized() -> Signal<bool> {
+    let mut maximized = use_signal(|| window().is_maximized());
+    use_wry_event_handler(move |event, _| {
+        if let Event::WindowEvent { window_id, event: WindowEvent::Resized(_), .. } = event
+            && *window_id == window().id()
+        {
+            let now = window().is_maximized();
+            if now != *maximized.peek() {
+                maximized.set(now);
+            }
+        }
+    });
+    maximized
 }
 
 /// Invisible 6 px handles on the window's edges and corners.

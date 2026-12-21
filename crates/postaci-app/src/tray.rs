@@ -348,6 +348,14 @@ mod tests {
     }
 
     #[test]
+    fn the_unread_dot_sits_at_the_bottom_right() {
+        let unread = SYMBOLIC[1].1;
+        assert!(unread.contains(r#"<circle class="ColorScheme-Text" fill="currentColor" cx="13" cy="12" r="2.6"/>"#), "{unread}");
+        // The clear ring around it is centered on it too.
+        assert!(unread.contains("M9.3,12A3.7,3.7 0 1 0 16.7,12A3.7,3.7 0 1 0 9.3,12Z"), "{unread}");
+    }
+
+    #[test]
     fn the_symbolic_icons_are_put_where_the_tray_looks() {
         let cache = std::env::temp_dir().join(format!("postaci-tray-icons-{}", std::process::id()));
         for _ in 0..2 {
