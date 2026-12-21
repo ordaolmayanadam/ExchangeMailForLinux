@@ -64,4 +64,6 @@
   <data name="Settings_LinuxColorSamplePanel" xml:space="preserve"><value>Örnek panel</value></data>
   <data name="Settings_LinuxRestartFailed" xml:space="preserve"><value>Uygulama yeniden başlatılamadı: {0}</value></data>
   <data name="Settings_LinuxRestartDraftFailed" xml:space="preserve"><value>Açık bir iletinin taslağı kaydedilemedi; penceresi açık kaldı.</value></data>
+  <data name="Settings_LinuxTrayUnavailable" xml:space="preserve"><value>Masaüstünüzde sistem tepsisi yok; pencereyi kapatmak Postacı'yı kapatır.</value></data>
+  <data name="Notification_LinuxDemo" xml:space="preserve"><value>(demo)</value></data>
 </root>
