@@ -1,6 +1,7 @@
 //! Event reminders (C# `ReminderWatcher`, `ReminderTiming`): which are due, and how long to snooze them.
 
 pub mod timing;
+pub mod watcher;
 
 use postaci_ews::model::EventReminder;
 
