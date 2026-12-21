@@ -499,6 +499,7 @@ Kullanıcının kendi ekranında, `--demo --demo-incoming=30` ile. Ekran görün
 |---|---|
 | Tepsi simgesi ve menüsü görünüyor; renkli ve tek renkli arasında geçiş anında; okunmamış posta gelince simge değişiyor | bekliyor |
 | Tek renkli simge açık ve koyu Plasma temasında panelin rengini alıyor | bekliyor |
+| `tools/fedora-kur.sh` sonrası görev çubuğunda ve menüde Postacı'nın simgesi | bekliyor (başsız KWin'de pencere `postaci` kaydıyla eşleşti, simge adı `postaci`; kayıt yokken `wayland`) |
 | Kapatma düğmesi pencereyi tepsiye gizliyor, ilk seferki bilgi bildirimi geliyor; bildirime tıklamak pencereyi açıyor | bekliyor |
 | Yeni posta bildirimi geliyor; Okundu yap ve Sil çalışıyor; bildirime tıklamak iletiyi açıyor | bekliyor |
 | Anımsatıcı bildirimi geliyor; Katıl tarayıcıda açıyor, Ertele ve Kapat çalışıyor, Hazırlan toplantıyı takvimde açıyor | bekliyor |

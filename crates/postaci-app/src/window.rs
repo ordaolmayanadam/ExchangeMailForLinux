@@ -87,6 +87,9 @@ pub fn bring_to_front(token: Option<String>) {
     window.set_focus();
 }
 
+/// The app id of the windows (Wayland's `app_id`, X11's class): GTK sends the program name, set to this at start.
+pub const APP_ID: &str = "postaci";
+
 /// The token to hand to the window: none when the desktop gave none (an empty one included).
 fn activation_token(token: Option<String>) -> Option<String> {
     token.filter(|t| !t.trim().is_empty())
@@ -174,6 +177,17 @@ mod tests {
     fn without_a_tray_a_start_for_the_tray_is_minimized() {
         assert_eq!(start_visibility(true, false, true), Visibility::Minimized);
         assert_eq!(start_visibility(true, false, false), Visibility::Shown);
+    }
+
+    #[test]
+    fn the_install_names_the_desktop_entry_and_the_icon_by_the_windows_app_id() {
+        // The desktop finds a Wayland window's icon through the desktop entry named by its app id.
+        let script = include_str!("../../../tools/fedora-kur.sh");
+        assert!(script.contains(&format!("\"$apps_dir/{APP_ID}.desktop\"")), "the entry's file");
+        assert!(script.contains(&format!("\nIcon={APP_ID}\n")), "its icon");
+        assert!(script.contains(&format!("\nStartupWMClass={APP_ID}\n")), "the window it stands for");
+        assert!(script.contains(&format!("crates/postaci-app/assets/icons/{APP_ID}.svg")), "the icon installed");
+        assert!(script.contains(&format!("hicolor/scalable/apps/{APP_ID}.svg")));
     }
 
     #[test]

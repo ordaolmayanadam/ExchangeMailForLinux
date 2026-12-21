@@ -32,7 +32,9 @@ bin_dir="$HOME/.local/bin"
 apps_dir="$HOME/.local/share/applications"
 install -Dm755 "$CARGO_TARGET_DIR/release/postaci" "$bin_dir/postaci"
 
-# Uygulama menüsündeki kayıt. Uygulamanın kendi simgesi henüz yok (Aşama 8); temanın posta simgesi kullanılır.
+# Uygulamanın simgesi (Windows sürümününki) ve menüdeki kaydı. Kaydın adı pencerenin kimliğiyle (Wayland app_id:
+# postaci) aynı; masaüstü görev çubuğundaki simgeyi bu eşleşmeyle bulur.
+install -Dm644 crates/postaci-app/assets/icons/postaci.svg "$HOME/.local/share/icons/hicolor/scalable/apps/postaci.svg"
 mkdir -p "$apps_dir"
 cat > "$apps_dir/postaci.desktop" <<EOF
 [Desktop Entry]
@@ -41,7 +43,8 @@ Name=Postacı
 GenericName=E-posta istemcisi
 Comment=Exchange posta, takvim ve kişiler
 Exec=$bin_dir/postaci
-Icon=internet-mail
+Icon=postaci
+StartupWMClass=postaci
 Terminal=false
 Categories=Network;Email;Office;
 EOF

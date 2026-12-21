@@ -8,6 +8,9 @@ use postaci_app::{window, APP_CSS};
 use postaci_core::preferences::AppTheme;
 
 fn main() {
+    // The windows' app id, which names the desktop entry (and so the icon) the desktop shows for them.
+    #[cfg(target_os = "linux")]
+    gtk::glib::set_prgname(Some(window::APP_ID));
     postaci_app::measure::start();
     window::tune_web_view();
     let args = Args::from_env();
