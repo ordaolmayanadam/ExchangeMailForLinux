@@ -13,6 +13,17 @@ fn main() {
     window::tune_web_view();
     postaci_app::mail::attachments::clear_opened(&postaci_core::paths::cache_dir());
     let args = Args::from_env();
+    // One Postacı per session: a second start shows the running one's window and leaves.
+    #[cfg(target_os = "linux")]
+    if let Some(name) = postaci_app::desktop::instance::name(args.demo) {
+        use postaci_app::desktop::instance::{claim, keep, second_start, Claim, SecondStart};
+        let wake = (second_start(&args) == SecondStart::Activate).then(|| std::env::var("XDG_ACTIVATION_TOKEN").unwrap_or_default());
+        match claim(name, wake) {
+            Claim::First(instance) => keep(instance),
+            Claim::Running => return,
+            Claim::Alone => {}
+        }
+    }
     // With --demo, from a folder of its own.
     let mut preferences = postaci_app::session::settings_store(&args).load_preferences();
     if let Some(language) = &args.demo_language {

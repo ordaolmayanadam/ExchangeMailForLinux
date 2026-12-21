@@ -2,7 +2,18 @@
 //! else `xdg-open`); files are saved and folders picked with the desktop's own dialog (the file chooser portal).
 
 #[cfg(target_os = "linux")]
+pub mod badge;
+#[cfg(target_os = "linux")]
+pub mod instance;
+#[cfg(target_os = "linux")]
 pub mod notify_dbus;
+
+/// The session bus, connected once for the app (the badge); none without one.
+#[cfg(target_os = "linux")]
+pub async fn session_bus() -> Option<&'static zbus::Connection> {
+    static BUS: tokio::sync::OnceCell<Option<zbus::Connection>> = tokio::sync::OnceCell::const_new();
+    BUS.get_or_init(|| async { zbus::Connection::session().await.ok() }).await.as_ref()
+}
 
 use std::path::{Path, PathBuf};
 

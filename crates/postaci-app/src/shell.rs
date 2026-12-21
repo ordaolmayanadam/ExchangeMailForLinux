@@ -100,6 +100,17 @@ pub fn App() -> Element {
         FirstScreen::Login(vm) => Screen::Login(Shared(Arc::new(vm))),
         FirstScreen::Signed(session) => Screen::Signed(Shared(Arc::new(session))),
     });
+    // A second start of the app shows this window, signed in or not.
+    use_hook(|| {
+        #[cfg(target_os = "linux")]
+        if let Some(mut activations) = crate::desktop::instance::current().and_then(|i| i.activations()) {
+            spawn(async move {
+                while let Some(token) = activations.recv().await {
+                    crate::window::bring_to_front(Some(token).filter(|t| !t.is_empty()));
+                }
+            });
+        }
+    });
     // After the first screen: the demo's in-memory changes to the preferences (its sample signature) are not written.
     use_context_provider(|| Shared(Arc::new(PreferenceSaver::start(crate::session::settings_store(&startup.args), startup.live.clone()))));
     rsx! {
@@ -301,6 +312,29 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
         });
         slot
     });
+    // The inbox's unread count goes on the launcher (not the demo's).
+    let badge_mail = mail.clone();
+    let _badge = use_hook(move || {
+        let on = Startup::try_get().is_some_and(|s| !s.args.demo);
+        if on {
+            let mut changes = badge_mail.state().subscribe();
+            spawn(async move {
+                let mut shown = None;
+                loop {
+                    let count = badge_mail.state().read(|s| s.inbox_unread_count()).max(0) as u32;
+                    if shown != Some(count) {
+                        shown = Some(count);
+                        #[cfg(target_os = "linux")]
+                        crate::desktop::badge::set(count).await;
+                    }
+                    if changes.changed().await.is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+        Rc::new(BadgeReset(on))
+    });
     let reply_state = use_model(auto_reply.state());
     let to_inbox = mail.clone();
     let turn_off = auto_reply.clone();
@@ -349,6 +383,20 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
             }
             EditorLayer { calendar: calendar.clone() }
             CardLayer { session: session.clone(), photos: Some(photos.clone()), actions: Some(actions) }
+        }
+    }
+}
+
+/// Signing out (or a refused password) takes the count off the launcher.
+struct BadgeReset(bool);
+
+impl Drop for BadgeReset {
+    fn drop(&mut self) {
+        #[cfg(target_os = "linux")]
+        if self.0
+            && let Ok(runtime) = tokio::runtime::Handle::try_current()
+        {
+            runtime.spawn(crate::desktop::badge::set(0));
         }
     }
 }

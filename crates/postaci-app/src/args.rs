@@ -19,6 +19,8 @@ pub struct Args {
     pub demo_large: bool,
     /// `--measure`: prints start-up, scrolling and memory numbers (see [`crate::measure`]).
     pub measure: bool,
+    /// `--tray`: started at login, the window stays hidden and the app waits in the tray.
+    pub tray: bool,
     /// Every demo answer comes this much later; set by the window tests to have a slow server, not on the command line.
     pub demo_latency: Duration,
 }
@@ -44,6 +46,7 @@ impl Args {
             demo_incoming: value("--demo-incoming").and_then(|s| s.parse::<u64>().ok()).filter(|s| *s > 0).map(Duration::from_secs),
             demo_large: demo && has("--demo-large"),
             measure: has("--measure"),
+            tray: has("--tray"),
             demo_latency: Duration::ZERO,
         }
     }
@@ -108,6 +111,15 @@ mod tests {
         let a = parse("--demo --demo-large --measure");
         assert!(a.demo_large && a.measure);
         assert!(!parse("--demo-large").demo_large); // only with the demo
+    }
+
+    #[test]
+    fn tray_is_read_and_not_passed_on_to_a_restart() {
+        let a = parse("--tray");
+        assert!(a.tray);
+        // A restart opens the window: the user asked for it there.
+        assert!(a.to_args().is_empty());
+        assert!(!Args::parse(parse("--demo --tray").to_args()).tray);
     }
 
     #[test]
