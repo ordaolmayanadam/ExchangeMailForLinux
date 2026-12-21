@@ -542,7 +542,7 @@ Postacı'nın iki paketi var; ikisini de GitHub Actions derler (`.github/workflo
   - linuxdeploy ve GTK eklentisi sabit sürümle indirilir ve SHA-256'ları denetlenir. GTK eklentisi Tauri'nin kopyası: `GDK_BACKEND=x11` koymaz, GIO modüllerini de alır.
   - WebKitGTK'nın yardımcı süreçleri (`WebKitWebProcess`, `WebKitNetworkProcess`, enjekte edilen paket) AppImage'a kopyalanır.
   - Kütüphanedeki derlenmiş yollarını linuxdeploy zaten aynı uzunlukta `././/lib/…` yapıyor; kendi eklentimiz (`linuxdeploy-plugin-postaci.sh`) bunu denetler ve yardımcıların kütüphane yolunu `usr/lib`'e çevirir. AppRun kancası `usr/` klasörüne geçer; WebKit onları orada bulur.
-  - `packaging/appimage/smoke.sh` temiz Fedora 45 ve Ubuntu 24.04 kaplarında (yalnız Xvfb, D-Bus, yazı tipi, Mesa) `--demo` ile açar. Denetlediği: `WebKitWebProcess` AppImage'ın içinden başlıyor, pencere ayakta kalıyor, menü kaydı AppImage'ı gösteriyor ve `--remove-desktop-entry` onu siliyor.
+  - `packaging/appimage/smoke.sh` temiz Fedora 45 ve Ubuntu 24.04 kaplarında `--demo` ile açar. Kaplarda yalnız Xvfb, D-Bus, yazı tipi, Mesa (GLES dahil) ve linuxdeploy'un dışarıda bıraktığı, her masaüstünde bulunan temel kütüphaneler var: X11, fontconfig, FreeType, HarfBuzz, FriBidi. Sınama önce AppImage'ı çıkarıp bulunamayan kütüphaneleri `ldd` ile tek seferde sayar. Denetlediği: `WebKitWebProcess` AppImage'ın içinden başlıyor, pencere ayakta kalıyor, menü kaydı AppImage'ı gösteriyor ve `--remove-desktop-entry` onu siliyor.
 - **AppImage'da çalışırken:** `desktop::appimage`.
   - Yeniden başlatma ve oturum açılışı, geçici bağlama klasörünü değil `APPIMAGE` yolunu başlatır. Bir kez çıkarılmış AppImage'da (`--appimage-extract`) `squashfs-root/AppRun`'ı başlatır.
   - İlk açılışta kullanıcının klasörüne kendi menü kaydını ve simgesini yazar. Kayıt işaretlidir (`X-Postaci-AppImage=true`); RPM'in ya da `tools/fedora-kur.sh`'ın kaydına dokunulmaz. AppImage'ın kendi `usr/share` klasörü kurulu sayılmaz. RPM kurulduktan sonra eski AppImage kaydı silinir.
@@ -561,8 +561,8 @@ target/release/postaci --version
 | Adım | Sonuç |
 |---|---|
 | `packaging/rpm/build.sh` bu makinede (Fedora 45): `%check` geçiyor; paket `/usr/bin/postaci`, menü kaydı, AppStream kaydı, simge ve lisansı içeriyor | geçti (2026-12-21) |
-| Actions: RPM derleniyor, temiz Fedora 45'e kuruluyor, `postaci --version` | bekliyor |
-| Actions: AppImage derleniyor; temiz Fedora 45 ve Ubuntu 24.04'te `smoke.sh` geçiyor | bekliyor |
+| Actions: RPM derleniyor, temiz Fedora 45'e kuruluyor, `postaci --version` | geçti (2026-12-21, ilk koşuda; paket 7 MiB) |
+| Actions: AppImage derleniyor; temiz Fedora 45 ve Ubuntu 24.04'te `smoke.sh` geçiyor | geçti (2026-12-21, altıncı koşuda; paket 84 MiB). Önceki koşularda: linuxdeploy kütüphanedeki yolu zaten çeviriyordu, eklenti ikinci kez çevirmeye kalkıp duruyordu; yardımcıların rpath'i `$ORIGIN`'di; temiz kaplarda AppImage'ın sistemden beklediği HarfBuzz, FriBidi ve GLES yoktu |
 
 ### Aşama 8 kullanıcı denetimi
 
