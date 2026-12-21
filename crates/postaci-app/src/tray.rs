@@ -172,14 +172,20 @@ pub fn subscribe() -> tokio::sync::broadcast::Receiver<TrayClick> {
     clicks().subscribe()
 }
 
-/// Puts the icon in the tray; false when the desktop has none (or refused it).
-pub async fn start(model: TrayModel) -> bool {
+/// Puts the icon in the tray, showing what the app said so far; false when the desktop has none (or refused it).
+pub async fn start(monochrome: bool, demo: bool) -> bool {
+    let model = remember(|m| {
+        m.monochrome = monochrome;
+        m.demo = demo;
+    });
     #[cfg(target_os = "linux")]
     {
         use ksni::TrayMethods;
         match (sni::PostaciTray { model, clicks: clicks().clone() }).spawn().await {
             Ok(handle) => {
                 let _ = TRAY.set(handle);
+                // What changed while the icon was being put up.
+                update(|_| {}).await;
                 return true;
             }
             Err(e) => postaci_core::diagnostics::log("Tray unavailable", tray_error(&e)),
@@ -208,14 +214,25 @@ pub fn is_shown() -> bool {
     false
 }
 
+/// What the tray shows now, kept also before the icon is up (and while there is none).
+static LATEST: std::sync::Mutex<TrayModel> = std::sync::Mutex::new(TrayModel { signed_in: false, unread: 0, monochrome: false, demo: false });
+
+/// Applies `change` to what the tray shows; the model after it.
+fn remember(change: impl FnOnce(&mut TrayModel)) -> TrayModel {
+    let mut latest = LATEST.lock().unwrap_or_else(|e| e.into_inner());
+    change(&mut latest);
+    latest.clone()
+}
+
 /// Changes what the tray shows.
 pub async fn update(change: impl FnOnce(&mut TrayModel) + Send) {
+    let model = remember(change);
     #[cfg(target_os = "linux")]
     if let Some(handle) = TRAY.get() {
-        handle.update(|tray| change(&mut tray.model)).await;
+        handle.update(move |tray| tray.model = model).await;
     }
     #[cfg(not(target_os = "linux"))]
-    let _ = change;
+    let _ = model;
 }
 
 /// Takes the icon away (quitting, or before a restart: the new start puts its own).
@@ -275,6 +292,18 @@ mod tests {
         assert_eq!(entries(&signed_in), menu(true));
         let commands: Vec<TrayCommand> = signed_in.menu().into_iter().filter_map(|e| match e { TrayEntry::Item { command, .. } => Some(command), _ => None }).collect();
         assert_eq!(commands, [TrayCommand::Show, TrayCommand::NewMail, TrayCommand::CheckMail, TrayCommand::Exit]);
+    }
+
+    #[test]
+    fn what_changes_before_the_icon_is_up_is_kept() {
+        // The signed-in session can say so before the tray has taken the icon.
+        let m = remember(|m| {
+            m.signed_in = true;
+            m.unread = 3;
+        });
+        assert!(m.signed_in && m.unread == 3);
+        let m = remember(|m| m.monochrome = true);
+        assert!(m.signed_in && m.unread == 3 && m.monochrome);
     }
 
     #[test]

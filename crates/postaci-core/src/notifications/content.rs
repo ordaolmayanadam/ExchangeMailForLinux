@@ -171,7 +171,7 @@ pub fn reminder(due: &DueReminder, attendance: Option<&str>, now: Time, zone: Zo
     if r.is_calendar {
         actions.push((ActionKey::Prepare, text(S::Reminder_Prepare).to_owned()));
     }
-    let notice = Notice { title: subject(&r.subject), body, actions, urgency: Urgency::Critical, category: None };
+    let notice = Notice { title: subject(&r.subject), body, actions, urgency: Urgency::Critical, category: Some("x-postaci.reminder") };
     mark_demo(notice, demo)
 }
 
@@ -284,6 +284,7 @@ mod tests {
         assert_eq!(n.body, ["12 dk sonra · 10:00 – 10:30 · Jitsi", "5 kabul, 1 reddetti"]);
         assert_eq!(labels(&n), ["Katıl", "Ertele", "Kapat", "Hazırlık"]);
         assert_eq!(n.urgency, Urgency::Critical);
+        assert_eq!(n.category, Some("x-postaci.reminder"));
         // No meeting address: no Join. A task: no Prepare, no "how long".
         let n = reminder(&due(true, None, at(2, 10, 0)), None, now, zone(), false);
         assert_eq!(labels(&n), ["Ertele", "Kapat", "Hazırlık"]);

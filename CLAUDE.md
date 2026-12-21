@@ -114,11 +114,11 @@ cargo test --workspace --all-targets
 cargo clippy --workspace --all-targets -- -D warnings
 cargo run -p postaci-app --release -- --demo                 # örnek posta kutusu
 cargo run -p postaci-app --release                           # gerçek hesap (kullanıcı açar)
-cargo run -q -p postaci-app --example contacts_probe         # 12 denetim
-cargo run -q -p postaci-app --example calendar_probe         # 21 denetim
-cargo run -q -p postaci-app --example compose_probe          # 14 denetim
-cargo run -q -p postaci-app --example editor_probe
-cargo run -q -p postaci-app --example settings_probe         # 12 denetim; kendi geçici ayar klasörüyle
+dbus-run-session -- cargo run -q -p postaci-app --example contacts_probe         # 12 denetim
+dbus-run-session -- cargo run -q -p postaci-app --example calendar_probe         # 21 denetim
+dbus-run-session -- cargo run -q -p postaci-app --example compose_probe          # 14 denetim
+dbus-run-session -- cargo run -q -p postaci-app --example editor_probe
+dbus-run-session -- cargo run -q -p postaci-app --example settings_probe         # 12 denetim; kendi geçici ayar klasörüyle
 dbus-run-session -- cargo run -q -p postaci-app --example desktop_probe   # 12 denetim; sahte bildirim sunucusu ve tepsi
 cargo run -q -p postaci-app --example preview -- contacts light out.html   # sayfayı durağan HTML'e çizer
 cargo run -q -p postaci-app --example preview -- settings dark out.html fonts   # Ayarlar'ın bir bölümü

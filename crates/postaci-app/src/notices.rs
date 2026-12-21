@@ -81,6 +81,21 @@ pub struct NoticeSession {
     center: NotificationCenter,
     reminders: ReminderWatcher,
     tasks: Vec<JoinHandle<()>>,
+    /// Its place in [`OPEN`].
+    number: u64,
+}
+
+/// The centers of the sessions running now, so quitting and restarting (which end the process without dropping
+/// them) can take their notices off the screen.
+static OPEN: std::sync::Mutex<Vec<(u64, NotificationCenter)>> = std::sync::Mutex::new(Vec::new());
+
+/// Takes every session's notices off the screen (before the process ends: a reminder left there would come back
+/// from the next start a second time).
+pub async fn close_open_notices() {
+    let centers: Vec<NotificationCenter> = OPEN.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|(_, c)| c.clone()).collect();
+    for center in centers {
+        center.close_all().await;
+    }
 }
 
 impl NoticeSession {
@@ -142,7 +157,15 @@ impl NoticeSession {
                 }
             }
         }));
-        (NoticeSession { center, reminders, tasks }, received)
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let number = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        OPEN.lock().unwrap_or_else(|e| e.into_inner()).push((number, center.clone()));
+        (NoticeSession { center, reminders, tasks, number }, received)
+    }
+
+    /// Takes the session's notices off the screen.
+    pub async fn close_notices(&self) {
+        self.center.close_all().await;
     }
 
     pub fn reminders(&self) -> &ReminderWatcher {
@@ -152,6 +175,7 @@ impl NoticeSession {
 
 impl Drop for NoticeSession {
     fn drop(&mut self) {
+        OPEN.lock().unwrap_or_else(|e| e.into_inner()).retain(|(n, _)| *n != self.number);
         for task in &self.tasks {
             task.abort();
         }
@@ -296,6 +320,16 @@ mod tests {
         s.notifier_tx.send(action(1, ActionKey::Default)).unwrap();
         let got = tokio::time::timeout(Duration::from_secs(5), s.commands.recv()).await.unwrap().unwrap();
         assert_eq!(got, Activation { command: NoticeCommand::OpenMessage("N1".into()), token: Some("tok".into()) });
+    }
+
+    #[tokio::test]
+    async fn quitting_takes_the_notices_off_the_screen() {
+        // The process ends without dropping the session: a reminder left on screen would come back twice.
+        let s = setup();
+        s.mail_tx.send(MailEvent::NewMailArrived(vec![arrived("N1")])).unwrap();
+        until(|| s.notifier.shown.lock().unwrap().len() == 1).await;
+        s.notices.as_ref().unwrap().close_notices().await;
+        assert_eq!(*s.notifier.closed.lock().unwrap(), [1]);
     }
 
     #[tokio::test(start_paused = true)]

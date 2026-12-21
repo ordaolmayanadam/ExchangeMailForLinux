@@ -17,7 +17,7 @@ use crate::session::{first_screen, login_after_refusal, FirstScreen};
 use crate::shortcuts::{self, Command, KeyPress, Page, Pane};
 use crate::theme::{use_system_dark, LiveTheme, SystemDark};
 use crate::titlebar::{ResizeEdges, TitleBar};
-use crate::tray::{TrayCommand, TrayModel};
+use crate::tray::TrayCommand;
 use crate::window::{ButtonLayout, CloseAction, Visibility};
 use dioxus::desktop::{use_wry_event_handler, window, WindowCloseBehaviour};
 use dioxus::prelude::*;
@@ -145,8 +145,12 @@ pub fn App() -> Element {
                     let mut changes = vm.state().subscribe();
                     spawn(async move {
                         while changes.changed().await.is_ok() {
-                            if vm.state().read(|s| s.has_error()) {
+                            let (failed, connected) = vm.state().read(|s| (s.has_error(), s.is_connected));
+                            if failed {
                                 crate::window::bring_to_front(None);
+                            }
+                            // Either way its work is done (and the sign-in page's model can go).
+                            if failed || connected {
                                 break;
                             }
                         }
@@ -160,9 +164,9 @@ pub fn App() -> Element {
     use_hook(move || {
         if startup.tray_host {
             let live = startup.live.clone();
-            let model = TrayModel { monochrome: live.read(|p| p.monochrome_tray_icon), demo: startup.args.demo, ..TrayModel::default() };
+            let (monochrome, demo) = (live.read(|p| p.monochrome_tray_icon), startup.args.demo);
             spawn(async move {
-                if !crate::tray::start(model).await {
+                if !crate::tray::start(monochrome, demo).await {
                     // Hidden for a tray that refused the icon: nothing else could show the window.
                     if !window().is_visible() {
                         crate::window::bring_to_front(None);
@@ -256,10 +260,20 @@ fn decide_close() {
         }
         CloseAction::Quit => {
             window().set_close_behavior(WindowCloseBehaviour::WindowCloses);
-            // The icon goes with the window, also while compose windows keep the program running.
-            if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-                runtime.spawn(crate::tray::remove());
-            }
+            // The name and the icon go with the window, also while compose windows keep the program running.
+            crate::window::close_for_good(
+                || {
+                    #[cfg(target_os = "linux")]
+                    if let Some(instance) = crate::desktop::instance::current() {
+                        instance.release();
+                    }
+                },
+                || {
+                    if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+                        runtime.spawn(crate::tray::remove());
+                    }
+                },
+            );
         }
     }
 }
@@ -276,6 +290,7 @@ async fn quit(saver: &PreferenceSaver) {
         return;
     }
     crate::tray::remove().await;
+    crate::notices::close_open_notices().await;
     std::process::exit(0);
 }
 

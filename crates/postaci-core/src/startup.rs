@@ -29,7 +29,7 @@ pub fn desktop_file(exe: &Path) -> String {
 }
 
 /// An `Exec` argument: quoted when it has a reserved character, `"`, `` ` ``, `$` and `\` escaped inside the quotes;
-/// `%` doubled (a field code otherwise).
+/// `%` doubled (a field code otherwise). The value's string escapes come first, so every backslash is written twice.
 fn exec_argument(arg: &str) -> String {
     let arg = arg.replace('%', "%%");
     let reserved = |c: char| c.is_whitespace() || "\"'\\><~|&;$*?#()`".contains(c);
@@ -44,7 +44,7 @@ fn exec_argument(arg: &str) -> String {
         quoted.push(c);
     }
     quoted.push('"');
-    quoted
+    quoted.replace('\\', "\\\\")
 }
 
 /// The state an autostart file (none: no file) gives.
@@ -81,7 +81,10 @@ mod tests {
         assert_eq!(state(Some(&file)), StartupState::Enabled);
         // A path with a space or a reserved character is quoted as the desktop entry rules say.
         let odd = desktop_file(Path::new("/opt/Posta Cı/$bin/postaci"));
-        assert!(odd.contains(r#"Exec="/opt/Posta Cı/\$bin/postaci" --tray"#), "{odd}");
+        // The value's own backslash escapes come first (`\\` is one backslash), then the quoting's: `\\$` in the file.
+        assert!(odd.contains(r#"Exec="/opt/Posta Cı/\\$bin/postaci" --tray"#), "{odd}");
+        let slash = desktop_file(Path::new("/opt/a b\\c/postaci"));
+        assert!(slash.contains(r#"Exec="/opt/a b\\\\c/postaci" --tray"#), "{slash}");
         assert!(desktop_file(Path::new("/opt/100%/postaci")).contains("Exec=/opt/100%%/postaci --tray"));
     }
 

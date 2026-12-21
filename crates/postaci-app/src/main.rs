@@ -10,19 +10,33 @@ use postaci_core::preferences::AppTheme;
 fn main() {
     postaci_app::measure::start();
     window::tune_web_view();
-    postaci_app::mail::attachments::clear_opened(&postaci_core::paths::cache_dir());
     let args = Args::from_env();
-    // One Postacı per session: a second start shows the running one's window and leaves.
+    let clear_opened = || postaci_app::mail::attachments::clear_opened(&postaci_core::paths::cache_dir());
+    // One Postacı per session: a second start shows the running one's window and leaves, before clearing anything
+    // the running one may still use.
     #[cfg(target_os = "linux")]
-    if let Some(name) = postaci_app::desktop::instance::name(args.demo) {
-        use postaci_app::desktop::instance::{claim, keep, second_start, Claim, SecondStart};
-        let wake = (second_start(&args) == SecondStart::Activate).then(|| std::env::var("XDG_ACTIVATION_TOKEN").unwrap_or_default());
-        match claim(name, wake) {
-            Claim::First(instance) => keep(instance),
-            Claim::Running => return,
-            Claim::Alone => {}
+    {
+        use postaci_app::desktop::instance::{claim, go_on_then, keep, name, second_start, Claim, SecondStart};
+        let go_on = || match name(args.demo) {
+            Some(name) => {
+                let wake = (second_start(&args) == SecondStart::Activate).then(|| std::env::var("XDG_ACTIVATION_TOKEN").unwrap_or_default());
+                match claim(name, wake) {
+                    Claim::First(instance) => {
+                        keep(instance);
+                        true
+                    }
+                    Claim::Running => false,
+                    Claim::Alone => true,
+                }
+            }
+            None => true,
+        };
+        if !go_on_then(go_on, clear_opened) {
+            return;
         }
     }
+    #[cfg(not(target_os = "linux"))]
+    clear_opened();
     // With --demo, from a folder of its own.
     let mut preferences = postaci_app::session::settings_store(&args).load_preferences();
     if let Some(language) = &args.demo_language {

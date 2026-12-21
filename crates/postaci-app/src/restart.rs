@@ -30,8 +30,9 @@ pub async fn restart(saver: &PreferenceSaver, args: &Args) -> Result<(), String>
     if !crate::compose::window::close_all(true).await {
         return Err(failed(&text(S::Settings_LinuxRestartDraftFailed)));
     }
-    // The new start puts its own icon in the tray (C# `RemoveTrayIcon`).
+    // The new start puts its own icon in the tray (C# `RemoveTrayIcon`) and shows its own notices.
     crate::tray::remove().await;
+    crate::notices::close_open_notices().await;
     let exe = std::fs::read_link("/proc/self/exe").or_else(|_| std::env::current_exe()).map_err(|e| failed(&e))?;
     let release = || {
         #[cfg(target_os = "linux")]

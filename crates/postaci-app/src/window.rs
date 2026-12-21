@@ -115,6 +115,14 @@ pub fn start_visibility(for_tray: bool, tray: bool, can_auto_connect: bool) -> V
     }
 }
 
+/// Closing the main window for good (not to the tray): what made it reachable goes with it, the app's name on the
+/// session bus and the tray icon. Compose windows may keep the process running; a later start then opens a window of
+/// its own rather than waking this one, whose page is gone.
+pub fn close_for_good(release_name: impl FnOnce(), remove_icon: impl FnOnce()) {
+    release_name();
+    remove_icon();
+}
+
 /// What closing the main window does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CloseAction {
@@ -155,6 +163,13 @@ mod tests {
     fn without_a_tray_a_start_for_the_tray_is_minimized() {
         assert_eq!(start_visibility(true, false, true), Visibility::Minimized);
         assert_eq!(start_visibility(true, false, false), Visibility::Shown);
+    }
+
+    #[test]
+    fn closing_for_good_lets_go_of_the_name_and_the_icon() {
+        let gone = std::cell::RefCell::new(Vec::new());
+        close_for_good(|| gone.borrow_mut().push("name"), || gone.borrow_mut().push("icon"));
+        assert_eq!(*gone.borrow(), ["name", "icon"]);
     }
 
     #[test]

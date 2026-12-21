@@ -92,6 +92,16 @@ trait RunningApp {
 
 /// Claims `name` on the session bus; when another start has it and `wake` is given, asks it to show its window with
 /// that activation token. The bus is served on a thread of its own, as the window's runtime starts only later.
+/// A start: `claim` says whether it goes on (false: another Postacı runs and was woken), and only then `then` runs
+/// (clearing what the running app may still use, such as the attachments it opened). True when the start goes on.
+pub fn go_on_then(claim: impl FnOnce() -> bool, then: impl FnOnce()) -> bool {
+    let go_on = claim();
+    if go_on {
+        then();
+    }
+    go_on
+}
+
 pub fn claim(name: &'static str, wake: Option<String>) -> Claim {
     let (answer, answered) = std::sync::mpsc::channel();
     let started = std::thread::Builder::new().name("postaci-instance".into()).spawn(move || {
@@ -174,6 +184,15 @@ mod tests {
         assert!(runtime.block_on(async { tokio::time::timeout(Duration::from_millis(300), activations.recv()).await }).is_err());
         first.release();
         assert!(matches!(claim(name, None), Claim::First(_)), "a restart finds the name free");
+    }
+
+    #[test]
+    fn a_second_start_clears_nothing_of_the_running_app() {
+        let cleared = std::cell::Cell::new(false);
+        assert!(!go_on_then(|| false, || cleared.set(true)));
+        assert!(!cleared.get(), "the running app's opened attachments stay");
+        assert!(go_on_then(|| true, || cleared.set(true)));
+        assert!(cleared.get());
     }
 
     #[test]
