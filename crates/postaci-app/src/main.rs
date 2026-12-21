@@ -1,6 +1,5 @@
 //! `postaci`: opens the main window. `--demo` and its options: see [`postaci_app::args`].
 
-use dioxus::desktop::Config;
 use postaci_app::args::Args;
 use postaci_app::mail::protocol;
 use postaci_app::shell::{App, Startup};
@@ -54,7 +53,7 @@ fn main() {
     let system_title_bar = preferences.system_title_bar;
     let tray_host = postaci_app::tray::host_available();
     Startup::set(Startup::new(args, preferences, window::button_layout()).with_tray_host(tray_host));
-    let config = Config::new()
+    let config = window::web_config()
         // Made hidden; the app shows it once its page is drawn, unless it starts in the tray.
         .with_window(window::main_window(system_title_bar))
         .with_menu(None)

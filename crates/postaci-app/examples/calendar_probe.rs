@@ -3,7 +3,7 @@
 //! reading pane. Prints one line per check and exits with 0 when all pass. Needs a display (WSLg).
 //! `cargo run -q -p postaci-app --example calendar_probe`
 
-use dioxus::desktop::{Config, LogicalSize, WindowBuilder};
+use dioxus::desktop::{LogicalSize, WindowBuilder};
 use dioxus::prelude::*;
 use postaci_app::args::Args;
 use postaci_app::mail::protocol;
@@ -24,7 +24,7 @@ fn main() {
     preferences.calendar_detail_pane_width = 0;
     postaci_app::session::apply_locale(&preferences.language);
     Startup::set(Startup::new(args, preferences, postaci_app::window::button_layout()));
-    let config = Config::new()
+    let config = postaci_app::window::web_config()
         .with_window(WindowBuilder::new().with_title("calendar probe").with_inner_size(LogicalSize::new(1440.0, 900.0)))
         .with_menu(None)
         .with_custom_head(format!("<style>{}{}</style>", postaci_app::font::font_face_css(), postaci_app::APP_CSS))

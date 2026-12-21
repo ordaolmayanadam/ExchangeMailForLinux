@@ -6,7 +6,7 @@
 //! `dbus-run-session -- cargo run -q -p postaci-app --example desktop_probe`
 //! Prints one line per check and exits with 0 when all pass.
 
-use dioxus::desktop::{Config, LogicalSize};
+use dioxus::desktop::LogicalSize;
 use dioxus::prelude::*;
 use postaci_app::args::Args;
 use postaci_app::mail::protocol;
@@ -39,6 +39,9 @@ struct Desk {
 
 static DESK: OnceLock<Arc<Desk>> = OnceLock::new();
 static BUS: OnceLock<zbus::Connection> = OnceLock::new();
+/// `GDK_BACKEND` and `WEBKIT_DISABLE_DMABUF_RENDERER` as the probe started with them.
+static START_ENV: OnceLock<[Option<String>; 2]> = OnceLock::new();
+const START_KEYS: [&str; 2] = ["GDK_BACKEND", "WEBKIT_DISABLE_DMABUF_RENDERER"];
 
 fn desk() -> &'static Desk {
     DESK.get().expect("the fake desktop is up")
@@ -157,6 +160,7 @@ fn main() {
     // SAFETY: before any other thread runs; every path the app uses is read from here on.
     unsafe { std::env::set_var("POSTACI_HOME", &home) };
     postaci_app::window::tune_web_view();
+    START_ENV.set(START_KEYS.map(|k| std::env::var(k).ok())).unwrap();
     fake_desktop();
     let args = Args {
         demo: true,
@@ -171,7 +175,7 @@ fn main() {
     postaci_app::session::apply_locale(&preferences.language);
     let tray = postaci_app::tray::host_available();
     Startup::set(Startup::new(args, preferences, postaci_app::window::button_layout()).with_tray_host(tray));
-    let config = Config::new()
+    let config = postaci_app::window::web_config()
         // The app's own window, as `main` makes it (hidden until the app shows it).
         .with_window(postaci_app::window::main_window(false).with_title("desktop probe").with_inner_size(LogicalSize::new(1280.0, 860.0)))
         .with_menu(None)
@@ -279,6 +283,12 @@ async fn tray_item() -> Option<zbus::Proxy<'static>> {
 
 async fn run() -> bool {
     let mut all = true;
+
+    // The app stays on Wayland and leaves its environment as it found it: what it starts (itself again on a restart,
+    // the browser) inherits it, and dioxus' own default puts `GDK_BACKEND=x11` there.
+    let now = START_KEYS.map(|k| std::env::var(k).ok());
+    let before = START_ENV.get().unwrap();
+    all &= report("the_environment_is_left_alone", &now == before, &format!("{before:?} -> {now:?}"));
     if !report("the_mail_page_opens", wait_js("return !!document.querySelector('.mail-page .it');", Duration::from_secs(15)).await, "") {
         return false;
     }
@@ -370,7 +380,7 @@ async fn run() -> bool {
         ),
         None => (String::new(), String::new()),
     };
-    let file = std::path::Path::new(&theme).join("hicolor/scalable/status").join(format!("{name}.svg"));
+    let file = std::path::Path::new(&theme).join("hicolor/22x22/status").join(format!("{name}.svg"));
     // The demo has unread mail: the envelope with its dot.
     all &= report("the_tray_icon_is_symbolic", name == "postacitray-unread-symbolic" && file.is_file(), &format!("{name} in {theme}"));
 
@@ -384,6 +394,15 @@ async fn run() -> bool {
     )
     .await;
     all &= report("the_window_buttons_take_no_focus", unfocusable, "");
+
+    // The window's corners are round, and square while it is maximized.
+    let radius = "return getComputedStyle(document.querySelector('.win')).borderTopLeftRadius";
+    let round = wait_js(&format!("{radius} === '8px';"), Duration::from_secs(5)).await;
+    dioxus::desktop::window().set_maximized(true);
+    let square = wait_js(&format!("{radius} === '0px';"), Duration::from_secs(5)).await;
+    dioxus::desktop::window().set_maximized(false);
+    let round_again = wait_js(&format!("{radius} === '8px';"), Duration::from_secs(5)).await;
+    all &= report("the_window_corners_are_round_unless_maximized", round && square && round_again, &format!("{round} {square} {round_again}"));
 
     // Closing the window hides it in the tray, the first time with a notice.
     let before = sent_count();

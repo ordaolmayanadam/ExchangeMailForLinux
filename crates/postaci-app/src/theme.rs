@@ -57,6 +57,9 @@ pub fn ThemeRoot(
     /// The "Boyut" of the interface font, in percent: every text size but the title bar's grows with it.
     #[props(default = 100)]
     scale: u32,
+    /// Round corners: the app's own title bar, not maximized.
+    #[props(default)]
+    rounded: bool,
     children: Element,
 ) -> Element {
     let variables = format!(
@@ -68,7 +71,12 @@ pub fn ThemeRoot(
         f64::from(scale) / 100.0
     );
     let scheme = if dark { "dark" } else { "light" };
-    let class = if transparent { "win" } else { "win solid" };
+    let class = match (transparent, rounded) {
+        (true, false) => "win",
+        (false, false) => "win solid",
+        (true, true) => "win round",
+        (false, true) => "win solid round",
+    };
     rsx! {
         div { class, "data-m": scheme, style: "{variables} color-scheme: {scheme};", {children} }
     }
@@ -78,13 +86,20 @@ pub fn ThemeRoot(
 /// the panels at once; the interface font and size as the app started (they need a restart, as on Windows), so they
 /// come as properties.
 #[component]
-pub fn LiveTheme(preferences: Model<UserPreferences>, color_sets: ColorSetLibrary, font: String, scale: u32, children: Element) -> Element {
+pub fn LiveTheme(
+    preferences: Model<UserPreferences>,
+    color_sets: ColorSetLibrary,
+    font: String,
+    scale: u32,
+    #[props(default)] rounded: bool,
+    children: Element,
+) -> Element {
     let prefs = use_model(&preferences);
     let library = use_model(color_sets.state());
     let system_dark = try_use_context::<SystemDark>().map(|d| (d.0)()).unwrap_or(false);
     rsx! {
         ThemeRoot { palette: library.current.clone(), dark: is_dark(prefs.theme, system_dark),
-            transparent: prefs.transparent_panels, font, scale, {children} }
+            transparent: prefs.transparent_panels, font, scale, rounded, {children} }
     }
 }
 

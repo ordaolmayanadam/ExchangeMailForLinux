@@ -119,7 +119,7 @@ dbus-run-session -- cargo run -q -p postaci-app --example calendar_probe        
 dbus-run-session -- cargo run -q -p postaci-app --example compose_probe          # 14 denetim
 dbus-run-session -- cargo run -q -p postaci-app --example editor_probe
 dbus-run-session -- cargo run -q -p postaci-app --example settings_probe         # 12 denetim; kendi geçici ayar klasörüyle
-dbus-run-session -- cargo run -q -p postaci-app --example desktop_probe   # 14 denetim; sahte bildirim sunucusu ve tepsi
+dbus-run-session -- cargo run -q -p postaci-app --example desktop_probe   # 16 denetim; sahte bildirim sunucusu ve tepsi
 cargo run -q -p postaci-app --example preview -- contacts light out.html   # sayfayı durağan HTML'e çizer
 cargo run -q -p postaci-app --example preview -- settings dark out.html fonts   # Ayarlar'ın bir bölümü
 cargo run -p postaci-ews --example ews-check --release       # gerçek sunucu, yalnız okuma (kullanıcı çalıştırır)
@@ -130,4 +130,4 @@ cargo run -p postaci-ews --example ews-check --release       # gerçek sunucu, y
 - **Özel veri yolu:** pencere sınamaları `dbus-run-session --` altında koşturulur; demo'nun bildirimleri ve tepsi simgesi kullanıcının masaüstüne çıkmaz. Çıktı boruya değil dosyaya yönlendirilir (`> out.txt`): özel veri yolunun başlattığı hizmetler boruyu açık tutar, `$(...)` takılır.
 - **Başsız pencere:** sınamalar kullanıcının ekranını kullanmadan başsız bir KWin'de koşturulabilir: `kwin_wayland --virtual --no-lockscreen --socket wayland-postaci-probe --width 1440 --height 900` arka planda, sınama `WAYLAND_DISPLAY=wayland-postaci-probe GDK_BACKEND=wayland` ile. Bu KWin ekran yakalamayı desteklemez; önizleme HTML'leri gerekirse geçici profilli başsız Chrome'la PNG'ye çevrilir.
 - **`tools/wsl-*.sh`:** yalnız eski Windows/WSL ortamı içindi; bu makinede gerekmez.
-- **WebKit DMA-BUF:** uygulama DMA-BUF çizimini yalnız WSL'de kendiliğinden kapatır.
+- **WebKit DMA-BUF:** uygulama DMA-BUF çizimini yalnız WSL'de kendiliğinden kapatır. Her pencerenin ayarı `window::web_config()` ile başlar: dioxus'un varsayılanı Wayland'de ortama `GDK_BACKEND=x11` yazıyor ve uygulamanın başlattığı her şey (yeniden başlatma dahil) XWayland'de açılıyordu.

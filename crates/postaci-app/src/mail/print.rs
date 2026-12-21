@@ -2,7 +2,7 @@
 //! printing shows, in a window that never shows. Its frame prints itself: WebKitGTK then prints that frame alone, in
 //! the desktop's print dialog (where it can also be saved as a PDF), and the window closes when the dialog does.
 
-use dioxus::desktop::{window, Config, LogicalSize, WindowBuilder, WindowCloseBehaviour};
+use dioxus::desktop::{window, LogicalSize, WindowBuilder, WindowCloseBehaviour};
 use dioxus::prelude::*;
 
 /// The frame's `sandbox`: still no script (the message's own cannot run), but the page may reach the frame to ask it
@@ -11,7 +11,7 @@ pub const PRINT_SANDBOX: &str = "allow-same-origin allow-modals";
 
 /// Opens the printout of `document` (the body as the core's `prepare` made it).
 pub fn open(document: String) {
-    let config = Config::new()
+    let config = crate::window::web_config()
         .with_window(WindowBuilder::new().with_title(postaci_core::app_info::NAME).with_visible(false).with_inner_size(LogicalSize::new(800.0, 1000.0)))
         .with_menu(None)
         .with_disable_context_menu(true)

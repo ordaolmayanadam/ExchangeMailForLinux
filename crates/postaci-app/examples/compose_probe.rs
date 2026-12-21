@@ -7,7 +7,7 @@
 //! `GDK_BACKEND=x11 POSTACI_XKEYS=~/.cache/postaci-target/xkeys cargo run -q -p postaci-app --example compose_probe -- keys`.
 //! The frame's document is out of the page's reach (its origin is opaque): its HTML is asked for as the bridge does.
 
-use dioxus::desktop::{Config, LogicalSize, WindowBuilder};
+use dioxus::desktop::{LogicalSize, WindowBuilder};
 use dioxus::prelude::*;
 use postaci_app::compose::window::ComposeApp;
 use postaci_app::pages::Shared;
@@ -28,7 +28,7 @@ fn main() {
     postaci_core::format::set_culture(culture);
     // The compose window's own settings (closing through its question), on a model only made to read them.
     let config = if mode() == "window" {
-        Config::new()
+        postaci_app::window::web_config()
             .with_window(WindowBuilder::new().with_title("compose probe").with_inner_size(LogicalSize::new(400.0, 300.0)))
             .with_menu(None)
     } else {

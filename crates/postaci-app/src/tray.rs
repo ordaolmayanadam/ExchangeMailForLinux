@@ -51,22 +51,35 @@ const COLORED_UNREAD: &[(i32, &[u8])] = &[
     (48, include_bytes!("../assets/tray/postaci-unread-48.argb")),
     (64, include_bytes!("../assets/tray/postaci-unread-64.argb")),
 ];
-/// The Windows version's monochrome envelope (`assets/icon/make_tray.ps1`) as symbolic icons, which the panel draws
-/// in its own color: by the style KDE replaces, by the `-symbolic` name GNOME.
-const SYMBOLIC: [(&str, &str); 2] = [
-    ("postacitray-symbolic", include_str!("../assets/tray/postacitray-symbolic.svg")),
-    ("postacitray-unread-symbolic", include_str!("../assets/tray/postacitray-unread-symbolic.svg")),
+/// The monochrome envelope as symbolic icons, which the panel draws in its own color: by the style KDE replaces, by
+/// the `-symbolic` name GNOME. Drawn to the desktop's tray standard by `tools/tray-symbolic.py`: the name, then the
+/// drawing at 22 px and at 16 px.
+const SYMBOLIC: [(&str, &str, &str); 2] = [
+    (
+        "postacitray-symbolic",
+        include_str!("../assets/tray/22/postacitray-symbolic.svg"),
+        include_str!("../assets/tray/16/postacitray-symbolic.svg"),
+    ),
+    (
+        "postacitray-unread-symbolic",
+        include_str!("../assets/tray/22/postacitray-unread-symbolic.svg"),
+        include_str!("../assets/tray/16/postacitray-unread-symbolic.svg"),
+    ),
 ];
 
 /// Puts the symbolic icons in an icon folder under `cache` for the tray to find (its `IconThemePath`); that folder.
+/// They go in hicolor's folders for their size and for twice it (a panel at 2x looks in those first), the 22 px
+/// drawing also in the scalable one, for a panel of another size.
 pub fn put_symbolic_icons(cache: &std::path::Path) -> std::io::Result<std::path::PathBuf> {
     let theme = cache.join("icons");
-    let folder = theme.join("hicolor/scalable/status");
-    std::fs::create_dir_all(&folder)?;
-    for (name, svg) in SYMBOLIC {
-        let file = folder.join(format!("{name}.svg"));
-        if std::fs::read_to_string(&file).ok().as_deref() != Some(svg) {
-            std::fs::write(&file, svg)?;
+    for (name, at22, at16) in SYMBOLIC {
+        for (folder, svg) in [("22x22", at22), ("22x22@2", at22), ("scalable", at22), ("16x16", at16), ("16x16@2", at16)] {
+            let folder = theme.join("hicolor").join(folder).join("status");
+            std::fs::create_dir_all(&folder)?;
+            let file = folder.join(format!("{name}.svg"));
+            if std::fs::read_to_string(&file).ok().as_deref() != Some(svg) {
+                std::fs::write(&file, svg)?;
+            }
         }
     }
     Ok(theme)
@@ -336,22 +349,42 @@ mod tests {
         assert!(m.signed_in && m.unread == 3 && m.monochrome);
     }
 
+    /// Each drawing of each symbolic icon: its name, its size and the SVG.
+    fn drawings() -> Vec<(&'static str, u32, &'static str)> {
+        SYMBOLIC.iter().flat_map(|(name, at22, at16)| [(*name, 22, *at22), (*name, 16, *at16)]).collect()
+    }
+
     #[test]
     fn the_symbolic_icons_take_the_panels_color() {
-        for (name, svg) in SYMBOLIC {
+        for (name, size, svg) in drawings() {
             assert!(name.ends_with("-symbolic"), "GNOME recolors by the name");
-            assert!(svg.contains(r#"<style id="current-color-scheme" type="text/css">.ColorScheme-Text{"#), "KDE recolors by the style: {name}");
+            assert!(svg.contains(&format!(r#"viewBox="0 0 {size} {size}""#)), "drawn at {size} px: {name}");
+            assert!(svg.contains(r#"<style id="current-color-scheme" type="text/css">.ColorScheme-Text { color:"#), "KDE recolors by the style: {name}");
             assert!(!svg.contains("stroke"), "GTK paints a symbolic icon's shapes filled: {name}");
-            assert_eq!(svg.replace("url(#", "").matches('#').count(), 1, "one color, the style's: {name}");
+            assert!(!svg.contains("clip") && !svg.contains("mask"), "Qt's SVG renderer drew a clip path's shape as a black square: {name}");
+            // Every color is in the style, and every shape takes its class's.
+            let style = &svg[svg.find("<style").unwrap()..svg.find("</style>").unwrap()];
+            assert_eq!(svg.matches('#').count(), style.matches('#').count(), "{name} at {size}");
             assert_eq!(svg.matches("fill=\"").count(), svg.matches("fill=\"currentColor\"").count(), "{name}");
+            assert_eq!(svg.matches("class=\"ColorScheme-").count(), svg.matches("fill=\"currentColor\"").count(), "{name}");
         }
+    }
+
+    #[test]
+    fn the_unread_dot_sits_at_the_bottom_right_as_in_the_other_apps_tray_icons() {
+        // The desktop's tray standard: a filled dot at (17.5, 17.5) r=3 at 22 px, (12.75, 12.75) r=2.5 at 16 px.
+        let (_, at22, at16) = SYMBOLIC[1];
+        assert!(at22.contains(r#"<circle class="ColorScheme-Highlight" cx="17.5" cy="17.5" r="3" fill="currentColor"/>"#), "{at22}");
+        assert!(at16.contains(r#"<circle class="ColorScheme-Highlight" cx="12.75" cy="12.75" r="2.5" fill="currentColor"/>"#), "{at16}");
+        let (_, plain22, plain16) = SYMBOLIC[0];
+        assert!(!plain22.contains("circle") && !plain16.contains("circle"));
     }
 
     #[test]
     fn no_shortening_of_a_tray_icons_name_finds_the_app_icon() {
         // KDE's icon loader, not finding a name in a theme, tries it shorter by dashes ("a-b-symbolic", "a-b", "a")
         // before the tray's own folder: a name that shortens to the app's icon showed the colored app icon.
-        for (name, _) in SYMBOLIC {
+        for (name, _, _) in SYMBOLIC {
             let mut shorter = name;
             while let Some((head, _)) = shorter.rsplit_once('-') {
                 assert_ne!(head, crate::window::APP_ID, "{name}");
@@ -362,23 +395,18 @@ mod tests {
     }
 
     #[test]
-    fn the_unread_dot_sits_at_the_bottom_right() {
-        let unread = SYMBOLIC[1].1;
-        assert!(unread.contains(r#"<circle class="ColorScheme-Text" fill="currentColor" cx="13" cy="12" r="2.6"/>"#), "{unread}");
-        // The clear ring around it is centered on it too.
-        assert!(unread.contains("M9.3,12A3.7,3.7 0 1 0 16.7,12A3.7,3.7 0 1 0 9.3,12Z"), "{unread}");
-    }
-
-    #[test]
     fn the_symbolic_icons_are_put_where_the_tray_looks() {
         let cache = std::env::temp_dir().join(format!("postaci-tray-icons-{}", std::process::id()));
         for _ in 0..2 {
             let theme = put_symbolic_icons(&cache).unwrap();
             // KDE takes the folder's parent as the app's name only when the folder is called "icons".
             assert_eq!(theme, cache.join("icons"));
-            for (name, svg) in SYMBOLIC {
-                let file = theme.join("hicolor/scalable/status").join(format!("{name}.svg"));
-                assert_eq!(std::fs::read_to_string(file).unwrap(), *svg);
+            // In hicolor's folders for the size and for twice it (a scaled panel), the 22 px one also for any size.
+            for (name, at22, at16) in SYMBOLIC {
+                for (folder, svg) in [("22x22", at22), ("22x22@2", at22), ("scalable", at22), ("16x16", at16), ("16x16@2", at16)] {
+                    let file = theme.join("hicolor").join(folder).join("status").join(format!("{name}.svg"));
+                    assert_eq!(std::fs::read_to_string(&file).unwrap(), svg, "{}", file.display());
+                }
             }
         }
         std::fs::remove_dir_all(&cache).unwrap();

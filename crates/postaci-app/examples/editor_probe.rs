@@ -2,14 +2,14 @@
 //! frame's events come back, and hostile HTML runs nothing. Prints one line per check and exits with 0 when all
 //! pass. `cargo run -q -p postaci-app --example editor_probe` (needs a display; under WSL, WSLg).
 
-use dioxus::desktop::{Config, LogicalSize, WindowBuilder};
+use dioxus::desktop::{LogicalSize, WindowBuilder};
 use dioxus::prelude::*;
 use postaci_app::compose::editor::{self, EditorCommand, EditorEvent, BRIDGE_JS, FRAME_ID, SANDBOX};
 use std::time::Duration;
 
 fn main() {
     postaci_app::window::tune_web_view();
-    let config = Config::new()
+    let config = postaci_app::window::web_config()
         .with_window(WindowBuilder::new().with_title("editor probe").with_inner_size(LogicalSize::new(800.0, 600.0)))
         .with_menu(None);
     dioxus::LaunchBuilder::desktop().with_cfg(config).launch(App);
