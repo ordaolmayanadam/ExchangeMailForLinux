@@ -4590,6 +4590,7 @@ dependencies = [
  "dioxus",
  "dioxus-ssr",
  "futures-util",
+ "gtk",
  "keyring",
  "ksni",
  "postaci-core",

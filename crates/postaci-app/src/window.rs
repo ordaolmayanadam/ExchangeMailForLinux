@@ -70,15 +70,26 @@ pub fn tune_web_view() {
 }
 
 /// Brings the window to the front (a notification or the tray was clicked): shown, no longer minimized, focused.
-/// `token` is the desktop's activation token for the click. It is not handed to the window yet: that takes GTK's
-/// `set_startup_id`, which needs the `gtk` crate. Without it, a Wayland desktop may only mark the window as wanting
-/// attention.
+/// `token` is the desktop's activation token for the click: GTK's `set_startup_id` hands it on (xdg-activation on
+/// Wayland), without which a Wayland desktop may only mark the window as wanting attention.
 pub fn bring_to_front(token: Option<String>) {
-    let _ = token;
     let window = dioxus::desktop::window();
     window.set_visible(true);
     window.set_minimized(false);
+    #[cfg(target_os = "linux")]
+    if let Some(token) = activation_token(token) {
+        use dioxus::desktop::tao::platform::unix::WindowExtUnix;
+        use gtk::prelude::GtkWindowExt;
+        window.window.gtk_window().set_startup_id(&token);
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = activation_token(token);
     window.set_focus();
+}
+
+/// The token to hand to the window: none when the desktop gave none (an empty one included).
+fn activation_token(token: Option<String>) -> Option<String> {
+    token.filter(|t| !t.trim().is_empty())
 }
 
 /// The main window as it is made. Always hidden: Dioxus then applies the page's changes at once rather than on the
@@ -163,6 +174,13 @@ mod tests {
     fn without_a_tray_a_start_for_the_tray_is_minimized() {
         assert_eq!(start_visibility(true, false, true), Visibility::Minimized);
         assert_eq!(start_visibility(true, false, false), Visibility::Shown);
+    }
+
+    #[test]
+    fn only_a_real_activation_token_is_handed_to_the_window() {
+        assert_eq!(activation_token(Some("kwin-42".into())), Some("kwin-42".to_string()));
+        assert_eq!(activation_token(Some("  ".into())), None, "a start without one sends an empty token");
+        assert_eq!(activation_token(None), None);
     }
 
     #[test]
