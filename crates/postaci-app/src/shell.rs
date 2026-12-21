@@ -105,7 +105,6 @@ pub fn App() -> Element {
     let system_dark = use_system_dark();
     use_context_provider(|| SystemDark(system_dark));
     let own_title_bar = !startup.preferences.system_title_bar;
-    let maximized = crate::titlebar::use_maximized();
     let mut screen = use_signal(|| match first_screen(&startup.args) {
         FirstScreen::Login(vm) => Screen::Login(Shared(Arc::new(vm))),
         FirstScreen::Signed(session) => Screen::Signed(Shared(Arc::new(session))),
@@ -212,7 +211,6 @@ pub fn App() -> Element {
     rsx! {
         LiveTheme { preferences: startup.live.clone(), color_sets: startup.color_sets.clone(),
             font: startup.preferences.ui_font_family.clone(), scale: startup.preferences.ui_text_scale,
-            rounded: own_title_bar && !maximized(),
             if own_title_bar {
                 TitleBar { title: app_info::NAME, layout: startup.layout.clone(), on_close }
             }
