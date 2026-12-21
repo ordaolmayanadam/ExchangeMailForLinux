@@ -71,6 +71,7 @@ pub fn ReadingPane(mail: Shared<MainViewModel>, photos: Option<Shared<DirectoryP
     let input = state.current.clone().zip(options);
     let document = use_memo(use_reactive!(|input| input.map(|(c, o)| prepare(&c.body_html(&Local::now()), &o))));
 
+    let more_open = use_signal(|| false);
     let mut move_from = use_signal(|| Option::<MoveFrom>::None);
     // Ctrl+Shift+V opens the toolbar's list.
     if (ui.move_open)() && move_from.peek().is_none() {
@@ -142,7 +143,7 @@ pub fn ReadingPane(mail: Shared<MainViewModel>, photos: Option<Shared<DirectoryP
                         Icon { name: read_icon, size: 16 } }
                 }
                 if state.has_current() {
-                    MoreMenu {}
+                    MoreMenu { open: more_open, on_print: { let mail = mail.clone(); move |_| super::print_open(&mail) } }
                 }
             }
             if state.show_placeholder() {
@@ -197,10 +198,9 @@ pub fn ReadingPane(mail: Shared<MainViewModel>, photos: Option<Shared<DirectoryP
     }
 }
 
-/// "…": Print, which comes in stage 7 (WebKitGTK's printing is not reachable through wry yet).
+/// "…": Print.
 #[component]
-fn MoreMenu() -> Element {
-    let mut open = use_signal(|| false);
+pub fn MoreMenu(open: Signal<bool>, on_print: EventHandler<()>) -> Element {
     rsx! {
         span { class: "anchor",
             button { class: "icon-btn", title: text(S::Common_MoreOptions), "aria-label": text(S::Common_MoreOptions), "aria-haspopup": "menu",
@@ -210,7 +210,8 @@ fn MoreMenu() -> Element {
                 div { class: "menu below", role: "menu", tabindex: "-1",
                     onmounted: move |e| async move { let _ = e.set_focus(true).await; },
                     onkeydown: move |e: KeyboardEvent| if e.key() == Key::Escape { e.stop_propagation(); open.set(false); },
-                    button { role: "menuitem", disabled: true, title: "{text(S::Mail_Print)} (Ctrl+P)",
+                    button { role: "menuitem", title: "{text(S::Mail_Print)} (Ctrl+P)", "aria-keyshortcuts": "Control+P",
+                        onclick: move |_| { open.set(false); on_print.call(()); },
                         Icon { name: "file-text", size: 16 } span { {text(S::Mail_Print)} } }
                 }
             }

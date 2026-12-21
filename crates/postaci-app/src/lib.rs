@@ -669,6 +669,22 @@ mod tests {
             dioxus_ssr::render(&dom)
         }
 
+        #[component]
+        fn Menu() -> Element {
+            let open = use_signal(|| true);
+            rsx! { crate::mail::reading::MoreMenu { open, on_print: |_| {} } }
+        }
+
+        #[test]
+        fn the_print_item_is_enabled_with_a_message() {
+            let mut dom = VirtualDom::new(Menu);
+            dom.rebuild_in_place();
+            let html = dioxus_ssr::render(&dom);
+            let item = &html[html.find("role=\"menuitem\"").expect("the print item")..];
+            let item = &item[..item.find("</button>").unwrap()];
+            assert!(item.contains(postaci_core::strings::text(S::Mail_Print)) && !item.contains("disabled"), "{item}");
+        }
+
         #[test]
         fn each_recipient_is_a_link_and_long_lists_end_in_more() {
             let four = render(4);

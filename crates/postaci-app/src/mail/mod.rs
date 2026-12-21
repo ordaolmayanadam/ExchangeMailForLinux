@@ -10,6 +10,7 @@ pub mod header;
 pub mod list;
 pub mod meeting;
 pub mod move_picker;
+pub mod print;
 pub mod protocol;
 pub mod reading;
 pub mod row;
@@ -249,6 +250,7 @@ fn run(mail: &Shared<MainViewModel>, mut ui: MailUi, command: MailCommand, e: &K
                 return;
             }
         }
+        Print if state.has_current() => print_open(mail),
         SendReceive => go(|m| Box::pin(async move { m.send_receive().await })),
         Refresh => go(|m| Box::pin(async move { m.refresh().await })),
         Undo if state.undo.is_some() => go(|m| Box::pin(async move { m.undo().await })),
@@ -329,6 +331,22 @@ pub fn compose_for(command: MailCommand, state: &postaci_core::mail::list::MailS
     }
 }
 
+/// The open message's printout (the body with its printing header, on a light page), none without one.
+pub fn print_document(state: &postaci_core::mail::list::MailState, prefs: &postaci_core::preferences::UserPreferences) -> Option<String> {
+    let current = state.current.as_ref()?;
+    // Light whatever the app's theme, with the reading font and zoom; remote pictures only if this message allows them.
+    let options = body::body_options(prefs, false, current.allow_remote_content, true, "");
+    Some(postaci_core::message_html::prepare(&current.body_html(&chrono::Local::now()), &options))
+}
+
+/// Prints the open message; nothing without one.
+pub fn print_open(mail: &MainViewModel) {
+    let prefs = mail.session().preferences.snapshot();
+    if let Some(document) = print_document(&mail.state().snapshot(), &prefs) {
+        print::open(document);
+    }
+}
+
 /// Opens the compose window for `kind`; nothing when the page has nothing to answer or no draft open.
 pub fn open_compose(mail: &MainViewModel, kind: ComposeKind) {
     let compose = match kind {
@@ -373,6 +391,17 @@ mod tests {
     }
 
     #[test]
+    fn print_is_offered_for_an_open_message() {
+        let prefs = postaci_core::preferences::UserPreferences { theme: postaci_core::preferences::AppTheme::Dark, ..Default::default() };
+        assert_eq!(print_document(&MailState::default(), &prefs), None);
+        let open = MailState { current: Some(open_message()), ..MailState::default() };
+        let document = print_document(&open, &prefs).expect("a message is open");
+        // With its printing header, on a light page (C# turns "Açık arka plan" on to print).
+        assert!(document.contains("class=\"pc-print\"") && document.contains("Rapor"), "{document}");
+        assert!(!document.contains("light dark"), "{document}");
+    }
+
+    #[test]
     fn shortcuts_open_compose_only_when_there_is_something_to_answer() {
         let empty = MailState::default();
         assert_eq!(compose_for(MailCommand::NewMail, &empty), Some(ComposeKind::New));
@@ -385,7 +414,7 @@ mod tests {
         assert_eq!(compose_for(MailCommand::ReplyAll, &open), Some(ComposeKind::ReplyAll));
         assert_eq!(compose_for(MailCommand::Forward, &open), Some(ComposeKind::Forward));
         assert_eq!(compose_for(MailCommand::NewMail, &open), Some(ComposeKind::New));
-        // Printing stays off (stage 7); other commands are not compose windows.
+        // Printing and the other commands are not compose windows.
         assert_eq!(compose_for(MailCommand::Print, &open), None);
         assert_eq!(compose_for(MailCommand::Delete, &open), None);
     }
