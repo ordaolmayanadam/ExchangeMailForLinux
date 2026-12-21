@@ -468,7 +468,7 @@ Pencere sınamaları `dbus-run-session` altında, özel bir oturum veri yoluyla 
 
 ### Gerçek pencere denetimi (`--demo`, Fedora KDE, başsız KWin)
 
-2026-12-21, başsız KWin üstünde, `dbus-run-session` altında `desktop_probe` ile; art arda üç koşuda 12/12, çıkış 0 (symbolic simge ve pencere düğmeleri denetimleri eklenince art arda üç koşuda 14/14; ortam ve köşe denetimleriyle art arda üç koşuda 16/16, başlık çubuğu hizasıyla 17/17). Sınama aynı süreçte sahte bir bildirim sunucusu ve sahte bir tepsi izleyicisi kurar. Aynı ağaçta `settings_probe` 12/12, `contacts_probe` 12/12, `calendar_probe` 21/21, `compose_probe` 14/14, `editor_probe` 5/5.
+2026-12-21, başsız KWin üstünde, `dbus-run-session` altında `desktop_probe` ile; art arda üç koşuda 12/12, çıkış 0 (symbolic simge ve pencere düğmeleri denetimleri eklenince art arda üç koşuda 14/14; ortam ve köşe denetimleriyle art arda üç koşuda 16/16, başlık çubuğu hizasıyla 17/17; Aşama 8'de sahte bildirim sinyali denetimiyle 18/18). Sınama aynı süreçte sahte bir bildirim sunucusu ve sahte bir tepsi izleyicisi kurar. Aynı ağaçta `settings_probe` 12/12, `contacts_probe` 12/12, `calendar_probe` 21/21, `compose_probe` 14/14, `editor_probe` 5/5.
 
 | Adım | Sonuç |
 |---|---|

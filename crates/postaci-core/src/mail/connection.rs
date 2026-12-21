@@ -93,6 +93,8 @@ impl MainViewModel {
     /// The error a failed check left on screen; a check that gets through takes it away again. An action's error
     /// stays: that action still did not happen.
     fn show_check_error(&self, e: &EwsError) {
+        // The bar goes with the next check that gets through (after waking, often seconds later): the log keeps it.
+        crate::diagnostics::log("Check for new mail", crate::error_text::kind(e));
         self.show_load_error(e, Some(fmt(S::Mail_SendReceiveFailed, &[&describe(e)])));
         let shown = match e {
             EwsError::Unreachable(_) | EwsError::PasswordRefused => None,
@@ -574,6 +576,19 @@ mod tests {
         server.on("GetFolder", &counts(&[("INBOX", 1, 2)])).on("FindItem", &items(&[("B", false), ("A", true)]));
         vm.background_refresh().await;
         assert_eq!(vm.state().read(|s| s.error_message.clone()), None);
+    }
+
+    #[tokio::test]
+    async fn a_check_that_fails_is_written_to_the_log() {
+        // The bar goes again with the next check that gets through (after waking, often seconds later), so the log is
+        // where it can still be read (C# b5bcf5c).
+        let server = FakeEwsServer::new();
+        let vm = open(&server).await;
+        crate::diagnostics::take_test_lines();
+        server.on_reply("GetFolder", FakeReply::Status(500, "boom".into()));
+        vm.send_receive().await;
+        let lines = crate::diagnostics::take_test_lines();
+        assert!(lines.iter().any(|l| l.starts_with("Check for new mail: ")), "{lines:?}");
     }
 
     #[tokio::test(start_paused = true)]

@@ -17,10 +17,15 @@ pub fn command(exe: &Path, args: &Args) -> Command {
 }
 
 /// Lets go of what the new start has to take over (the app's name on the session bus), then
-/// starts it: holding the name, this app would have the new one hand itself over to it and leave.
-pub fn hand_over(release: impl FnOnce(), start: impl FnOnce() -> std::io::Result<()>) -> std::io::Result<()> {
+/// starts it: holding the name, this app would have the new one hand itself over to it and leave. When it cannot
+/// start, `take_back` takes the name again: this app goes on, and a later start must find it.
+pub fn hand_over(release: impl FnOnce(), start: impl FnOnce() -> std::io::Result<()>, take_back: impl FnOnce()) -> std::io::Result<()> {
     release();
-    start()
+    let started = start();
+    if started.is_err() {
+        take_back();
+    }
+    started
 }
 
 /// Writes the preferences, has the compose windows save their drafts and close, starts the program again and leaves.
@@ -41,7 +46,15 @@ pub async fn restart(saver: &PreferenceSaver, args: &Args) -> Result<(), String>
             instance.release();
         }
     };
-    hand_over(release, || command(&exe, args).spawn().map(drop)).map_err(|e| failed(&e))?;
+    let take_back = || {
+        #[cfg(target_os = "linux")]
+        if let Some(instance) = crate::desktop::instance::current()
+            && !instance.take_back()
+        {
+            postaci_core::diagnostics::log("restart", "the instance name could not be taken back");
+        }
+    };
+    hand_over(release, || command(&exe, args).spawn().map(drop), take_back).map_err(|e| failed(&e))?;
     postaci_core::diagnostics::log("restart", "started");
     std::process::exit(0);
 }
@@ -53,12 +66,32 @@ mod tests {
     #[test]
     fn a_restart_lets_go_of_the_name_first() {
         let order = std::cell::RefCell::new(Vec::new());
-        hand_over(|| order.borrow_mut().push("release"), || {
-            order.borrow_mut().push("start");
-            Ok(())
-        })
+        hand_over(
+            || order.borrow_mut().push("release"),
+            || {
+                order.borrow_mut().push("start");
+                Ok(())
+            },
+            || order.borrow_mut().push("take back"),
+        )
         .unwrap();
         assert_eq!(*order.borrow(), ["release", "start"]);
+    }
+
+    #[test]
+    fn a_restart_that_cannot_start_takes_the_name_back() {
+        // Otherwise a later start would run a second Postacı next to this one.
+        let order = std::cell::RefCell::new(Vec::new());
+        let started = hand_over(
+            || order.borrow_mut().push("release"),
+            || {
+                order.borrow_mut().push("start");
+                Err(std::io::Error::other("no such program"))
+            },
+            || order.borrow_mut().push("take back"),
+        );
+        assert!(started.is_err());
+        assert_eq!(*order.borrow(), ["release", "start", "take back"]);
     }
 
     #[test]

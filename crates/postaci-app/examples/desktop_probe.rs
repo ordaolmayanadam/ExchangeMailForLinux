@@ -275,6 +275,14 @@ async fn invoke(id: u32, key: &str) {
     tokio::time::sleep(Duration::from_millis(300)).await;
 }
 
+/// Another program on the session bus sends the notification server's signal as if it were the server.
+async fn forge(id: u32, key: &str) {
+    let Ok(other) = zbus::Connection::session().await else { return };
+    let emitter = SignalEmitter::new(&other, NOTIFICATIONS).unwrap();
+    let _ = Notifications::action_invoked(&emitter, id, key).await;
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+}
+
 /// The tray item's tooltip title, and a click on it.
 async fn tray_item() -> Option<zbus::Proxy<'static>> {
     let name = desk().items.lock().unwrap().first().cloned()?;
@@ -305,6 +313,10 @@ async fn run() -> bool {
         let subject = m.body.lines().next().unwrap_or_default().to_owned();
         let row = format!("[...document.querySelectorAll('.mail-page .it')].find(r => r.textContent.includes({}))", q(&subject));
         wait_js(&format!("return !!{row};"), Duration::from_secs(10)).await;
+        // Only the notification server's own signals count: a forged "Okundu yap" from another program does nothing.
+        forge(m.id, "read").await;
+        let still = js(&format!("const r = {row}; return !!r && r.classList.contains('u');")).await == serde_json::Value::Bool(true);
+        all &= report("a_forged_notice_action_is_ignored", still, &subject);
         invoke(m.id, "read").await;
         let read = wait_js(&format!("const r = {row}; return !!r && !r.classList.contains('u');"), Duration::from_secs(10)).await;
         let closed = wait_for(Duration::from_secs(5), || desk().closed.lock().unwrap().contains(&m.id)).await;
