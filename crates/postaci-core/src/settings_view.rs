@@ -7,6 +7,7 @@ use crate::model::Model;
 use crate::preferences::{AppTheme, MarkAsReadMode, UserPreferences};
 use crate::session::MailSession;
 use crate::settings::CredentialStore;
+use crate::startup::{StartupService, StartupState};
 use crate::strings::{fmt, language, text, Lang, S};
 use chrono::{NaiveDate, NaiveTime};
 use std::sync::Arc;
@@ -36,6 +37,8 @@ pub struct SettingsState {
     /// A failure of the page's own (a restart that could not start); the save error is the saver's.
     pub error_message: Option<String>,
     pub has_saved_password: bool,
+    /// "Oturum açılışında başlat" is on.
+    pub start_at_login: bool,
 }
 
 struct Inner {
@@ -44,6 +47,9 @@ struct Inner {
     font_choices: std::sync::Mutex<Vec<String>>,
     saver_error: Model<Option<String>>,
     start: UserPreferences,
+    startup: Option<Arc<dyn StartupService>>,
+    /// The desktop shows tray icons (a panel with a StatusNotifierHost).
+    tray: bool,
     state: Model<SettingsState>,
     notices: broadcast::Sender<SettingsNotice>,
 }
@@ -105,7 +111,9 @@ impl SettingsViewModel {
             font_choices: std::sync::Mutex::new(choices(fonts)),
             saver_error,
             start,
-            state: Model::new(SettingsState { info_message: None, error_message: None, has_saved_password }),
+            startup: None,
+            tray: true,
+            state: Model::new(SettingsState { info_message: None, error_message: None, has_saved_password, start_at_login: false }),
             notices: broadcast::channel(4).0,
         }))
     }
@@ -211,6 +219,57 @@ impl SettingsViewModel {
     pub fn started_with(mut self, start: UserPreferences) -> SettingsViewModel {
         Arc::get_mut(&mut self.0).expect("not shared yet").start = start;
         self
+    }
+
+    /// Starting at login, where the desktop keeps it (none in the demo: the card is not shown). Before the model is
+    /// shared.
+    pub fn with_startup(mut self, startup: Arc<dyn StartupService>) -> SettingsViewModel {
+        Arc::get_mut(&mut self.0).expect("not shared yet").startup = Some(startup);
+        self.load_startup();
+        self
+    }
+
+    /// The desktop has no tray (GNOME without its extension): the tray cards are off and say why. Before the model is
+    /// shared.
+    pub fn without_tray(mut self) -> SettingsViewModel {
+        Arc::get_mut(&mut self.0).expect("not shared yet").tray = false;
+        self
+    }
+
+    /// The desktop shows tray icons.
+    pub fn tray_available(&self) -> bool {
+        self.0.tray
+    }
+
+    /// The card "Oturum açılışında başlat" is shown.
+    pub fn can_start_at_login(&self) -> bool {
+        self.0.startup.is_some()
+    }
+
+    pub fn start_at_login(&self) -> bool {
+        self.0.state.read(|s| s.start_at_login)
+    }
+
+    /// Reads the state again: the desktop's startup settings can change it outside the app.
+    pub fn load_startup(&self) {
+        let Some(startup) = &self.0.startup else { return };
+        let on = startup.state() == StartupState::Enabled;
+        self.0.state.update(|s| s.start_at_login = on);
+    }
+
+    /// The switch: writes or removes the autostart file; a failure shows in the page's bar.
+    pub fn set_start_at_login(&self, on: bool) {
+        let Some(startup) = &self.0.startup else { return };
+        match startup.set(on) {
+            Ok(state) => self.0.state.update(|s| {
+                s.start_at_login = state == StartupState::Enabled;
+                s.error_message = None;
+            }),
+            Err(why) => {
+                self.0.state.update(|s| s.error_message = Some(fmt(S::Settings_StartupChangeFailed, &[&why])));
+                self.load_startup();
+            }
+        }
     }
 
     /// The signature the editor opens with: the HTML one, else an earlier version's plain one as HTML (C#

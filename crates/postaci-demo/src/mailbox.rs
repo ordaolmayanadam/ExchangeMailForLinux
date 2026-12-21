@@ -134,6 +134,10 @@ pub struct DemoMailbox {
     pub deleted_contacts: Vec<DemoContact>,
     /// Meeting answers sent (accept, tentative, decline, remove), for the tests.
     pub answers_sent: usize,
+    /// Reminders dismissed (PerformReminderAction), by event.
+    pub reminders_dismissed: std::collections::HashSet<String>,
+    /// Reminders snoozed, by event: when they remind again.
+    pub reminders_snoozed: std::collections::HashMap<String, DateTime<FixedOffset>>,
     /// The user's own automatic reply as last saved (SetUserOofSettings' settings); none: off.
     pub own_auto_reply: Option<postaci_ews::xml::El>,
 }
@@ -245,6 +249,8 @@ impl DemoMailbox {
             contacts: Vec::new(),
             deleted_contacts: Vec::new(),
             answers_sent: 0,
+            reminders_dismissed: Default::default(),
+            reminders_snoozed: Default::default(),
             own_auto_reply: None,
             auto_replies: vec![(
                 burak.clone(),
@@ -569,7 +575,8 @@ impl DemoMailbox {
             body_html: text::html(&body, None),
             series_id: None,
             is_cancelled: false,
-            reminder_minutes: Some(15),
+            // Half an hour before a start 10–25 minutes away: due at the first check, whenever the demo opens.
+            reminder_minutes: Some(30),
         });
 
         events

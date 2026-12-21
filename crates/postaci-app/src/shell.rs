@@ -10,13 +10,16 @@ use crate::contacts::card::{CardActions, CardHost, CardLayer};
 use crate::contacts::page::ContactsPage;
 use crate::icons::{svg, Icon};
 use crate::mail::MailPage;
+use crate::notices::NoticeSession;
 use crate::pages::login::LoginPage;
 use crate::pages::Shared;
 use crate::session::{first_screen, login_after_refusal, FirstScreen};
 use crate::shortcuts::{self, Command, KeyPress, Page, Pane};
 use crate::theme::{use_system_dark, LiveTheme, SystemDark};
 use crate::titlebar::{ResizeEdges, TitleBar};
-use crate::window::ButtonLayout;
+use crate::tray::TrayCommand;
+use crate::window::{ButtonLayout, CloseAction, Visibility};
+use dioxus::desktop::{use_wry_event_handler, window, WindowCloseBehaviour};
 use dioxus::prelude::*;
 use postaci_core::app_info;
 use postaci_core::auto_reply::AutoReplyViewModel;
@@ -28,6 +31,7 @@ use postaci_core::login::LoginViewModel;
 use postaci_core::mail::main::{MailEvent, MainViewModel};
 use postaci_core::mail::watcher::MailboxWatcher;
 use postaci_core::model::Model;
+use postaci_core::notifications::center::{Activation, NoticeCommand};
 use postaci_core::preferences::UserPreferences;
 use postaci_core::session::MailSession;
 use postaci_core::paths::color_sets_dir;
@@ -39,6 +43,8 @@ use crate::settings::{SettingsPage, SettingsUi};
 use postaci_core::theme::library::ColorSetLibrary;
 use postaci_core::strings::{fmt, text, S};
 use postaci_ews::model::MailboxAddress;
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -54,6 +60,8 @@ pub struct Startup {
     pub live: Model<UserPreferences>,
     /// The color sets of the config folder, the preferred one chosen; the session shares them.
     pub color_sets: ColorSetLibrary,
+    /// The desktop shows tray icons (asked before the window opened): the app puts its own there.
+    pub tray_host: bool,
 }
 
 static STARTUP: OnceLock<Startup> = OnceLock::new();
@@ -63,7 +71,12 @@ impl Startup {
         let live = Model::new(preferences.clone());
         let color_sets = ColorSetLibrary::new(Some(color_sets_dir(&crate::session::config_folder(&args))));
         color_sets.select(Some(&preferences.color_set));
-        Startup { args, preferences, layout, live, color_sets }
+        Startup { args, preferences, layout, live, color_sets, tray_host: false }
+    }
+
+    pub fn with_tray_host(mut self, on: bool) -> Startup {
+        self.tray_host = on;
+        self
     }
 
     pub fn set(startup: Startup) {
@@ -96,13 +109,110 @@ pub fn App() -> Element {
         FirstScreen::Login(vm) => Screen::Login(Shared(Arc::new(vm))),
         FirstScreen::Signed(session) => Screen::Signed(Shared(Arc::new(session))),
     });
+    // A second start of the app shows this window, signed in or not.
+    use_hook(|| {
+        #[cfg(target_os = "linux")]
+        if let Some(mut activations) = crate::desktop::instance::current().and_then(|i| i.activations()) {
+            spawn(async move {
+                while let Some(token) = activations.recv().await {
+                    crate::window::bring_to_front(Some(token).filter(|t| !t.is_empty()));
+                }
+            });
+        }
+    });
     // After the first screen: the demo's in-memory changes to the preferences (its sample signature) are not written.
-    use_context_provider(|| Shared(Arc::new(PreferenceSaver::start(crate::session::settings_store(&startup.args), startup.live.clone()))));
+    let saver = use_context_provider(|| Shared(Arc::new(PreferenceSaver::start(crate::session::settings_store(&startup.args), startup.live.clone()))));
+    // The window was made hidden (`window::main_window`): shown now, or kept in the tray (C# `App.OnLaunched`).
+    use_hook(|| {
+        let can_auto_connect = match &*screen.peek() {
+            Screen::Login(vm) => vm.can_auto_connect(),
+            Screen::Signed(_) => true,
+        };
+        match crate::window::start_visibility(startup.args.tray, startup.tray_host, can_auto_connect) {
+            Visibility::Shown => window().set_visible(true),
+            // Minimizing takes a shown window: a moment after it shows.
+            Visibility::Minimized => {
+                window().set_visible(true);
+                spawn(async {
+                    tokio::time::sleep(Duration::from_millis(300)).await;
+                    window().set_minimized(true);
+                });
+            }
+            // Until signing in needs the user (the saved password was refused, the server cannot be reached).
+            Visibility::Hidden => {
+                if let Screen::Login(vm) = &*screen.peek() {
+                    let vm = vm.clone();
+                    let mut changes = vm.state().subscribe();
+                    spawn(async move {
+                        while changes.changed().await.is_ok() {
+                            let (failed, connected) = vm.state().read(|s| (s.has_error(), s.is_connected));
+                            if failed {
+                                crate::window::bring_to_front(None);
+                            }
+                            // Either way its work is done (and the sign-in page's model can go).
+                            if failed || connected {
+                                break;
+                            }
+                        }
+                    });
+                }
+            }
+        }
+    });
+    // The tray icon, and what its clicks ask of the app (the mail commands: the shell).
+    let quitting = saver.clone();
+    use_hook(move || {
+        if startup.tray_host {
+            let live = startup.live.clone();
+            let (monochrome, demo) = (live.read(|p| p.monochrome_tray_icon), startup.args.demo);
+            spawn(async move {
+                if !crate::tray::start(monochrome, demo).await {
+                    // Hidden for a tray that refused the icon: nothing else could show the window.
+                    if !window().is_visible() {
+                        crate::window::bring_to_front(None);
+                    }
+                    return;
+                }
+                let mut changes = live.subscribe();
+                let mut shown = live.read(|p| p.monochrome_tray_icon);
+                while changes.changed().await.is_ok() {
+                    let monochrome = live.read(|p| p.monochrome_tray_icon);
+                    if monochrome != shown {
+                        shown = monochrome;
+                        crate::tray::update(move |m| m.monochrome = monochrome).await;
+                    }
+                }
+            });
+        }
+        let mut clicks = crate::tray::subscribe();
+        spawn(async move {
+            loop {
+                match clicks.recv().await {
+                    Ok((TrayCommand::Show, token)) => crate::window::bring_to_front(token),
+                    Ok((TrayCommand::Exit, _)) => quit(&quitting).await,
+                    Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                }
+            }
+        });
+    });
+    // Closing the window (its button, the system title bar's, Alt+F4): to the tray when the preference says so.
+    use_wry_event_handler(move |event, _| {
+        if let dioxus::desktop::tao::event::Event::WindowEvent { window_id, event: dioxus::desktop::WindowEvent::CloseRequested, .. } = event
+            && *window_id == window().id()
+        {
+            decide_close();
+        }
+    });
+    let on_close = move |_| {
+        decide_close();
+        window().close();
+    };
     rsx! {
         LiveTheme { preferences: startup.live.clone(), color_sets: startup.color_sets.clone(),
             font: startup.preferences.ui_font_family.clone(), scale: startup.preferences.ui_text_scale,
             if own_title_bar {
-                TitleBar { title: app_info::NAME, layout: startup.layout.clone() }
+                TitleBar { title: app_info::NAME, layout: startup.layout.clone(), on_close }
             }
             match screen() {
                 Screen::Login(vm) => rsx! {
@@ -128,6 +238,62 @@ pub fn App() -> Element {
     }
 }
 
+/// What closing the main window does now (C# `MainWindow.OnClosing`/`HideToTray`): it hides when the tray is there
+/// and the preference asks for it, the first time with a notice that the app still runs; otherwise it closes.
+fn decide_close() {
+    let startup = Startup::get();
+    let preferences = startup.live.snapshot();
+    match crate::window::close_action(&preferences, crate::tray::is_shown()) {
+        CloseAction::Hide { hint } => {
+            window().set_close_behavior(WindowCloseBehaviour::WindowHides);
+            if hint {
+                startup.live.update(|p| p.tray_hint_shown = true);
+                let demo = startup.args.demo;
+                // Its click opens the window again (C# "open-app").
+                spawn(async move {
+                    let title = fmt(S::Tray_StillRunningTitle, &[&app_info::NAME]);
+                    if let Some(token) = crate::notices::tell(&title, text(S::Tray_StillRunningText), demo).await {
+                        crate::window::bring_to_front(token);
+                    }
+                });
+            }
+        }
+        CloseAction::Quit => {
+            window().set_close_behavior(WindowCloseBehaviour::WindowCloses);
+            // The name and the icon go with the window, also while compose windows keep the program running.
+            crate::window::close_for_good(
+                || {
+                    #[cfg(target_os = "linux")]
+                    if let Some(instance) = crate::desktop::instance::current() {
+                        instance.release();
+                    }
+                },
+                || {
+                    if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+                        runtime.spawn(crate::tray::remove());
+                    }
+                },
+            );
+        }
+    }
+}
+
+/// "Çıkış" in the tray's menu (C# `MainWindow.Exit`): the preferences are written, the compose windows keep their
+/// changes as drafts and close, the icon goes and the program ends. A draft that could not be saved keeps its window
+/// open, and the app with it.
+async fn quit(saver: &PreferenceSaver) {
+    if let Err(e) = saver.flush() {
+        postaci_core::diagnostics::log("Quit", &format!("{:?}", e.kind()));
+    }
+    if !crate::compose::window::close_all(true).await {
+        crate::window::bring_to_front(None);
+        return;
+    }
+    crate::tray::remove().await;
+    crate::notices::close_open_notices().await;
+    std::process::exit(0);
+}
+
 /// How often the mail is checked when the streaming connection says nothing (the preference, at least 15 s).
 fn poll_interval(preferences: &UserPreferences) -> Duration {
     Duration::from_secs(u64::from(preferences.refresh_interval_seconds.max(15)))
@@ -146,6 +312,14 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
         let vm = SettingsViewModel::new(session.0.clone(), credentials, Vec::new(), saver.error().clone());
         let vm = match Startup::try_get() {
             Some(startup) => vm.started_with(startup.preferences.clone()),
+            None => vm,
+        };
+        // Without a tray its cards are off and say why.
+        let vm = if Startup::try_get().is_some_and(|s| !s.tray_host) { vm.without_tray() } else { vm };
+        // Starting at login: the user's autostart file; the demo has none, so its card is not shown.
+        #[cfg(target_os = "linux")]
+        let vm = match crate::desktop::autostart::Autostart::for_user().filter(|_| Startup::try_get().is_some_and(|s| !s.args.demo)) {
+            Some(autostart) => vm.with_startup(Arc::new(autostart)),
             None => vm,
         };
         let vm = Shared(Arc::new(vm));
@@ -280,6 +454,89 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
         });
         watcher
     });
+    // New mail and reminder notifications, and what their clicks show; only in the app (not in previews or tests).
+    let (nm, nc, ns) = (mail.clone(), calendar.clone(), session.clone());
+    let _notices = use_hook(move || {
+        let slot: Rc<RefCell<Option<NoticeSession>>> = Rc::default();
+        let Some(startup) = Startup::try_get() else { return slot };
+        let (filled, demo) = (slot.clone(), startup.args.demo);
+        spawn(async move {
+            let Some(desktop) = crate::notices::desktop().await else { return };
+            let (notices, mut commands) =
+                NoticeSession::start(ns.0.clone(), nm.0.as_ref().clone(), nm.events(), desktop.notifier.clone(), desktop.events(), demo);
+            *filled.borrow_mut() = Some(notices);
+            while let Some(activation) = commands.recv().await {
+                show_notice(activation, &nm, &nc, page).await;
+            }
+        });
+        slot
+    });
+    // The inbox's unread count goes on the launcher (not the demo's).
+    let badge_mail = mail.clone();
+    let _badge = use_hook(move || {
+        let on = Startup::try_get().is_some_and(|s| !s.args.demo);
+        if on {
+            let mut changes = badge_mail.state().subscribe();
+            spawn(async move {
+                let mut shown = None;
+                loop {
+                    let count = badge_mail.state().read(|s| s.inbox_unread_count()).max(0) as u32;
+                    if shown != Some(count) {
+                        shown = Some(count);
+                        #[cfg(target_os = "linux")]
+                        crate::desktop::badge::set(count).await;
+                    }
+                    if changes.changed().await.is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+        Rc::new(BadgeReset(on))
+    });
+    // The tray shows the inbox's unread count; its menu writes and checks for mail while signed in.
+    let tray_mail = mail.clone();
+    let _tray = use_hook(move || {
+        let on = Startup::try_get().is_some_and(|s| s.tray_host);
+        if on {
+            let counted = tray_mail.clone();
+            let mut changes = counted.state().subscribe();
+            spawn(async move {
+                let mut shown = None;
+                loop {
+                    let count = counted.state().read(|s| s.inbox_unread_count()).max(0) as u32;
+                    if shown != Some(count) {
+                        shown = Some(count);
+                        crate::tray::update(move |m| {
+                            m.signed_in = true;
+                            m.unread = count;
+                        })
+                        .await;
+                    }
+                    if changes.changed().await.is_err() {
+                        break;
+                    }
+                }
+            });
+            let mut clicks = crate::tray::subscribe();
+            spawn(async move {
+                loop {
+                    match clicks.recv().await {
+                        Ok((TrayCommand::NewMail, token)) => {
+                            crate::window::bring_to_front(token);
+                            crate::compose::window::open(tray_mail.new_mail());
+                        }
+                        Ok((TrayCommand::CheckMail, _)) => {
+                            tray_mail.background_refresh().await;
+                        }
+                        Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                    }
+                }
+            });
+        }
+        Rc::new(TrayReset(on))
+    });
     let reply_state = use_model(auto_reply.state());
     let to_inbox = mail.clone();
     let turn_off = auto_reply.clone();
@@ -329,6 +586,63 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
             EditorLayer { calendar: calendar.clone() }
             CardLayer { session: session.clone(), photos: Some(photos.clone()), actions: Some(actions) }
         }
+    }
+}
+
+/// Signing out (or a refused password) takes the count off the launcher.
+struct BadgeReset(bool);
+
+impl Drop for BadgeReset {
+    fn drop(&mut self) {
+        #[cfg(target_os = "linux")]
+        if self.0
+            && let Ok(runtime) = tokio::runtime::Handle::try_current()
+        {
+            runtime.spawn(crate::desktop::badge::set(0));
+        }
+    }
+}
+
+/// Signing out (or a refused password): the tray's mail items grey out and its count goes.
+struct TrayReset(bool);
+
+impl Drop for TrayReset {
+    fn drop(&mut self) {
+        if self.0
+            && let Ok(runtime) = tokio::runtime::Handle::try_current()
+        {
+            runtime.spawn(crate::tray::update(|m| {
+                m.signed_in = false;
+                m.unread = 0;
+            }));
+        }
+    }
+}
+
+/// What a notification's click shows: the window comes to the front, then the page it is about.
+async fn show_notice(activation: Activation, mail: &Shared<MainViewModel>, calendar: &Shared<CalendarViewModel>, mut page: Signal<Page>) {
+    if activation.command.shows_window() {
+        crate::window::bring_to_front(activation.token);
+    }
+    match activation.command {
+        NoticeCommand::OpenMessage(id) => {
+            page.set(Page::Mail);
+            mail.open_inbox_message(&id).await;
+        }
+        NoticeCommand::OpenInbox => {
+            page.set(Page::Mail);
+            mail.go_to_inbox();
+        }
+        NoticeCommand::OpenCalendar => page.set(Page::Calendar),
+        NoticeCommand::Prepare { id, start } => {
+            page.set(Page::Calendar);
+            calendar.initialize().await;
+            calendar.show_event(&id, start).await;
+        }
+        NoticeCommand::Join(url) => {
+            crate::desktop::open_uri(&url).await;
+        }
+        _ => {}
     }
 }
 

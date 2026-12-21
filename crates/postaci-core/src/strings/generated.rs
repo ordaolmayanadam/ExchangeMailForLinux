@@ -481,6 +481,7 @@ pub enum S {
     Nav_Mail,
     Nav_Settings,
     Nav_Toggle,
+    Notification_LinuxDemo,
     Notification_NewMessage,
     Notification_NewMessages,
     Notification_NewMessages_One,
@@ -655,6 +656,7 @@ pub enum S {
     Settings_LinuxTitleBarSystem,
     Settings_LinuxTransparentPanels,
     Settings_LinuxTransparentPanelsHint,
+    Settings_LinuxTrayUnavailable,
     Settings_MarkRead,
     Settings_MarkReadAfterDelay,
     Settings_MarkReadHint,
@@ -772,7 +774,7 @@ pub enum S {
     Tray_UnreadTooltip_One,
 }
 
-pub(crate) const COUNT: usize = 766;
+pub(crate) const COUNT: usize = 768;
 
 pub(crate) static ALL: [S; COUNT] = [
     S::A11y_Collapsed,
@@ -1252,6 +1254,7 @@ pub(crate) static ALL: [S; COUNT] = [
     S::Nav_Mail,
     S::Nav_Settings,
     S::Nav_Toggle,
+    S::Notification_LinuxDemo,
     S::Notification_NewMessage,
     S::Notification_NewMessages,
     S::Notification_NewMessages_One,
@@ -1426,6 +1429,7 @@ pub(crate) static ALL: [S; COUNT] = [
     S::Settings_LinuxTitleBarSystem,
     S::Settings_LinuxTransparentPanels,
     S::Settings_LinuxTransparentPanelsHint,
+    S::Settings_LinuxTrayUnavailable,
     S::Settings_MarkRead,
     S::Settings_MarkReadAfterDelay,
     S::Settings_MarkReadHint,
@@ -2021,6 +2025,7 @@ pub(crate) static TR: [&str; COUNT] = [
     r#"Posta"#,
     r#"Ayarlar"#,
     r#"Gezinme menüsü"#,
+    r#"(demo)"#,
     r#"Yeni ileti"#,
     r#"{0} yeni ileti"#,
     r#"{0} yeni ileti"#,
@@ -2195,6 +2200,7 @@ pub(crate) static TR: [&str; COUNT] = [
     r#"Masaüstünün başlık çubuğu"#,
     r#"Saydam paneller"#,
     r#"Paneller buzlu cam gibi arkalarındaki zemini gösterir. Kapalıyken düz boyanır; bulanıklığın yavaş olduğu ekran kartlarında işe yarar."#,
+    r#"Masaüstünüzde sistem tepsisi yok; pencereyi kapatmak Postacı'yı kapatır."#,
     r#"İletiyi okundu olarak işaretle"#,
     r#"Birkaç saniye sonra"#,
     r#"Okuma bölmesinde açılan okunmamış ileti, burada seçilen zamanda okundu sayılır."#,
@@ -2790,6 +2796,7 @@ pub(crate) static EN: [&str; COUNT] = [
     r#"Mail"#,
     r#"Settings"#,
     r#"Navigation menu"#,
+    r#"(demo)"#,
     r#"New message"#,
     r#"{0} new messages"#,
     r#"{0} new message"#,
@@ -2964,6 +2971,7 @@ pub(crate) static EN: [&str; COUNT] = [
     r#"The desktop's title bar"#,
     r#"Transparent panels"#,
     r#"Panels show the background behind them like frosted glass. When off they are painted solid, which helps on graphics cards where the blur is slow."#,
+    r#"Your desktop has no system tray; closing the window quits Postacı."#,
     r#"Mark messages as read"#,
     r#"After a few seconds"#,
     r#"An unread message opened in the reading pane counts as read at the time chosen here."#,

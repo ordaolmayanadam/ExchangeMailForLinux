@@ -386,7 +386,7 @@ Gezinti şeridinin altındaki dişli Ayarlar sayfasını açar (`app/settings/`)
 - **Görünüm:** tema, renk takımı (kendi çizdiğimiz liste kutusu) ve takım düzenleyicisi: beş grupta açık ve koyu renk kutuları, renk seçici (onaltılık, masaüstü seçicisi, Linux anahtarlarında opaklık), okunabilirlik notu, içe ve dışa aktarma, silme. Hazır bir takımı düzenlemek onun kopyasını seçer. Ayrıca saydamlık, yoğunluklar, gönderen fotoğrafları, başlık çubuğu.
 - **Yazı tipleri:** arayüz, ileti okuma ve yazma için yazı tipi ve boyut, her birinin altında örnek. Liste `fc-list`'ten gelir.
 - **Hesap:** oturumu kapatma (parola anahtarlıktan silinir, açık yazma pencereleri kapanır, oturum açma sayfasına dönülür), kayıtlı parolayı silme, sunucu adresini kopyalama.
-- **Henüz yok:** oturumla başlatma kartı (Aşama 7'de servisle birlikte gelir); tepsiye küçültme ve tek renkli tepsi simgesi yalnız tercih olarak saklanır, davranışı Aşama 7'de.
+- **Aşama 7'de gelenler:** oturumla başlatma kartı ve servisi; tepsiye küçültme ve tek renkli tepsi simgesinin davranışı.
 
 ```bash
 cargo run -q -p postaci-app --example preview -- settings light /tmp/a.html appearance   # light|dark; mail|calendar|auto-replies|appearance|fonts|application|account|about
@@ -434,3 +434,84 @@ Kullanıcı uygulamayı kendi parolasıyla açar (`cargo run -p postaci-app --re
 | Kayıtlı parolayı sil: KWallet'te (Cüzdan Yöneticisi) Postacı kaydı kalmıyor, sonraki açılışta parola soruluyor | bekliyor |
 | Arayüz boyutunu değiştirip "Yeniden başlat": uygulama kapanıp aynı hesapla açılıyor, açık taslak kaydedilmiş | bekliyor |
 | Yalnız geçti/kaldı ve süreler not ediliyor | bekliyor |
+
+## Aşama 7: Masaüstü uyumu
+
+Postacı artık masaüstünün bir parçası gibi davranır. Bütün parçalar freedesktop standartlarıyla yazıldı; KDE'ye özgü bir şey kullanılmadı.
+
+- **Bildirimler:** `org.freedesktop.Notifications` üzerinden (`app/desktop/notify_dbus.rs`); içerik ve kararlar çekirdekte (`core/notifications/`).
+  - Yeni posta: tek iletide başlık gönderen, gövde konu ve önizleme, düğmeler "Okundu yap" ve "Sil"; davette ne zaman ve nerede, düğmeler Kabul et, Belki, Reddet; birden çok iletide sayı ve en çok üç gönderen.
+  - Sessiz saatler, hafta sonu ve toplantıdayken tutulur; izin verildiyse yalnız yüksek önemli posta geçer.
+  - Başka yerde okunan postanın bildirimi kalkar.
+  - Düğmeler pencere açmadan iş görür; tıklama pencereyi öne getirip iletiyi açar.
+- **Anımsatıcılar:** `ReminderWatcher` (`core/reminders/watcher.rs`) dakikada bir `GetReminders` sorar. Bildirim ekranda kalır; düğmeler Katıl (toplantı adresi varsa), Ertele, Kapat, Hazırlan. Başka yerde kapatılan anımsatıcının bildirimi kalkar. Parola reddedilince sormayı bırakır.
+- **Tepsi:** StatusNotifierItem (`ksni`, `app/tray.rs`).
+  - Simge renkli (Windows'un uygulama simgesi, `tools/tray-icons.py`) ya da tek renkli (temanın `mail-unread` / `mail-unread-new` simgeleri). İpucunda okunmamış sayısı.
+  - Sol tık pencereyi gösterir. Menü: Aç, Yeni posta, Yeni postaları denetle (oturum yokken soluk), Çıkış.
+  - "Kapatınca tepsiye küçült" açıksa kapatma düğmesi pencereyi gizler; ilk seferinde bir bildirim bunu söyler.
+  - Tepsi yoksa (eklentisiz GNOME) Ayarlar'daki iki kart kapalı ve devre dışı, nedeni yazılı; kapatmak uygulamayı kapatır.
+- **Rozet:** okunmamış sayısı Unity LauncherEntry ile görev çubuğu simgesinde (KDE ve Dash to Dock gösterir).
+- **Tek örnek:** oturum veri yolunda `io.github.ordaolmayanadam.Postaci` adı. İkinci açılış çalışanın penceresini öne getirip çıkar. Demo bu kurala girmez.
+- **Oturum açılışında başlatma:** `~/.config/autostart/postaci.desktop`, `--tray` ile (`app/desktop/autostart.rs`). Tepside başlayan uygulama kayıtlı hesapla kendiliğinden bağlanır; parola gerekirse pencere açılır.
+- **Yazdırma:** Ctrl+P ya da okuma bölmesindeki "…" > Yazdır. İleti, yazdırma başlığıyla ve açık zeminde görünmez bir pencerede açılır; masaüstünün yazdırma penceresi gelir (PDF'e kaydetme de orada).
+- **Demo:** bildirim ve tepsi simgesi gösterir, başlıklarında "(demo)" yazar. Rozet göndermez, oturum açılışı kartı yoktur. Hızlı görüşmenin anımsatıcısı ilk denetimde gelir; `--demo-incoming=saniye` yeni posta bildirimini denemek içindir.
+
+```bash
+cargo run -q -p postaci-app --release -- --demo --demo-incoming=30     # bildirim, anımsatıcı, tepsi
+cargo run -q -p postaci-app --release -- --demo --tray                 # tepside başlama
+cargo run -q -p postaci-app --example preview -- settings light /tmp/a.html application-desktop   # tepsisiz, oturum açılışı kartıyla
+dbus-run-session -- cargo run -q -p postaci-app --example desktop_probe
+python3 tools/tray-icons.py --source-git <C# deposu> --commit 96d1e71   # tepsi simgelerini yeniden üretir
+```
+
+Pencere sınamaları `dbus-run-session` altında, özel bir oturum veri yoluyla koşturulur: demo'nun bildirimleri ve tepsi simgesi kullanıcının masaüstüne çıkmaz. Çıktı boruya değil dosyaya yönlendirilir (özel veri yolunun başlattığı hizmetler boruyu açık tutar).
+
+### Gerçek pencere denetimi (`--demo`, Fedora KDE, başsız KWin)
+
+2026-12-21, başsız KWin üstünde, `dbus-run-session` altında `desktop_probe` ile; art arda üç koşuda 12/12, çıkış 0. Sınama aynı süreçte sahte bir bildirim sunucusu ve sahte bir tepsi izleyicisi kurar. Aynı ağaçta `settings_probe` 12/12, `contacts_probe` 12/12, `calendar_probe` 21/21, `compose_probe` 14/14, `editor_probe` 5/5.
+
+| Adım | Sonuç |
+|---|---|
+| Posta sayfası açılıyor | geçti (`the_mail_page_opens`) |
+| Gelen ileti bildiriliyor: başlıkta gönderen ve "(demo)", düğmeler Okundu yap ve Sil | geçti (`new_mail_is_notified`); ilk koşuda kaldı, demo `--demo-incoming` ile bildirimleri kapatıyordu, düzeltildi |
+| Bildirimdeki "Okundu yap" listedeki satırı okundu yapıyor, bildirim kalkıyor | geçti (`read_on_the_notice_marks_the_row_read`) |
+| Hızlı görüşmenin anımsatıcısı Katıl, Ertele, Kapat, Hazırlan düğmeleriyle geliyor | geçti (`the_reminder_is_notified_with_its_buttons`); ilk koşuda süre üç saat kayıyordu (UTC), düzeltildi |
+| Anımsatıcıya tıklamak takvimi açıyor, bildirim kalıyor | geçti (`the_reminder_opens_the_calendar`) |
+| "Kapat" bildirimi kaldırıyor | geçti (`dismiss_on_the_reminder_closes_it`) |
+| Sessiz saatlerde gelen ileti bildirilmiyor | geçti (`quiet_hours_hold_back_new_mail`) |
+| Açık iletide "…" > Yazdır etkin (iletişim kutusu açılmaz) | geçti (`print_is_enabled_for_an_open_message`) |
+| Tepsi simgesi kaydoluyor, ipucunda okunmamış sayısı ve "(demo)" | geçti (`the_tray_shows_the_icon`) |
+| Kapatma düğmesi pencereyi tepsiye gizliyor, ilk seferki bildirim geliyor | geçti (`closing_hides_to_the_tray_with_a_notice`); ilk koşuda gizlenen pencere bütün görevleri durduruyordu, ana pencere artık gizli oluşturuluyor |
+| Tepsi simgesine tıklamak pencereyi geri getiriyor | geçti (`the_tray_click_shows_the_window`) |
+| İkinci kapatmada bildirim yok | geçti (`the_tray_notice_comes_once`) |
+
+### Görsel denetim
+
+Ayarlar'ın Uygulama bölümü (tepsisiz, oturum açılışı açık) açık ve koyu temada önizlendi, geçici profilli başsız Chrome'da PNG'ye çevrildi. Tepsi kartları soluk ve kapalı, açıklamalarında nedeni yazıyor. Bildirimler ve tepsi masaüstünün kendi çizimi olduğu için aşağıdaki listede gerçek masaüstünde denetlenir.
+
+### Aşama 7 gerçek masaüstü denetimi
+
+Kullanıcının kendi ekranında, `--demo --demo-incoming=30` ile. Ekran görüntüsü gerekmez; her satıra geçti/kaldı yazılır.
+
+| Adım | Sonuç |
+|---|---|
+| Tepsi simgesi ve menüsü görünüyor; renkli ve tek renkli arasında geçiş anında; okunmamış posta gelince simge değişiyor | bekliyor |
+| Kapatma düğmesi pencereyi tepsiye gizliyor, ilk seferki bilgi bildirimi geliyor; bildirime tıklamak pencereyi açıyor | bekliyor |
+| Yeni posta bildirimi geliyor; Okundu yap ve Sil çalışıyor; bildirime tıklamak iletiyi açıyor | bekliyor |
+| Anımsatıcı bildirimi geliyor; Katıl tarayıcıda açıyor, Ertele ve Kapat çalışıyor, Hazırlan toplantıyı takvimde açıyor | bekliyor |
+| Görev çubuğu simgesinde okunmamış sayısı (rozet; demo değil, gerçek hesapla) | bekliyor |
+| İkinci açılış çalışan pencereyi öne getiriyor | bekliyor |
+| Ayarlar'da "Oturum açılışında başlat" açılıyor; çıkış yapıp girince Postacı tepside başlıyor ve bağlanıyor | bekliyor |
+| Ctrl+P yazdırma penceresini açıyor, PDF'e kaydedilen sayfada başlık ve ileti var, pencere kapanınca gizli pencere de kapanıyor | bekliyor |
+
+### Aşama 7 gerçek sunucu denetimi
+
+Kullanıcı uygulamayı kendi parolasıyla açar (`cargo run -p postaci-app --release`). Yalnız kendine gönderdiği posta ve bu denetim için açtığı bir deneme etkinliği kullanılır. Ekran görüntüsü alınmaz; her satıra yalnızca geçti/kaldı ve süre yazılır.
+
+| Adım | Sonuç |
+|---|---|
+| Kendine gönderilen posta bildiriliyor; "Okundu yap" Outlook'ta da okundu yapıyor | bekliyor |
+| Deneme etkinliğinin anımsatıcısı geliyor; ertelenince erteleme süresi sonunda geri geliyor | bekliyor |
+| Kapatılan anımsatıcı Outlook'ta da kapanıyor | bekliyor |
+| Outlook'ta kapatılan anımsatıcının bildirimi bir dakika içinde kalkıyor | bekliyor |
+

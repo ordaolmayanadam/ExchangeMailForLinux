@@ -15,6 +15,13 @@ pub fn command(exe: &Path, args: &Args) -> Command {
     command
 }
 
+/// Lets go of what the new start has to take over (the app's name on the session bus), then
+/// starts it: holding the name, this app would have the new one hand itself over to it and leave.
+pub fn hand_over(release: impl FnOnce(), start: impl FnOnce() -> std::io::Result<()>) -> std::io::Result<()> {
+    release();
+    start()
+}
+
 /// Writes the preferences, has the compose windows save their drafts and close, starts the program again and leaves.
 /// Returns only when it could not: the text says why ("Uygulama yeniden başlatılamadı: …").
 pub async fn restart(saver: &PreferenceSaver, args: &Args) -> Result<(), String> {
@@ -23,8 +30,17 @@ pub async fn restart(saver: &PreferenceSaver, args: &Args) -> Result<(), String>
     if !crate::compose::window::close_all(true).await {
         return Err(failed(&text(S::Settings_LinuxRestartDraftFailed)));
     }
+    // The new start puts its own icon in the tray (C# `RemoveTrayIcon`) and shows its own notices.
+    crate::tray::remove().await;
+    crate::notices::close_open_notices().await;
     let exe = std::fs::read_link("/proc/self/exe").or_else(|_| std::env::current_exe()).map_err(|e| failed(&e))?;
-    command(&exe, args).spawn().map_err(|e| failed(&e))?;
+    let release = || {
+        #[cfg(target_os = "linux")]
+        if let Some(instance) = crate::desktop::instance::current() {
+            instance.release();
+        }
+    };
+    hand_over(release, || command(&exe, args).spawn().map(drop)).map_err(|e| failed(&e))?;
     postaci_core::diagnostics::log("restart", "started");
     std::process::exit(0);
 }
@@ -32,6 +48,17 @@ pub async fn restart(saver: &PreferenceSaver, args: &Args) -> Result<(), String>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_restart_lets_go_of_the_name_first() {
+        let order = std::cell::RefCell::new(Vec::new());
+        hand_over(|| order.borrow_mut().push("release"), || {
+            order.borrow_mut().push("start");
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(*order.borrow(), ["release", "start"]);
+    }
 
     #[test]
     fn the_restart_runs_the_same_program_with_the_same_arguments() {

@@ -24,8 +24,8 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | `AccountSettings.RememberPassword` | `remember_password` (`core/settings.rs`) | `core/settings.rs`: `a_windows_settings_file_with_use_windows_auth_still_loads`; `core/login.rs`: `an_unavailable_keyring_disables_remember_with_its_reason` |
 | `AccountSettings.EffectiveUserName` | `effective_user_name()` (`core/settings.rs`) | `core/settings.rs`: `a_broken_settings_file_gives_empty_settings`, `effective_user_name_falls_back_to_email` |
 | `AccountSettings.CreateCredentials()` | `postaci_ews::http::Credentials` uygulamada kurulur (`app/session.rs`) | `postaci-ews/tests/http_transport.rs`: `ntlm_handshake_happens_on_one_connection`, `password_is_not_in_debug_output` |
-| `StartupState` | Aşama 7 (bildirim, oturumla başlatma) — Görev 3 kararı | — (bu aşamada yok) |
-| `IStartupService` | Aşama 7 (bildirim, oturumla başlatma) — Görev 3 kararı | — (bu aşamada yok) |
+| `StartupState` | `StartupState` (`core/startup.rs`) | `core/startup.rs`: `a_file_turned_off_by_the_desktop_reads_as_off` |
+| `IStartupService` | `trait StartupService` (`core/startup.rs`); Linux'ta `Autostart` (`app/desktop/autostart.rs`, `~/.config/autostart/postaci.desktop`) | `core/settings_view_tests.rs`: `start_at_login_is_applied_through_its_service`; `app/desktop/autostart.rs`: `turning_on_writes_the_file_and_off_removes_it`, `a_folder_that_cannot_be_written_says_why` |
 | `ICredentialStore` | `trait CredentialStore` (`core/settings.rs`); sistem anahtarlığı `app/keyring_store.rs` | `core/login.rs`: `connect_with_remember_saves_the_password_only_in_the_store` |
 | `MemoryCredentialStore` | `MemoryCredentialStore` (`core/settings.rs`) | `core/settings.rs`: `memory_store_saves_and_removes` |
 | `MemoryCredentialStore.GetPassword()` | `CredentialStore::get_password` (`core/settings.rs`) | `core/settings.rs`: `memory_store_saves_and_removes` |
@@ -537,7 +537,7 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | `MainViewModel.ErrorMessage` | `error_message` (`core/mail/list.rs`) | `core/mail/main.rs`: `selecting_marks_read_when_mode_is_when_selected`, `a_message_that_cannot_be_read_says_so`, `the_list_without_a_connection_says_so_quietly`; `core/mail/actions.rs`: `undo_after_switching_folder_still_restores`, `a_failed_move_keeps_the_rows_and_says_so`, `deleting_a_message_already_gone_elsewhere_just_takes_its_row_out`; `core/mail/connection.rs`: `a_refused_password_while_connected_stops_everything_and_asks_again`, `the_offline_strip_clears_when_the_server_answers_again`, `send_receive_says_what_went_wrong_and_the_next_check_takes_it_away` |
 | `MainViewModel.ConfirmAsync` | `confirm` (`core/mail/main.rs`) | `core/mail/actions.rs`: `deleting_in_deleted_items_asks_before_hard_delete` |
 | `MainViewModel.ComposeRequested` | `new_mail()`/`reply()`/… yazma modelini döndürür, uygulama `compose::window::open()` ile pencereyi açar; olaylarını `request_compose` izler (`core/mail/main.rs`, `app/mail/mod.rs` `open_compose`) | `core/mail/main.rs`: `replying_starts_from_the_open_message`, `saving_a_draft_refreshes_the_drafts_folder_when_shown`, `a_refused_password_while_sending_signs_out_once` |
-| `MainViewModel.OpenWhenLoaded` | Aşama 7 (bildirim, oturumla başlatma) | — (bu aşamada yok) |
+| `MainViewModel.OpenWhenLoaded` | `open_when_loaded()` (`core/mail/from_notification.rs`) | `core/mail/from_notification.rs`: `started_from_a_notification_the_message_opens_once_the_inbox_is_loaded` |
 | `MainViewModel.InitializeAsync()` | `initialize()` (`core/mail/main.rs`) | `core/mail/main.rs`: `a_late_answer_for_the_previous_folder_does_not_replace_the_list`, `more_messages_load_under_the_first_page`, `an_empty_folder_says_nothing_under_the_list`; `core/mail/connection.rs`: `load_more_keeps_the_selected_message`, `reconnect_loads_the_folders_that_never_loaded`, `a_new_conversation_comes_in_on_top_and_the_selection_stays` |
 | `MainViewModel.ToggleConversationAsync` | `toggle_conversation()` (`core/mail/main.rs`) | `core/mail/main.rs`: `opening_a_conversation_lists_its_messages_under_it`, `a_conversation_listed_with_its_messages_opens_without_asking`, `opening_a_conversation_lists_its_messages_without_their_text` |
 | `MainViewModel.RefreshAsync` | `refresh()` (`core/mail/main.rs`) | `core/mail/connection.rs`: `a_refused_password_while_connected_stops_everything_and_asks_again` |
@@ -554,10 +554,10 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | `MainViewModel.ToggleReadAsync` | `toggle_read()` (`core/mail/actions.rs`) | `core/mail/actions.rs`: `toggle_read_marks_the_selection_read_or_all_read_unread` |
 | `MainViewModel.MarkReadAsync` | `mark_read()` (`core/mail/actions.rs`) | `core/mail/main.rs`: `never_mode_does_not_mark_read`; `core/mail/actions.rs`: `mark_read_and_unread_send_only_the_rows_that_change` |
 | `MainViewModel.MarkUnreadAsync` | `mark_unread()` (`core/mail/actions.rs`) | `core/mail/actions.rs`: `mark_read_and_unread_send_only_the_rows_that_change`, `marking_a_message_already_gone_elsewhere_is_not_an_error` |
-| `MainViewModel.MarkReadFromNotificationAsync()` | Aşama 7 (bildirim, oturumla başlatma) | — (bu aşamada yok) |
-| `MainViewModel.RespondFromNotificationAsync()` | Aşama 7 (bildirim, oturumla başlatma) | — (bu aşamada yok) |
-| `MainViewModel.InvitationForNotificationAsync()` | Aşama 7 (bildirim, oturumla başlatma) | — (bu aşamada yok) |
-| `MainViewModel.DeleteFromNotificationAsync()` | Aşama 7 (bildirim, oturumla başlatma) | — (bu aşamada yok) |
+| `MainViewModel.MarkReadFromNotificationAsync()` | `mark_read_from_notification()` (`core/mail/from_notification.rs`) | `core/mail/from_notification.rs`: `mark_as_read_on_a_notification_updates_the_row`, `mark_as_read_on_a_notification_for_a_message_not_in_the_list_asks_the_server` |
+| `MainViewModel.RespondFromNotificationAsync()` | `respond_from_notification()` (`core/mail/from_notification.rs`) | `core/mail/from_notification.rs`: `an_invitation_is_answered_from_its_notification` |
+| `MainViewModel.InvitationForNotificationAsync()` | `invitation_for_notification()` (`core/mail/from_notification.rs`) | `core/mail/from_notification.rs`: `a_slow_invitation_makes_a_plain_notification` |
+| `MainViewModel.DeleteFromNotificationAsync()` | `delete_from_notification()` (`core/mail/from_notification.rs`) | `core/mail/from_notification.rs`: `delete_on_a_notification_leaves_the_selection_alone` |
 | `MainViewModel.RespondToMeetingAsync` | `MainViewModel::respond_to_meeting` (`core/mail/actions.rs`) | `demo/calendar_tests.rs`: `answering_from_a_plain_row_takes_it_off_the_list`, `answering_from_a_conversation_row_reloads_the_list` |
 | `MainViewModel.RemoveFromCalendarAsync` | `MainViewModel::remove_from_calendar` (`core/mail/actions.rs`) | `demo/calendar_tests.rs`: `opening_a_cancellation_shows_its_band_and_removing_the_meeting_says_so` |
 | `MainViewModel.DownloadAttachmentAsync()` | `download_attachment()` (`core/mail/main.rs`) | `core/mail/main.rs`: `an_attachment_is_downloaded_as_the_server_sends_it` |
@@ -567,7 +567,7 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | `MainViewModel.RowsUpdated` | XAML'e özgü (WinUI koleksiyon olayı; Dioxus durumdan çizer) | — (bu aşamada yok) |
 | `MainViewModel.ConcernsMail()` | `concerns_mail()` (`core/mail/connection.rs`) | `core/mail/connection.rs`: `only_mail_changes_call_for_a_check` |
 | `MainViewModel.GoToInboxAsync` | `go_to_inbox()` (`core/mail/main.rs`); Ctrl+Shift+I `app/shell.rs` | `app/shortcuts.rs`: `mail_shortcuts_map_like_windows` |
-| `MainViewModel.OpenInboxMessageAsync()` | Aşama 7 (bildirim, oturumla başlatma) | — (bu aşamada yok) |
+| `MainViewModel.OpenInboxMessageAsync()` | `open_inbox_message()` (`core/mail/from_notification.rs`) | `core/mail/from_notification.rs`: `a_clicked_notification_opens_its_message_from_another_folder` |
 
 ### `MeetingInvitationViewModel.cs` (Aşama 4a)
 
@@ -652,6 +652,26 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | `MoveTargets.Entries()` | `entries()` (`core/mail/move_targets.rs`) | `core/mail/move_targets.rs`: `move_offers_the_folders_mail_can_go_to` |
 | `MoveTargets.Remember()` | `remember()` (`core/mail/move_targets.rs`) | `core/mail/move_targets.rs`: `move_offers_the_folders_mail_can_go_to` |
 
+### `NotificationService.cs` (uygulama; Aşama 7)
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `Register()`, `Unregister()` | `notices::desktop()` (`app/notices.rs`), `DbusNotifier::connect()` (`app/desktop/notify_dbus.rs`); oturum `NoticeSession::start`, bırakılınca kapanır | `app/desktop/notify_dbus.rs`: `a_notice_reaches_the_server_and_its_action_comes_back`, `capabilities_are_read_from_the_servers_list` |
+| `ShowNewMail()` | `NotificationCenter::new_mail()` (`core/notifications/center.rs`), metin `content::new_mail()` | `core/notifications/center.rs`: `new_mail_is_shown_unless_notifications_are_off`, `quiet_hours_hold_back_all_but_high_importance`; `core/notifications/content.rs`: `one_message_says_who_what_and_offers_read_and_delete`, `several_messages_count_and_name_three_senders`; `app/notices.rs`: `new_mail_reaches_the_desktop_and_reading_it_takes_the_notice_away` |
+| `RemoveReadMail()` | `NotificationCenter::messages_read()` | `core/notifications/center.rs`: `a_notice_goes_once_all_its_messages_are_read` |
+| `ShowReminder()`, `RemoveReminder()` | `NotificationCenter::reminder_due()`, `reminder_gone()`; metin `content::reminder()` | `core/notifications/center.rs`: `reminders_follow_their_own_switch`, `a_reminder_gone_elsewhere_closes_its_notice`; `core/notifications/content.rs`: `a_reminder_says_how_long_until_and_lists_join_snooze_dismiss_prepare` |
+| `ShowInfo()` | `NotificationCenter::info()`; oturum dışında `notices::tell()` | `app/notices.rs`: `a_plain_notice_reports_its_own_click_with_its_token` |
+| `SetBadge()` | `desktop::badge::set()` (Unity LauncherEntry) | `app/desktop/badge.rs`: `the_badge_caps_at_ninety_nine_and_hides_at_zero` |
+| `HandleActivation()`, `HandleLaunch()` | `NotificationCenter::event()` → `Activation`; pencere gerektirenler `shell::show_notice` | `core/notifications/center.rs`: `buttons_become_commands_and_close_their_notice`, `a_click_opens_the_message_or_the_inbox`, `an_event_for_an_unknown_notice_is_ignored`; `app/notices.rs`: `buttons_act_without_the_window`, `a_click_asks_the_window_to_open_the_message` |
+| `TryTakeLaunchMailAction()`, `TryTakeLaunchInviteAction()`, `TryTakeLaunchReminderAction()`, `TryTakeLaunchRequest()` | yok: Linux'ta bildirim, gönderen süreçle ölür; kapalı uygulamayı bildirimden başlatma yok (tasarım) | — |
+
+### `NotificationText.cs` (Aşama 7)
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `Clean()` | `clean()` (`core/notifications/text.rs`) | `core/notifications/text.rs`: `control_characters_are_left_out`, `what_is_allowed_stays_as_it_is` |
+| `Shorten()` | `shorten()` | `core/notifications/text.rs`: `shortening_never_splits_an_emoji`, `shortening_keeps_a_joined_emoji_whole_or_leaves_it_out`, `short_text_is_not_shortened_and_is_cleaned` |
+
 ### `PersonCardViewModel.cs` (Aşama 5)
 
 | C# üyesi | Rust | Testler |
@@ -662,6 +682,12 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | `Members`, `IsLoadingMembers` | `PersonCardState::{members, is_loading_members, shown_members(), more_members()}` | `core/contacts/card.rs`: `a_group_card_shows_its_members_instead_of_a_day_or_an_organization`, `many_members_end_in_a_count_of_the_rest` |
 | `AutomaticReply`, `AutomaticReplyTitle`, `AutomaticReplyText` | `PersonCardState::{automatic_reply, automatic_reply_title(), automatic_reply_text()}` | `core/contacts/card.rs`: `a_person_card_shows_the_automatic_reply` |
 | `TodayStatus`, `TodayKind`, `TodayPill`, `IsLoadingToday`, `Now`, `TodayStatusText`, `TodayStatusKind` | `PersonCardState::{today, is_loading_today}`, `today_status_text()`, `today_status_kind()`; saat oturumun `Clock`'u | `core/contacts/card.rs`: `the_day_is_asked_from_local_midnight_and_shown_as_a_pill`, `today_reads_as_busy_away_or_free_with_the_time_that_matters`, `today_ignores_what_is_not_today`, `today_is_colored_by_what_the_person_is_doing_now` |
+
+### `QuietHours.cs` (Aşama 7)
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `IsQuiet()`, `NeedsCalendar()`, `ToNotify()`, `IsBusy()` | `is_quiet()`, `needs_calendar()`, `to_notify()`, `is_busy()` (`core/notifications/quiet.rs`) | `core/notifications/quiet.rs`: bütün `QuietHoursTests` karşılıkları (aşağıda) |
 
 ### `ReadingCache.cs`
 
@@ -694,6 +720,22 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | etiket kutusunun tuşları (`RecipientBox.xaml.cs`) | `RecipientField::{from_value, value, type_text, commit, backspace, remove, add, apply_marks}` | `core/compose/recipients.rs`: `typing_a_semicolon_makes_pills_and_keeps_the_rest`, `enter_makes_a_pill_only_of_an_address`, `backspace_removes_the_last_pill_only_when_nothing_is_typed`; gerçek pencere: `compose_probe` |
 | etikete tıklayınca kişi kartı (`RecipientBox.xaml.cs`) | `RecipientBox` `on_pill_open` (`app/compose/recipient_box.rs`): etiketin adı kişi kartını açar (yazma penceresi ve etkinlik diyaloğu) | `postaci-app/src/lib.rs`: `recipient_box::a_pill_opens_the_card_when_asked` |
 
+### `ReminderTiming.cs` (Aşama 7)
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `StartsIn()` | `starts_in()` (`core/reminders/timing.rs`) | `core/reminders/timing.rs`: `the_reminder_says_how_long_until_the_start`, `the_time_until_the_start_does_not_depend_on_the_zones_it_comes_in` |
+| `SnoozeDelay()` (ve seçenek listesi) | `snooze_delay()`, `snooze_choices()`, `default_snooze()` | `core/reminders/timing.rs`: `a_meeting_ahead_snoozes_until_minutes_before_it_starts`, `a_meeting_under_way_or_a_task_snoozes_for_a_while`, `the_snooze_button_takes_the_default_choice` |
+
+### `ReminderWatcher.cs` (Aşama 7)
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `DueReminder.Key`, `KeyOf()` | `DueReminder::key()`, `key_of()` (`core/reminders/mod.rs`) | `core/reminders/watcher.rs`: `a_reminder_is_shown_once_even_when_exchange_moves_its_time_and_not_again_after_dismissing` |
+| `Interval`, `Now` | `INTERVAL`; saat oturumun `Clock`'u | `core/reminders/watcher.rs`: `reminders_stop_checking_once_the_password_is_refused` |
+| `RunAsync()`, `CheckAsync()` | `run()`, `check()` (`core/reminders/watcher.rs`); olaylar `events()` | `core/reminders/watcher.rs`: `due_reminders_are_reported_once_with_their_meeting_and_come_back_after_snoozing`, `a_reminder_dismissed_elsewhere_is_gone`, `reminders_of_events_that_are_over_and_of_tasks_are_left_alone`, `without_the_details_the_meeting_address_comes_from_the_location`, `attendance_says_how_attendees_answered` |
+| `DismissAsync()`, `SnoozeAsync()` | `dismiss()`, `snooze()` | `core/reminders/watcher.rs`: `due_reminders_are_reported_once_with_their_meeting_and_come_back_after_snoozing`; `demo/reminders_tests.rs`: `dismissed_and_snoozed_reminders_are_remembered` |
+
 ### `SearchQuery.cs`
 
 | C# üyesi | Rust | Testler |
@@ -724,8 +766,8 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | `Preferences` | `preferences()` | `core/settings_view_tests.rs`: `indexes_write_their_preferences` |
 | `Colors` | `ColorSetEditor` (`core/theme/editor.rs`), kabukta kurulur | `core/theme/editor.rs` |
 | `AutoReply` | `AutoReplyViewModel` (`core/auto_reply.rs`), kabukta kurulur | `core/auto_reply.rs` |
-| `Startup`, `CanStartWithWindows`, `StartWithWindows`, `LoadStartupAsync()` | Aşama 7 (oturumla başlatma); kart `LinuxCards.start_at_login` ile gizli | `core/settings_page/tests.rs`: `start_at_login_is_hidden_without_a_service`; `postaci-app/src/lib.rs`: `settings_page::start_at_login_is_not_shown_yet` |
-| `MinimizeToTray`, `MonochromeTrayIcon` | tercih anahtarları (`app/settings/controls.rs`); davranış Aşama 7 (tepsi) | `postaci-app/src/lib.rs`: `settings_page::a_switch_says_on_or_off` |
+| `Startup`, `CanStartWithWindows`, `StartWithWindows`, `LoadStartupAsync()` | `with_startup()`, `can_start_at_login()`, `start_at_login()`, `set_start_at_login()`, `load_startup()` (`core/settings_view.rs`); kart `LinuxCards.start_at_login` ile, demo'da yok | `core/settings_view_tests.rs`: `start_at_login_is_applied_through_its_service`; `core/settings_page/tests.rs`: `start_at_login_is_hidden_without_a_service`; `postaci-app/src/lib.rs`: `settings_page::start_at_login_shows_with_a_service_and_not_in_the_demo` |
+| `MinimizeToTray`, `MonochromeTrayIcon` | tercih anahtarları (`app/settings/controls.rs`); tepsi yoksa kapalı ve devre dışı (`without_tray()`, `tray_available()`); davranış `app/window.rs` `close_action`, `app/tray.rs` | `postaci-app/src/lib.rs`: `settings_page::a_switch_says_on_or_off`, `settings_page::tray_settings_are_off_without_a_tray`; `app/window.rs`: `closing_hides_to_the_tray_once_with_a_hint`; `app/tray.rs`: `monochrome_uses_theme_icons` |
 | `AlwaysShowRemoteImages`, `DarkMessageBodies`, `ShowNotifications`, `QuietHoursEnabled`, `QuietWeekends`, `QuietInMeetings`, `NotifyHighImportance`, `AttachmentReminder`, `ShowReminders`, `ShowSenderPhotos` | `UserPreferences` alanları, anahtar tablosu `app/settings/controls.rs` | `postaci-app/src/lib.rs`: `settings_page::a_switch_says_on_or_off`, `quiet_hours_are_off_while_notifications_are_off` |
 | `MarkAsReadIndex`, `IsDelayEnabled`, `MarkAsReadDelaySeconds` | `mark_as_read_index()`, `is_delay_enabled()`, `set_mark_as_read_delay()` | `core/settings_view_tests.rs`: `the_delay_box_takes_one_to_a_hundred_and_twenty`; `postaci-app/src/lib.rs`: `settings_page::the_delay_box_shows_only_for_after_a_delay` |
 | `RefreshIndex` | `refresh_index()` | `core/settings_view_tests.rs`: `an_unknown_refresh_interval_is_the_first_choice` |
@@ -744,12 +786,26 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | `AppVersion` | `Settings_VersionFormat` ile `app/settings/about.rs` | `postaci-app/src/lib.rs`: `settings_page::about_shows_the_version` |
 | `AccountText.Description()`, `AccountText.NameFromAddress()` | `account_text::description()`, `name_from_address()` (`core/settings_view.rs`) | `core/settings_view_tests.rs`: `the_account_description_names_the_user_only_when_it_differs`, `the_accounts_initials_come_from_the_words_of_its_address` |
 
+### `StartupTaskService.cs` (uygulama; Aşama 7)
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `GetStateAsync()`, `SetEnabledAsync()` | `Autostart::state()`, `set()` (`app/desktop/autostart.rs`); dosya `desktop_file()` (`core/startup.rs`) | `app/desktop/autostart.rs`: `turning_on_writes_the_file_and_off_removes_it`, `a_folder_that_cannot_be_written_says_why`; `core/startup.rs`: `the_file_starts_postaci_in_the_tray` |
+
 ### `StatusKind.cs`
 
 | C# üyesi | Rust | Testler |
 |---|---|---|
 | `StatusKind` | `StatusKind` (`core/calendar/format.rs`) | `core/calendar/format.rs`: `a_cancelled_event_is_cancelled_whatever_its_free_busy` |
 | `StatusKinds` | `grid::status_class` (`app/calendar/grid.rs`) | `app/calendar/grid.rs`: `every_status_has_a_class` |
+
+### `TrayIcon.cs` (uygulama; Aşama 7)
+
+| C# üyesi | Rust | Testler |
+|---|---|---|
+| `MenuProvider`, `TrayMenuItem.Separator` | `TrayModel::menu()` → `TrayEntry` (`app/tray.rs`); ksni `PostaciTray` | `app/tray.rs`: `the_menu_offers_mail_only_when_signed_in` |
+| `Update()`, `Monochrome` | `tray::update()`; `TrayModel::icon()`, `tooltip()` | `app/tray.rs`: `the_tooltip_counts_unread_mail`, `the_demo_says_so_in_the_tooltip`, `monochrome_uses_theme_icons` |
+| `Dispose()` | `tray::remove()` (çıkışta, yeniden başlatmadan önce) | `examples/desktop_probe.rs`: `the_tray_shows_the_icon`, `the_tray_click_shows_the_window` |
 
 ### `UndoOffer.cs`
 
@@ -806,12 +862,12 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `Settings_of_the_newest_earlier_folder_are_copied_once` | yok: Linux'ta önceki sürüm yok — Görev 3 kararı |
 | `Nothing_happens_without_earlier_settings` | yok: Linux'ta önceki sürüm yok — Görev 3 kararı |
 
-### `AppStartupTests.cs` — Aşama 7 (bildirim, oturumla başlatma)
+### `AppStartupTests.cs`
 
 | C# testi | Rust karşılığı |
 |---|---|
-| `A_start_for_the_tray_never_shows_the_window` | Aşama 7 (bildirim, oturumla başlatma) |
-| `The_demo_shows_no_Windows_notifications` | Aşama 7 (bildirim, oturumla başlatma) |
+| `A_start_for_the_tray_never_shows_the_window` | `app/window.rs`: `a_start_for_the_tray_never_shows_the_window`, `a_start_for_the_tray_shows_the_window_when_signing_in_needs_the_user`, `without_a_tray_a_start_for_the_tray_is_minimized` |
+| `The_demo_shows_no_Windows_notifications` | değişti (tasarım): demo bildirim gösterir, başlığında "(demo)"; Linux'ta bildirim gönderen süreçle ölür — `core/notifications/content.rs`: `the_demo_says_so_in_the_title`; `core/notifications/center.rs`: `the_demo_says_so` |
 
 ### `AttachmentReminderTests.cs`
 
@@ -1228,7 +1284,7 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | C# testi | Rust karşılığı |
 |---|---|
 | `Background_refresh_prepends_new_mail_and_syncs_read_state` | `core/mail/connection.rs`: `new_mail_arriving_keeps_the_selected_message`; `core/mail/connection.rs`: `mail_read_or_gone_elsewhere_follows_in_the_list` |
-| `Started_from_a_notification_the_message_opens_once_the_inbox_is_loaded` | Aşama 7 (bildirim, oturumla başlatma) |
+| `Started_from_a_notification_the_message_opens_once_the_inbox_is_loaded` | `core/mail/from_notification.rs`: `started_from_a_notification_the_message_opens_once_the_inbox_is_loaded` |
 | `A_poll_that_finds_the_list_loading_runs_again_once_it_has_loaded` | `core/mail/connection.rs`: `a_poll_that_finds_the_list_loading_runs_again_once_it_has_loaded` |
 | `Selecting_unread_mail_marks_it_read_when_mode_is_WhenSelected` | `core/mail/main.rs`: `selecting_marks_read_when_mode_is_when_selected` |
 | `The_read_button_says_what_it_will_do` | `core/mail/list.rs`: `the_read_button_says_what_it_will_do` |
@@ -1236,8 +1292,8 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `Delayed_mode_marks_read_only_after_the_delay` | `core/mail/main.rs`: `after_delay_marks_read_only_if_still_selected` |
 | `Toggle_read_button_marks_unread_and_reports_no_error` | `core/mail/actions.rs`: `toggle_read_marks_the_selection_read_or_all_read_unread` |
 | `Send_receive_checks_for_new_mail_and_reports_failures` | `core/mail/connection.rs`: `send_receive_says_what_went_wrong_and_the_next_check_takes_it_away` |
-| `Mark_as_read_on_a_notification_updates_the_row` | Aşama 7 (bildirim, oturumla başlatma) |
-| `Delete_on_a_notification_leaves_the_selection_alone` | Aşama 7 (bildirim, oturumla başlatma) |
+| `Mark_as_read_on_a_notification_updates_the_row` | `core/mail/from_notification.rs`: `mark_as_read_on_a_notification_updates_the_row` |
+| `Delete_on_a_notification_leaves_the_selection_alone` | `core/mail/from_notification.rs`: `delete_on_a_notification_leaves_the_selection_alone` |
 | `Several_selected_messages_are_deleted_with_one_request` | `core/mail/actions.rs`: `a_delete_can_be_undone` (iki satır tek `MoveItem`; silme Silinmiş Öğeler'e taşımadır, Görev 8) |
 | `Dropped_messages_move_to_the_folder` | `core/mail/actions.rs`: `rows_dropped_on_a_folder_move_there` |
 | `Mark_unread_and_mark_read_change_only_the_rows_that_differ` | `core/mail/actions.rs`: `mark_read_and_unread_send_only_the_rows_that_change` |
@@ -1316,15 +1372,15 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `An_empty_list_says_whether_a_search_found_nothing` | `core/mail/list.rs`: `an_empty_list_says_whether_a_search_found_nothing` |
 | `Placeholder_rows_show_only_while_an_empty_list_loads` | `core/mail/list.rs`: `placeholder_rows_show_only_while_an_empty_list_loads` |
 
-### `NotificationTextTests.cs` — Aşama 7 (bildirim, oturumla başlatma)
+### `NotificationTextTests.cs`
 
 | C# testi | Rust karşılığı |
 |---|---|
-| `Characters_XML_does_not_allow_are_left_out` | Aşama 7 (bildirim, oturumla başlatma) |
-| `What_is_allowed_stays_as_it_is` | Aşama 7 (bildirim, oturumla başlatma) |
-| `Shortening_never_splits_an_emoji` | Aşama 7 (bildirim, oturumla başlatma) |
-| `Shortening_keeps_a_joined_emoji_whole_or_leaves_it_out` | Aşama 7 (bildirim, oturumla başlatma) |
-| `Short_text_is_not_shortened_and_is_cleaned` | Aşama 7 (bildirim, oturumla başlatma) |
+| `Characters_XML_does_not_allow_are_left_out` | `core/notifications/text.rs`: `control_characters_are_left_out` |
+| `What_is_allowed_stays_as_it_is` | `core/notifications/text.rs`: `what_is_allowed_stays_as_it_is` |
+| `Shortening_never_splits_an_emoji` | `core/notifications/text.rs`: `shortening_never_splits_an_emoji` |
+| `Shortening_keeps_a_joined_emoji_whole_or_leaves_it_out` | `core/notifications/text.rs`: `shortening_keeps_a_joined_emoji_whole_or_leaves_it_out` |
+| `Short_text_is_not_shortened_and_is_cleaned` | `core/notifications/text.rs`: `short_text_is_not_shortened_and_is_cleaned` |
 
 ### `PersonAndForwardTests.cs` — kısmen
 
@@ -1353,21 +1409,21 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `Today_reads_as_busy_away_or_free_with_the_time_that_matters` | `core/contacts/card.rs`: `today_reads_as_busy_away_or_free_with_the_time_that_matters` |
 | `Today_is_colored_by_what_the_person_is_doing_now` | `core/contacts/card.rs`: `today_is_colored_by_what_the_person_is_doing_now` |
 
-### `QuietHoursTests.cs` — Aşama 7 (bildirim, oturumla başlatma)
+### `QuietHoursTests.cs`
 
 | C# testi | Rust karşılığı |
 |---|---|
-| `A_range_over_midnight` | Aşama 7 (bildirim, oturumla başlatma) |
-| `A_range_within_a_day` | Aşama 7 (bildirim, oturumla başlatma) |
-| `Off_means_never_quiet_by_the_clock` | Aşama 7 (bildirim, oturumla başlatma) |
-| `The_same_start_and_end_is_no_range` | Aşama 7 (bildirim, oturumla başlatma) |
-| `Weekends` | Aşama 7 (bildirim, oturumla başlatma) |
-| `Meetings` | Aşama 7 (bildirim, oturumla başlatma) |
-| `Broken_times_mean_no_range` | Aşama 7 (bildirim, oturumla başlatma) |
-| `The_calendar_is_asked_only_when_it_matters` | Aşama 7 (bildirim, oturumla başlatma) |
-| `While_quiet_only_high_importance_mail_is_shown_when_allowed` | Aşama 7 (bildirim, oturumla başlatma) |
-| `Defaults` | Aşama 7 (bildirim, oturumla başlatma) |
-| `Busy_or_away_now_counts` | Aşama 7 (bildirim, oturumla başlatma) |
+| `A_range_over_midnight` | `core/notifications/quiet.rs`: `a_range_over_midnight` |
+| `A_range_within_a_day` | `core/notifications/quiet.rs`: `a_range_within_a_day` |
+| `Off_means_never_quiet_by_the_clock` | `core/notifications/quiet.rs`: `off_means_never_quiet_by_the_clock` |
+| `The_same_start_and_end_is_no_range` | `core/notifications/quiet.rs`: `the_same_start_and_end_is_no_range` |
+| `Weekends` | `core/notifications/quiet.rs`: `weekends` |
+| `Meetings` | `core/notifications/quiet.rs`: `meetings` |
+| `Broken_times_mean_no_range` | `core/notifications/quiet.rs`: `broken_times_mean_no_range` |
+| `The_calendar_is_asked_only_when_it_matters` | `core/notifications/quiet.rs`: `the_calendar_is_asked_only_when_it_matters` |
+| `While_quiet_only_high_importance_mail_is_shown_when_allowed` | `core/notifications/quiet.rs`: `while_quiet_only_high_importance_mail_is_shown_when_allowed` |
+| `Defaults` | `core/notifications/quiet.rs`: `defaults` |
+| `Busy_or_away_now_counts` | `core/notifications/quiet.rs`: `busy_or_away_now_counts` |
 
 ### `ReadingCacheTests.cs`
 
@@ -1391,7 +1447,7 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `A_header_has_the_short_date_with_the_full_one_on_hover_and_the_recipients_joined` | `core/message_html.rs`: `a_header_has_the_short_date_with_the_full_one_on_hover_and_the_recipients_joined` |
 | `Expanding_a_conversation_keeps_its_loaded_pictures` | yok: resimler protokolden gelir, ayrıca yüklenmez — Görev 10 kararı |
 | `Several_attachments_are_counted_and_summed` | `core/mail/items.rs`: `several_attachments_are_counted_and_summed` |
-| `A_printout_starts_with_the_header_that_the_screen_hides` | `core/message_html.rs`: `a_printout_starts_with_the_header`; `core/mail/items.rs`: `the_body_starts_with_a_header_only_printing_shows` (yazdırma Aşama 7: WebKitGTK'nin yazdırması wry'dan açılmıyor) |
+| `A_printout_starts_with_the_header_that_the_screen_hides` | `core/message_html.rs`: `a_printout_starts_with_the_header`; `core/mail/items.rs`: `the_body_starts_with_a_header_only_printing_shows` ; yazdırma: `app/mail/print.rs`: `the_printout_is_the_body_with_its_header_and_no_app_chrome`; `app/mail/mod.rs`: `print_is_offered_for_an_open_message` |
 
 ### `RecipientTokenTests.cs`
 
@@ -1403,16 +1459,16 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `Warnings_mark_their_pills` | `core/compose/recipients.rs`: `warnings_mark_their_pills` |
 | `Same_addresses_ignore_order_names_and_case` | `core/compose/recipients.rs`: `same_addresses_ignore_order_names_and_case` |
 
-### `ReminderTimingTests.cs` — Aşama 7 (hatırlatıcılar)
+### `ReminderTimingTests.cs`
 
 | C# testi | Rust karşılığı |
 |---|---|
-| `The_reminder_says_how_long_until_the_start` | Aşama 7 (hatırlatıcılar ve bildirimler) |
-| `A_meeting_ahead_snoozes_until_minutes_before_it_starts` | Aşama 7 (hatırlatıcılar ve bildirimler) |
-| `A_meeting_under_way_or_a_task_snoozes_for_a_while` | Aşama 7 (hatırlatıcılar ve bildirimler) |
-| `An_invitation_is_answered_from_its_notification` | Aşama 7 (hatırlatıcılar ve bildirimler) |
+| `The_reminder_says_how_long_until_the_start` | `core/reminders/timing.rs`: `the_reminder_says_how_long_until_the_start` |
+| `A_meeting_ahead_snoozes_until_minutes_before_it_starts` | `core/reminders/timing.rs`: `a_meeting_ahead_snoozes_until_minutes_before_it_starts` |
+| `A_meeting_under_way_or_a_task_snoozes_for_a_while` | `core/reminders/timing.rs`: `a_meeting_under_way_or_a_task_snoozes_for_a_while` |
+| `An_invitation_is_answered_from_its_notification` | `core/mail/from_notification.rs`: `an_invitation_is_answered_from_its_notification`; `core/notifications/content.rs`: `an_invitation_says_when_and_where_and_offers_answers`; `core/notifications/center.rs`: `an_invitation_notice_answers_the_meeting` |
 
-### `RemindersTests.cs` — Aşama 7 (hatırlatıcılar)
+### `RemindersTests.cs`
 
 | C# testi | Rust karşılığı |
 |---|---|
@@ -1421,8 +1477,8 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `Meeting_addresses_without_a_scheme_are_recognized` | `core/calendar/link.rs`: `meeting_addresses_without_a_scheme_are_recognized` |
 | `Exchanges_join_address_comes_first_then_the_location` | `core/calendar/link.rs`: `exchanges_join_address_comes_first_then_the_location` |
 | `Reminders_are_read_and_snoozed_in_exchange` | `postaci-ews/src/ops/reminders.rs`: `reminders_are_read_and_snoozed_in_exchange` |
-| `Due_reminders_are_reported_once_with_their_meeting_and_come_back_after_snoozing` | Aşama 7 (hatırlatıcılar ve bildirimler) |
-| `A_reminder_is_shown_once_even_when_exchange_moves_its_time_and_not_again_after_dismissing` | Aşama 7 (hatırlatıcılar ve bildirimler) |
+| `Due_reminders_are_reported_once_with_their_meeting_and_come_back_after_snoozing` | `core/reminders/watcher.rs`: `due_reminders_are_reported_once_with_their_meeting_and_come_back_after_snoozing`; `demo/reminders_tests.rs`: `the_demo_has_a_meeting_whose_reminder_is_due_soon` |
+| `A_reminder_is_shown_once_even_when_exchange_moves_its_time_and_not_again_after_dismissing` | `core/reminders/watcher.rs`: `a_reminder_is_shown_once_even_when_exchange_moves_its_time_and_not_again_after_dismissing`; `demo/reminders_tests.rs`: `the_demo_has_a_meeting_whose_reminder_is_due_soon` |
 | `The_calendar_offers_to_join_the_meeting_of_the_selected_event` | `core/calendar/view_model.rs`: `the_calendar_offers_to_join_the_meeting_of_the_selected_event` |
 
 ### `SearchAndMoveTests.cs`
@@ -1489,7 +1545,7 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `Once_the_password_is_refused_nothing_more_is_sent_so_the_account_is_not_locked` | `postaci-ews/src/client.rs`: `once_the_password_is_refused_nothing_more_is_sent_so_the_account_is_not_locked` |
 | `A_password_refused_on_the_streaming_connection_stops_the_other_requests_too` | `postaci-ews/src/ops/streaming.rs`: `a_password_refused_on_the_streaming_connection_stops_the_other_requests_too` |
 | `The_streaming_connection_stops_trying_once_the_password_is_refused` | `core/mail/watcher.rs`: `a_refused_password_stops_the_watcher` |
-| `Reminders_stop_checking_once_the_password_is_refused` | Aşama 7 (hatırlatıcılar ve bildirimler) |
+| `Reminders_stop_checking_once_the_password_is_refused` | `core/reminders/watcher.rs`: `reminders_stop_checking_once_the_password_is_refused` |
 | `A_refused_password_says_so_and_nothing_asks_the_server_again` | `core/mail/connection.rs`: `a_refused_password_while_connected_stops_everything_and_asks_again` |
 | `Waking_up_starts_the_streaming_connection_over_at_once` | `core/mail/watcher.rs`: `waking_connects_again_at_once` |
 
@@ -1531,8 +1587,8 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 | `Settings_changes_are_saved_immediately` | `core/settings_view_tests.rs`: `indexes_write_their_preferences` (her değişiklik `PreferencesSaver`'a gider); `core/settings.rs`: `flush_writes_now` |
 | `New_message_starts_with_html_signature_or_converted_legacy_signature` | `core/compose/view_model.rs`: `new_message_starts_with_html_signature_or_converted_legacy_signature` |
 | `Week_range_starts_on_culture_first_day` | `core/format/groups.rs`: `a_us_week_starts_on_sunday` |
-| `Tray_and_startup_settings_are_applied_and_saved` | Aşama 7 (bildirim, oturumla başlatma) |
-| `Startup_turned_off_in_Windows_cannot_be_turned_on_here` | Aşama 7 (bildirim, oturumla başlatma) |
+| `Tray_and_startup_settings_are_applied_and_saved` | `core/settings_view_tests.rs`: `start_at_login_is_applied_through_its_service`; `postaci-app/src/lib.rs`: `settings_page::a_switch_says_on_or_off` |
+| `Startup_turned_off_in_Windows_cannot_be_turned_on_here` | değişti: Linux'ta kullanıcının kapatabileceği ayrı bir yer yok; masaüstünün kapattığı dosya (`Hidden=true`, `X-GNOME-Autostart-enabled=false`) kapalı okunur, açmak dosyayı yeniden yazar — `core/startup.rs`: `a_file_turned_off_by_the_desktop_reads_as_off` |
 ## Bu tabloyu çıkarırken bulunanlar
 
 Tablo çıkarılırken karşılığı olmayan C# senaryoları Rust'a taşındı; üçü kırmızı geldi ve düzeltildi:

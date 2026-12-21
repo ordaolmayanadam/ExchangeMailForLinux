@@ -144,22 +144,21 @@ pub(crate) mod demo {
         demo
     }
 
+    /// What the demo changes in the preferences, in memory only (the settings file stays as it is: the app's saver
+    /// starts after the first screen): a sample signature, so new mail shows how one looks. Arriving mail
+    /// (`--demo-incoming`) is notified: that is what it is for.
+    pub fn demo_preferences(p: &mut postaci_core::preferences::UserPreferences) {
+        if p.signature_html.trim().is_empty() && p.signature.trim().is_empty() {
+            p.signature_html = postaci_demo::signature_html(language());
+        }
+    }
+
     pub fn session(args: &Args, store: &SettingsStore) -> MailSession {
         let demo = transport(args);
         let account = AccountSettings { email: demo.mailbox().me.address.clone(), ews_url: EWS_URL.into(), ..AccountSettings::default() };
         // The window's live preferences when there is a window (the preview example has none).
         let preferences = crate::shell::Startup::try_get().map(|s| s.live.clone()).unwrap_or_else(|| Model::new(store.load_preferences()));
-        preferences.update(|p| {
-            // Arriving demo mail would put a notification on the desktop every few seconds for as long as it runs.
-            if args.demo_incoming.is_some() {
-                p.show_notifications = false;
-            }
-            // A sample signature, so new mail shows how one looks; kept in memory, the settings file stays as it is
-            // (the app's saver starts after the first screen).
-            if p.signature_html.trim().is_empty() && p.signature.trim().is_empty() {
-                p.signature_html = postaci_demo::signature_html(language());
-            }
-        });
+        preferences.update(demo_preferences);
         let session = MailSession::with_preferences(demo.client_with(&options(args)), account, preferences, Clock::system());
         match crate::shell::Startup::try_get() {
             Some(startup) => session.with_color_sets(startup.color_sets.clone()),
@@ -192,6 +191,15 @@ mod locale_tests {
 mod demo_tests {
     use super::*;
     use postaci_core::settings::SettingsStore;
+
+    #[test]
+    #[cfg(feature = "demo")]
+    fn arriving_demo_mail_is_notified() {
+        let mut p = postaci_core::preferences::UserPreferences::default();
+        demo::demo_preferences(&mut p);
+        assert!(p.show_notifications, "--demo-incoming is for trying the notifications");
+        assert!(p.signature_html.contains("<p>"));
+    }
 
     #[tokio::test]
     async fn the_demo_signs_its_mail_without_writing_the_settings() {

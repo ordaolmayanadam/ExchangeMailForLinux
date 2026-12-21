@@ -69,9 +69,136 @@ pub fn tune_web_view() {
     }
 }
 
+/// Brings the window to the front (a notification or the tray was clicked): shown, no longer minimized, focused.
+/// `token` is the desktop's activation token for the click: GTK's `set_startup_id` hands it on (xdg-activation on
+/// Wayland), without which a Wayland desktop may only mark the window as wanting attention.
+pub fn bring_to_front(token: Option<String>) {
+    let window = dioxus::desktop::window();
+    window.set_visible(true);
+    window.set_minimized(false);
+    #[cfg(target_os = "linux")]
+    if let Some(token) = activation_token(token) {
+        use dioxus::desktop::tao::platform::unix::WindowExtUnix;
+        use gtk::prelude::GtkWindowExt;
+        window.window.gtk_window().set_startup_id(&token);
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = activation_token(token);
+    window.set_focus();
+}
+
+/// The token to hand to the window: none when the desktop gave none (an empty one included).
+fn activation_token(token: Option<String>) -> Option<String> {
+    token.filter(|t| !t.trim().is_empty())
+}
+
+/// The main window as it is made. Always hidden: Dioxus then applies the page's changes at once rather than on the
+/// next animation frame, which a hidden window never gets (WebKit stops them), so a window hidden later (closed to
+/// the tray) would hold up every task of the app, the tray's click among them. The app shows it once its page is
+/// drawn ([`start_visibility`]).
+pub fn main_window(system_title_bar: bool) -> dioxus::desktop::WindowBuilder {
+    use dioxus::desktop::LogicalSize;
+    dioxus::desktop::WindowBuilder::new()
+        .with_title(postaci_core::app_info::NAME)
+        .with_decorations(system_title_bar)
+        .with_visible(false)
+        .with_inner_size(LogicalSize::new(1440.0, 900.0))
+        .with_min_inner_size(LogicalSize::new(720.0, 480.0))
+}
+
+/// How the window starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Visibility {
+    Shown,
+    /// Not shown at all: the app waits in the tray.
+    Hidden,
+    /// On the taskbar only (a start for the tray on a desktop without one: an invisible app could not be reached).
+    Minimized,
+}
+
+/// The window at a start (C# `App.OnLaunched`): a start for the tray (`--tray`) keeps it hidden when there is a tray
+/// and the saved account signs in by itself; signing in that needs the user shows it.
+pub fn start_visibility(for_tray: bool, tray: bool, can_auto_connect: bool) -> Visibility {
+    match (for_tray && can_auto_connect, tray) {
+        (false, _) => Visibility::Shown,
+        (true, true) => Visibility::Hidden,
+        (true, false) => Visibility::Minimized,
+    }
+}
+
+/// Closing the main window for good (not to the tray): what made it reachable goes with it, the app's name on the
+/// session bus and the tray icon. Compose windows may keep the process running; a later start then opens a window of
+/// its own rather than waking this one, whose page is gone.
+pub fn close_for_good(release_name: impl FnOnce(), remove_icon: impl FnOnce()) {
+    release_name();
+    remove_icon();
+}
+
+/// What closing the main window does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloseAction {
+    /// Hides it to the tray; the first time, a notice says the app still runs.
+    Hide { hint: bool },
+    Quit,
+}
+
+/// Closing the main window (C# `MainWindow.OnClosing`): to the tray when it is there and the preference asks for it.
+pub fn close_action(preferences: &postaci_core::preferences::UserPreferences, tray: bool) -> CloseAction {
+    if tray && preferences.minimize_to_tray { CloseAction::Hide { hint: !preferences.tray_hint_shown } } else { CloseAction::Quit }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_main_window_is_made_hidden_so_hiding_it_later_does_not_stop_the_app() {
+        let builder = main_window(false);
+        assert!(!builder.window.visible);
+        assert!(!builder.window.decorations, "the app draws its own title bar");
+        assert!(main_window(true).window.decorations);
+    }
+
+    #[test]
+    fn a_start_for_the_tray_never_shows_the_window() {
+        assert_eq!(start_visibility(true, true, true), Visibility::Hidden);
+        assert_eq!(start_visibility(false, true, true), Visibility::Shown, "an ordinary start");
+    }
+
+    #[test]
+    fn a_start_for_the_tray_shows_the_window_when_signing_in_needs_the_user() {
+        assert_eq!(start_visibility(true, true, false), Visibility::Shown);
+    }
+
+    #[test]
+    fn without_a_tray_a_start_for_the_tray_is_minimized() {
+        assert_eq!(start_visibility(true, false, true), Visibility::Minimized);
+        assert_eq!(start_visibility(true, false, false), Visibility::Shown);
+    }
+
+    #[test]
+    fn only_a_real_activation_token_is_handed_to_the_window() {
+        assert_eq!(activation_token(Some("kwin-42".into())), Some("kwin-42".to_string()));
+        assert_eq!(activation_token(Some("  ".into())), None, "a start without one sends an empty token");
+        assert_eq!(activation_token(None), None);
+    }
+
+    #[test]
+    fn closing_for_good_lets_go_of_the_name_and_the_icon() {
+        let gone = std::cell::RefCell::new(Vec::new());
+        close_for_good(|| gone.borrow_mut().push("name"), || gone.borrow_mut().push("icon"));
+        assert_eq!(*gone.borrow(), ["name", "icon"]);
+    }
+
+    #[test]
+    fn closing_hides_to_the_tray_once_with_a_hint() {
+        use postaci_core::preferences::UserPreferences;
+        let to_tray = UserPreferences { minimize_to_tray: true, tray_hint_shown: false, ..UserPreferences::default() };
+        assert_eq!(close_action(&to_tray, true), CloseAction::Hide { hint: true });
+        assert_eq!(close_action(&UserPreferences { tray_hint_shown: true, ..to_tray.clone() }, true), CloseAction::Hide { hint: false });
+        assert_eq!(close_action(&to_tray, false), CloseAction::Quit, "no tray: closing quits");
+        assert_eq!(close_action(&UserPreferences { minimize_to_tray: false, ..to_tray }, true), CloseAction::Quit);
+    }
     use WindowButton::*;
 
     #[test]
@@ -100,3 +227,4 @@ mod tests {
         assert!(!dma_buf_off(Some(wsl), Some("0"))); // the user's own choice stays
     }
 }
+

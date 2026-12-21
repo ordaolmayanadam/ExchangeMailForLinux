@@ -34,8 +34,18 @@ futures-util = "0.3"
 # The same version and backend as dioxus-desktop: the XDG portal, so the dialog is the desktop's own.
 rfd = { version = "0.17.2", default-features = false, features = ["xdg-portal"] }
 url = "2.5.9"
+# The tray (StatusNotifierItem) and the D-Bus calls of notifications, the badge and the single instance; the zbus of
+# ksni and ashpd.
+ksni = "0.3.9"
+zbus = { version = "5.19", default-features = false, features = ["tokio"] }
+# The window's GTK side, for the desktop's activation token (`set_startup_id`); the gtk of tao.
+gtk = "0.18"
 
 [dev-dependencies]
 dioxus-ssr = "0.7.10"
 postaci-ews = { path = "../postaci-ews", features = ["fake"] }
-tokio = { version = "1.54.1", features = ["sync", "time", "rt", "macros", "test-util"] }
+tokio = { version = "1.54.1", features = ["sync", "time", "rt", "macros", "test-util", "net"] }
+
+# A notification server in memory, over a socket pair, for the notification tests.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = { version = "5.19", default-features = false, features = ["tokio", "p2p"] }

@@ -7,6 +7,8 @@ pub mod calendar;
 pub mod compose;
 pub mod contacts;
 pub mod desktop;
+pub mod notices;
+pub mod tray;
 pub mod font;
 pub mod font_list;
 pub mod icons;
@@ -667,6 +669,22 @@ mod tests {
             dioxus_ssr::render(&dom)
         }
 
+        #[component]
+        fn Menu() -> Element {
+            let open = use_signal(|| true);
+            rsx! { crate::mail::reading::MoreMenu { open, on_print: |_| {} } }
+        }
+
+        #[test]
+        fn the_print_item_is_enabled_with_a_message() {
+            let mut dom = VirtualDom::new(Menu);
+            dom.rebuild_in_place();
+            let html = dioxus_ssr::render(&dom);
+            let item = &html[html.find("role=\"menuitem\"").expect("the print item")..];
+            let item = &item[..item.find("</button>").unwrap()];
+            assert!(item.contains(postaci_core::strings::text(S::Mail_Print)) && !item.contains("disabled"), "{item}");
+        }
+
         #[test]
         fn each_recipient_is_a_link_and_long_lists_end_in_more() {
             let four = render(4);
@@ -1325,10 +1343,42 @@ mod tests {
         }
 
         #[tokio::test]
-        async fn start_at_login_is_not_shown_yet() {
+        async fn start_at_login_shows_with_a_service_and_not_in_the_demo() {
+            // The demo has no service: no card.
             let html = render(Some(Section::Application));
             assert!(!html.contains(text(S::Settings_StartWithWindows)));
             assert!(html.contains(text(S::Settings_MinimizeToTray)));
+            struct On;
+            impl postaci_core::startup::StartupService for On {
+                fn state(&self) -> postaci_core::startup::StartupState {
+                    postaci_core::startup::StartupState::Enabled
+                }
+                fn set(&self, _: bool) -> Result<postaci_core::startup::StartupState, String> {
+                    Ok(self.state())
+                }
+            }
+            let p = props(None);
+            let settings = Shared(Arc::new(Arc::try_unwrap(p.settings.0).ok().unwrap().with_startup(Arc::new(On))));
+            let html = render_with(SettingsPageProps { settings, ..props(None) }, Some(Section::Application));
+            let start = card(&html, CardId::StartAtLogin);
+            assert!(start.contains(text(S::Settings_StartWithWindows)) && start.contains("aria-checked=\"true\""), "{start}");
+        }
+
+        #[tokio::test]
+        async fn tray_settings_are_off_without_a_tray() {
+            // With a tray (the default): the switches as the preferences say.
+            let html = render(Some(Section::Application));
+            let to_tray = card(&html, CardId::MinimizeToTray);
+            assert!(to_tray.contains("aria-checked=\"true\"") && !to_tray.contains("disabled"), "{to_tray}");
+            assert!(!html.contains(&text(S::Settings_LinuxTrayUnavailable).replace('\'', "&#39;")));
+            let p = props(None);
+            let settings = Shared(Arc::new(Arc::try_unwrap(p.settings.0).ok().unwrap().without_tray()));
+            let html = render_with(SettingsPageProps { settings, ..props(None) }, Some(Section::Application));
+            for id in [CardId::MinimizeToTray, CardId::MonochromeTrayIcon] {
+                let c = card(&html, id);
+                assert!(c.contains("aria-checked=\"false\"") && c.contains("disabled"), "{c}");
+                assert!(c.contains(&text(S::Settings_LinuxTrayUnavailable).replace('\'', "&#39;")), "{c}");
+            }
         }
 
         #[tokio::test]

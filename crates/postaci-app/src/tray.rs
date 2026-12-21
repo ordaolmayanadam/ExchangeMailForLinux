@@ -1,0 +1,335 @@
+//! The tray icon (C# `TrayIcon`, `MainWindow.BuildTrayMenu`/`UpdateTray`), as a StatusNotifierItem (`ksni`): the
+//! app's colored icon with an unread mark, or the icon theme's mail icons in the panel's color; the unread count in
+//! its tooltip; a click shows the window; its menu opens the window, writes, checks for mail, or quits.
+
+use postaci_core::app_info;
+use postaci_core::strings::{fmt, text, S};
+
+/// What the tray shows.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TrayModel {
+    pub signed_in: bool,
+    pub unread: u32,
+    pub monochrome: bool,
+    pub demo: bool,
+}
+
+/// What the tray asks of the app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrayCommand {
+    Show,
+    NewMail,
+    CheckMail,
+    Exit,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum TrayEntry {
+    Item { label: String, command: TrayCommand, enabled: bool },
+    Separator,
+}
+
+/// The icon: the app's own pictures (size and ARGB32 data), or an icon theme's name.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum TrayIcon {
+    Pixmaps(&'static [(i32, &'static [u8])]),
+    Name(&'static str),
+}
+
+/// The app's icon, from the Windows version's (`tools/tray-icons.py`).
+const COLORED: &[(i32, &[u8])] = &[
+    (16, include_bytes!("../assets/tray/postaci-16.argb")),
+    (24, include_bytes!("../assets/tray/postaci-24.argb")),
+    (32, include_bytes!("../assets/tray/postaci-32.argb")),
+    (48, include_bytes!("../assets/tray/postaci-48.argb")),
+    (64, include_bytes!("../assets/tray/postaci-64.argb")),
+];
+const COLORED_UNREAD: &[(i32, &[u8])] = &[
+    (16, include_bytes!("../assets/tray/postaci-unread-16.argb")),
+    (24, include_bytes!("../assets/tray/postaci-unread-24.argb")),
+    (32, include_bytes!("../assets/tray/postaci-unread-32.argb")),
+    (48, include_bytes!("../assets/tray/postaci-unread-48.argb")),
+    (64, include_bytes!("../assets/tray/postaci-unread-64.argb")),
+];
+/// The icon theme's mail status icons (Breeze has them for the tray), which the panel colors itself.
+const THEME: &str = "mail-unread";
+const THEME_UNREAD: &str = "mail-unread-new";
+
+impl TrayModel {
+    pub fn menu(&self) -> Vec<TrayEntry> {
+        let item = |label: String, command, enabled| TrayEntry::Item { label, command, enabled };
+        vec![
+            item(fmt(S::Tray_Open, &[&app_info::NAME]), TrayCommand::Show, true),
+            // Signed out they are there, greyed out.
+            item(text(S::Mail_New).to_owned(), TrayCommand::NewMail, self.signed_in),
+            item(text(S::Tray_CheckMail).to_owned(), TrayCommand::CheckMail, self.signed_in),
+            TrayEntry::Separator,
+            item(text(S::Tray_Exit).to_owned(), TrayCommand::Exit, true),
+        ]
+    }
+
+    pub fn tooltip(&self) -> String {
+        let tooltip = match self.unread {
+            0 => app_info::NAME.to_owned(),
+            1 => fmt(S::Tray_UnreadTooltip_One, &[&app_info::NAME, &1]),
+            n => fmt(S::Tray_UnreadTooltip, &[&app_info::NAME, &n]),
+        };
+        if self.demo { format!("{tooltip} {}", text(S::Notification_LinuxDemo)) } else { tooltip }
+    }
+
+    pub fn icon(&self) -> TrayIcon {
+        match (self.monochrome, self.unread > 0) {
+            (false, false) => TrayIcon::Pixmaps(COLORED),
+            (false, true) => TrayIcon::Pixmaps(COLORED_UNREAD),
+            (true, false) => TrayIcon::Name(THEME),
+            (true, true) => TrayIcon::Name(THEME_UNREAD),
+        }
+    }
+}
+
+/// A command and the desktop's activation token for the click that sent it.
+pub type TrayClick = (TrayCommand, Option<String>);
+
+#[cfg(target_os = "linux")]
+mod sni {
+    use super::*;
+    use tokio::sync::broadcast;
+
+    pub struct PostaciTray {
+        pub model: TrayModel,
+        pub clicks: broadcast::Sender<TrayClick>,
+    }
+
+    impl PostaciTray {
+        fn send(&self, command: TrayCommand) {
+            let _ = self.clicks.send((command, ksni::current_xdg_activation_token()));
+        }
+    }
+
+    impl ksni::Tray for PostaciTray {
+        fn id(&self) -> String {
+            if self.model.demo { "postaci-demo".into() } else { "postaci".into() }
+        }
+
+        fn title(&self) -> String {
+            app_info::NAME.into()
+        }
+
+        fn icon_name(&self) -> String {
+            match self.model.icon() {
+                TrayIcon::Name(name) => name.into(),
+                TrayIcon::Pixmaps(_) => String::new(),
+            }
+        }
+
+        fn icon_pixmap(&self) -> Vec<ksni::Icon> {
+            match self.model.icon() {
+                TrayIcon::Pixmaps(sizes) => sizes.iter().map(|(size, data)| ksni::Icon { width: *size, height: *size, data: data.to_vec() }).collect(),
+                TrayIcon::Name(_) => Vec::new(),
+            }
+        }
+
+        fn tool_tip(&self) -> ksni::ToolTip {
+            ksni::ToolTip { title: self.model.tooltip(), ..ksni::ToolTip::default() }
+        }
+
+        fn activate(&mut self, _x: i32, _y: i32) {
+            self.send(TrayCommand::Show);
+        }
+
+        fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
+            self.model
+                .menu()
+                .into_iter()
+                .map(|entry| match entry {
+                    TrayEntry::Item { label, command, enabled } => {
+                        // An underscore would mark an access key.
+                        let label = label.replace('_', "__");
+                        ksni::menu::StandardItem { label, enabled, activate: Box::new(move |tray: &mut Self| tray.send(command)), ..Default::default() }.into()
+                    }
+                    TrayEntry::Separator => ksni::MenuItem::Separator,
+                })
+                .collect()
+        }
+
+        /// The panel went away (plasmashell restarting): the icon comes back with it.
+        fn watcher_offline(&self, _reason: ksni::OfflineReason) -> bool {
+            true
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+static TRAY: std::sync::OnceLock<ksni::Handle<sni::PostaciTray>> = std::sync::OnceLock::new();
+static CLICKS: std::sync::OnceLock<tokio::sync::broadcast::Sender<TrayClick>> = std::sync::OnceLock::new();
+
+fn clicks() -> &'static tokio::sync::broadcast::Sender<TrayClick> {
+    CLICKS.get_or_init(|| tokio::sync::broadcast::channel(16).0)
+}
+
+/// What the tray's clicks ask, from now on.
+pub fn subscribe() -> tokio::sync::broadcast::Receiver<TrayClick> {
+    clicks().subscribe()
+}
+
+/// Puts the icon in the tray, showing what the app said so far; false when the desktop has none (or refused it).
+pub async fn start(monochrome: bool, demo: bool) -> bool {
+    let model = remember(|m| {
+        m.monochrome = monochrome;
+        m.demo = demo;
+    });
+    #[cfg(target_os = "linux")]
+    {
+        use ksni::TrayMethods;
+        match (sni::PostaciTray { model, clicks: clicks().clone() }).spawn().await {
+            Ok(handle) => {
+                let _ = TRAY.set(handle);
+                // What changed while the icon was being put up.
+                update(|_| {}).await;
+                return true;
+            }
+            Err(e) => postaci_core::diagnostics::log("Tray unavailable", tray_error(&e)),
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = model;
+    false
+}
+
+#[cfg(target_os = "linux")]
+fn tray_error(e: &ksni::Error) -> &'static str {
+    match e {
+        ksni::Error::Dbus(_) => "no session bus",
+        ksni::Error::Watcher(_) => "no StatusNotifierWatcher",
+        ksni::Error::WontShow => "no StatusNotifierHost",
+        _ => "other",
+    }
+}
+
+/// The icon is in the tray.
+pub fn is_shown() -> bool {
+    #[cfg(target_os = "linux")]
+    return TRAY.get().is_some_and(|h| !h.is_closed());
+    #[cfg(not(target_os = "linux"))]
+    false
+}
+
+/// What the tray shows now, kept also before the icon is up (and while there is none).
+static LATEST: std::sync::Mutex<TrayModel> = std::sync::Mutex::new(TrayModel { signed_in: false, unread: 0, monochrome: false, demo: false });
+
+/// Applies `change` to what the tray shows; the model after it.
+fn remember(change: impl FnOnce(&mut TrayModel)) -> TrayModel {
+    let mut latest = LATEST.lock().unwrap_or_else(|e| e.into_inner());
+    change(&mut latest);
+    latest.clone()
+}
+
+/// Changes what the tray shows.
+pub async fn update(change: impl FnOnce(&mut TrayModel) + Send) {
+    let model = remember(change);
+    #[cfg(target_os = "linux")]
+    if let Some(handle) = TRAY.get() {
+        handle.update(move |tray| tray.model = model).await;
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = model;
+}
+
+/// Takes the icon away (quitting, or before a restart: the new start puts its own).
+pub async fn remove() {
+    #[cfg(target_os = "linux")]
+    if let Some(handle) = TRAY.get() {
+        handle.shutdown().await;
+    }
+}
+
+/// Whether the desktop shows tray icons (a StatusNotifierHost is registered), asked before the window opens: a start
+/// for the tray keeps the window hidden only then.
+pub fn host_available() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        let asked = std::thread::spawn(|| {
+            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().ok()?;
+            runtime.block_on(async {
+                let ask = async {
+                    let bus = zbus::Connection::session().await?;
+                    let watcher = zbus::Proxy::new(&bus, "org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher", "org.kde.StatusNotifierWatcher").await?;
+                    watcher.get_property::<bool>("IsStatusNotifierHostRegistered").await
+                };
+                tokio::time::timeout(std::time::Duration::from_secs(2), ask).await.ok()?.ok()
+            })
+        });
+        asked.join().ok().flatten().unwrap_or(false)
+    }
+    #[cfg(not(target_os = "linux"))]
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Label and whether it can be chosen; None for the separator.
+    fn entries(m: &TrayModel) -> Vec<Option<(String, bool)>> {
+        m.menu().into_iter().map(|e| match e { TrayEntry::Item { label, enabled, .. } => Some((label, enabled)), TrayEntry::Separator => None }).collect()
+    }
+
+    #[test]
+    fn the_menu_offers_mail_only_when_signed_in() {
+        let open = fmt(S::Tray_Open, &[&app_info::NAME]);
+        let menu = |signed_in: bool| {
+            vec![
+                Some((open.clone(), true)),
+                Some((text(S::Mail_New).to_owned(), signed_in)),
+                Some((text(S::Tray_CheckMail).to_owned(), signed_in)),
+                None,
+                Some((text(S::Tray_Exit).to_owned(), true)),
+            ]
+        };
+        // Signed out, the mail items are there but cannot be chosen (C# `Enabled: shell is not null`).
+        assert_eq!(entries(&TrayModel::default()), menu(false));
+        let signed_in = TrayModel { signed_in: true, ..TrayModel::default() };
+        assert_eq!(entries(&signed_in), menu(true));
+        let commands: Vec<TrayCommand> = signed_in.menu().into_iter().filter_map(|e| match e { TrayEntry::Item { command, .. } => Some(command), _ => None }).collect();
+        assert_eq!(commands, [TrayCommand::Show, TrayCommand::NewMail, TrayCommand::CheckMail, TrayCommand::Exit]);
+    }
+
+    #[test]
+    fn what_changes_before_the_icon_is_up_is_kept() {
+        // The signed-in session can say so before the tray has taken the icon.
+        let m = remember(|m| {
+            m.signed_in = true;
+            m.unread = 3;
+        });
+        assert!(m.signed_in && m.unread == 3);
+        let m = remember(|m| m.monochrome = true);
+        assert!(m.signed_in && m.unread == 3 && m.monochrome);
+    }
+
+    #[test]
+    fn the_tooltip_counts_unread_mail() {
+        assert_eq!(TrayModel::default().tooltip(), "Postacı");
+        assert_eq!(TrayModel { signed_in: true, unread: 1, ..TrayModel::default() }.tooltip(), fmt(S::Tray_UnreadTooltip_One, &[&"Postacı", &1]));
+        assert_eq!(TrayModel { signed_in: true, unread: 12, ..TrayModel::default() }.tooltip(), fmt(S::Tray_UnreadTooltip, &[&"Postacı", &12]));
+    }
+
+    #[test]
+    fn the_demo_says_so_in_the_tooltip() {
+        let demo = TrayModel { demo: true, ..TrayModel::default() };
+        assert_eq!(demo.tooltip(), format!("Postacı {}", text(S::Notification_LinuxDemo)));
+    }
+
+    #[test]
+    fn monochrome_uses_theme_icons() {
+        let colored = TrayModel::default();
+        assert_eq!(colored.icon(), TrayIcon::Pixmaps(COLORED));
+        assert_eq!(TrayModel { unread: 3, ..colored.clone() }.icon(), TrayIcon::Pixmaps(COLORED_UNREAD));
+        let mono = TrayModel { monochrome: true, ..TrayModel::default() };
+        assert_eq!(mono.icon(), TrayIcon::Name("mail-unread"));
+        assert_eq!(TrayModel { unread: 3, ..mono }.icon(), TrayIcon::Name("mail-unread-new"));
+        // Each picture is square and whole.
+        for (size, data) in COLORED.iter().chain(COLORED_UNREAD) {
+            assert_eq!(data.len(), (size * size * 4) as usize);
+        }
+    }
+}

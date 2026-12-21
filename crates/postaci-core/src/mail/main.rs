@@ -40,6 +40,10 @@ mod actions;
 #[path = "connection.rs"]
 mod connection;
 
+/// What a new mail notification's buttons and click do.
+#[path = "from_notification.rs"]
+mod from_notification;
+
 /// A question asked before what cannot be undone ("Kalıcı olarak sil"): its title, the question, and the words on
 /// the button that goes ahead.
 #[derive(Debug, Clone, PartialEq)]
@@ -114,6 +118,8 @@ struct Work {
     poll_after_load: bool,
     check_error: Option<String>,
     password_told: bool,
+    /// An inbox message to show once the folders are loaded (the app was started from its notification).
+    open_when_loaded: Option<String>,
 }
 
 struct KnownThread {
@@ -214,6 +220,10 @@ impl MainViewModel {
         });
         if let Some(id) = first {
             self.select_folder(&id);
+        }
+        let open = self.work().open_when_loaded.take();
+        if let Some(id) = open {
+            self.open_inbox_message(&id).await;
         }
     }
 
