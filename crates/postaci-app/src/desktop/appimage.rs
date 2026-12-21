@@ -13,14 +13,25 @@ const MARK: &str = "X-Postaci-AppImage=true";
 /// The program to start again (a restart, the autostart file): the AppImage when running from one (`appimage`, an
 /// absolute path), else `exe`.
 pub fn program(appimage: Option<&str>, exe: Option<PathBuf>) -> Option<PathBuf> {
-    appimage.map(Path::new).filter(|p| p.is_absolute()).map(Path::to_path_buf).or(exe)
+    program_in(appimage, None, exe)
+}
+
+/// [`program`], also for an AppImage extracted once (`--appimage-extract`): there `appdir` is set (by the GTK plugin's
+/// hook) and `exe` is inside it; its `AppRun` starts the app with the environment the bundled WebKitGTK needs.
+pub fn program_in(appimage: Option<&str>, appdir: Option<&Path>, exe: Option<PathBuf>) -> Option<PathBuf> {
+    let extracted = appdir
+        .filter(|d| d.is_absolute() && exe.as_deref().is_some_and(|e| e.starts_with(d)))
+        .map(|d| d.join("AppRun"))
+        .filter(|r| r.is_file());
+    appimage.map(Path::new).filter(|p| p.is_absolute()).map(Path::to_path_buf).or(extracted).or(exe)
 }
 
 /// [`program`] for this process.
 pub fn this_program() -> Option<PathBuf> {
     let appimage = std::env::var("APPIMAGE").ok();
+    let appdir = std::env::var_os("APPDIR").map(PathBuf::from);
     let exe = std::fs::read_link("/proc/self/exe").ok().or_else(|| std::env::current_exe().ok());
-    program(appimage.as_deref(), exe)
+    program_in(appimage.as_deref(), appdir.as_deref(), exe)
 }
 
 /// The AppImage this app runs from, if it does.
@@ -50,6 +61,11 @@ pub fn integrate(data_home: &Path, system_dirs: &[PathBuf], appimage: &Path) -> 
     let existing = std::fs::read_to_string(&entry).ok();
     let wanted = entry_text(appimage);
     let ours = existing.as_deref().is_none_or(|e| e.lines().any(|l| l == MARK));
+    if installed && existing.is_some() && ours {
+        // An earlier AppImage's entry would hide the RPM's.
+        remove(data_home)?;
+        return Ok(false);
+    }
     if installed || !ours || (existing.as_deref() == Some(wanted.as_str()) && icon.is_file()) {
         return Ok(false);
     }
@@ -77,8 +93,18 @@ pub fn remove(data_home: &Path) -> std::io::Result<bool> {
 pub fn data_dirs() -> Option<(PathBuf, Vec<PathBuf>)> {
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let data_home = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).or_else(|| home.map(|h| h.join(".local/share")))?;
-    let system = std::env::var("XDG_DATA_DIRS").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "/usr/local/share:/usr/share".into());
-    Some((data_home, system.split(':').map(PathBuf::from).filter(|p| p.is_absolute()).collect()))
+    let appdir = std::env::var_os("APPDIR").map(PathBuf::from);
+    Some((data_home, system_dirs(std::env::var("XDG_DATA_DIRS").ok().as_deref(), appdir.as_deref())))
+}
+
+/// The system's data folders from `$XDG_DATA_DIRS` (`xdg`), leaving out those inside the AppImage (`appdir`): the
+/// GTK plugin puts its `usr/share` first, and the entry there is the AppImage's own, not an installed one.
+pub fn system_dirs(xdg: Option<&str>, appdir: Option<&Path>) -> Vec<PathBuf> {
+    let list = xdg.filter(|s| !s.is_empty()).unwrap_or("/usr/local/share:/usr/share");
+    list.split(':')
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute() && !appdir.is_some_and(|a| p.starts_with(a)))
+        .collect()
 }
 
 /// Writes `contents` whole or not at all, making the folder.
@@ -144,6 +170,41 @@ mod tests {
         assert!(!integrate(&home, std::slice::from_ref(&system), Path::new("/a/Postaci.AppImage")).unwrap());
         assert!(!home.join("applications").exists());
         let _ = (std::fs::remove_dir_all(&home), std::fs::remove_dir_all(&system));
+    }
+
+    #[test]
+    fn the_appimages_own_bundled_entry_is_not_an_installed_one() {
+        // The GTK plugin's hook puts $APPDIR/usr/share first in XDG_DATA_DIRS, and the AppDir holds the entry.
+        let dirs = system_dirs(Some("/tmp/.mount_PostaX/usr/share:/usr/share::relative"), Some(Path::new("/tmp/.mount_PostaX")));
+        assert_eq!(dirs, vec![PathBuf::from("/usr/share")]);
+        assert_eq!(system_dirs(None, None), vec![PathBuf::from("/usr/local/share"), PathBuf::from("/usr/share")]);
+        assert_eq!(system_dirs(Some(""), Some(Path::new("/x"))), vec![PathBuf::from("/usr/local/share"), PathBuf::from("/usr/share")]);
+    }
+
+    #[test]
+    fn an_appimage_entry_gives_way_to_the_rpms() {
+        // Tried as an AppImage, then installed as the RPM: the user's folder would hide the RPM's entry.
+        let (home, system) = (folder("way-home"), folder("way-system"));
+        integrate(&home, &[], Path::new("/a/Postaci.AppImage")).unwrap();
+        std::fs::create_dir_all(system.join("applications")).unwrap();
+        std::fs::write(system.join(format!("applications/{APP_ID}.desktop")), desktop_entry("/usr/bin/postaci")).unwrap();
+        assert!(!integrate(&home, std::slice::from_ref(&system), Path::new("/a/Postaci.AppImage")).unwrap());
+        assert!(!home.join(format!("applications/{APP_ID}.desktop")).exists());
+        assert!(!home.join(format!("icons/hicolor/scalable/apps/{APP_ID}.svg")).exists());
+        let _ = (std::fs::remove_dir_all(&home), std::fs::remove_dir_all(&system));
+    }
+
+    #[test]
+    fn an_extracted_appimage_restarts_through_its_apprun() {
+        // `--appimage-extract`, then squashfs-root/AppRun: no APPIMAGE, but the AppRun sets the environment up.
+        let dir = folder("extracted");
+        std::fs::create_dir_all(dir.join("usr/bin")).unwrap();
+        std::fs::write(dir.join("AppRun"), "").unwrap();
+        let exe = Some(dir.join("usr/bin/postaci"));
+        assert_eq!(program_in(None, Some(&dir), exe.clone()), Some(dir.join("AppRun")));
+        assert_eq!(program_in(None, Some(Path::new("/elsewhere")), exe.clone()), exe, "not this program's AppDir");
+        assert_eq!(program_in(Some("/a/P.AppImage"), Some(&dir), exe), Some(PathBuf::from("/a/P.AppImage")));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

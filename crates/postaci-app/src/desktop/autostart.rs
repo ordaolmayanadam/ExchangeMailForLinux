@@ -51,9 +51,10 @@ impl StartupService for Autostart {
         self.move_old_file();
         let text = std::fs::read_to_string(self.path()).ok();
         let now = state(text.as_deref());
-        // Left on but starting another program (a moved AppImage, an earlier install): it starts this one.
+        // Left on but starting a program that is gone (a moved AppImage, a removed install): it starts this one.
         let wanted = desktop_file(&self.exe);
-        if now == StartupState::Enabled && text.as_deref() != Some(wanted.as_str()) {
+        let gone = text.as_deref().and_then(postaci_core::startup::exec_program).is_none_or(|p| !p.is_file());
+        if now == StartupState::Enabled && gone && text.as_deref() != Some(wanted.as_str()) {
             let _ = write_whole(&self.path(), &wanted);
         }
         now
@@ -145,6 +146,20 @@ mod tests {
         std::fs::write(dir.join(format!("autostart/{FILE}")), &off).unwrap();
         assert_eq!(autostart.state(), StartupState::Disabled);
         assert_eq!(std::fs::read_to_string(dir.join(format!("autostart/{FILE}"))).unwrap(), off);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_file_starting_a_program_that_is_there_is_left_alone() {
+        // The RPM's file, and the app now run from cargo: the file keeps starting the RPM's program.
+        let dir = folder("kept");
+        std::fs::create_dir_all(dir.join("autostart")).unwrap();
+        let rpm = dir.join("postaci");
+        std::fs::write(&rpm, "").unwrap();
+        std::fs::write(dir.join(format!("autostart/{FILE}")), desktop_file(&rpm)).unwrap();
+        let autostart = Autostart::new(dir.join("autostart"), PathBuf::from("/src/target/release/postaci"));
+        assert_eq!(autostart.state(), StartupState::Enabled);
+        assert_eq!(std::fs::read_to_string(dir.join(format!("autostart/{FILE}"))).unwrap(), desktop_file(&rpm));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

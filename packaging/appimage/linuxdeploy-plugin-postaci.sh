@@ -25,6 +25,6 @@ if grep -q "$webkit_dir" "$lib"; then echo "postaci plugin: $lib still has $webk
 mkdir -p "$appdir/apprun-hooks"
 cat > "$appdir/apprun-hooks/postaci-webkit.sh" <<'HOOK'
 # WebKitGTK finds its helper processes at ././/lib/x86_64-linux-gnu/webkit2gtk-4.1, from usr/ in the AppImage.
-cd "$APPDIR/usr"
+cd "${APPDIR:-$(dirname "$(realpath "$0")")}/usr"
 HOOK
 echo "postaci plugin: WebKitGTK's helpers are found inside the AppImage"

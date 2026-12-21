@@ -11,6 +11,9 @@ on:
       - 'packaging/**'
       - '.github/workflows/paket.yml'
       - 'Cargo.lock'
+      - 'crates/postaci-app/src/desktop/**'
+      - 'crates/postaci-app/src/main.rs'
+      - 'crates/postaci-app/src/restart.rs'
 
 permissions:
   contents: read
@@ -93,9 +96,9 @@ jobs:
       matrix:
         include:
           - image: registry.fedoraproject.org/fedora:45
-            install: dnf install -y --setopt=install_weak_deps=False xorg-x11-server-Xvfb dbus-daemon procps-ng mesa-dri-drivers mesa-libEGL mesa-libGL mesa-libgbm fontconfig dejavu-sans-fonts
+            install: dnf install -y --setopt=install_weak_deps=False git xorg-x11-server-Xvfb dbus-daemon procps-ng mesa-dri-drivers mesa-libEGL mesa-libGL mesa-libgbm fontconfig dejavu-sans-fonts
           - image: ubuntu:24.04
-            install: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends xvfb dbus procps libgl1 libegl1 libgbm1 fontconfig fonts-dejavu-core
+            install: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates git xvfb dbus procps libgl1 libegl1 libgbm1 fontconfig fonts-dejavu-core
     container: ${{ matrix.image }}
     steps:
       - name: Yalnız ekran, D-Bus, yazı tipi ve Mesa

@@ -10,7 +10,7 @@ pub const ICON: &str = include_str!("../../assets/icons/postaci.svg");
 
 /// The desktop entry starting `program`.
 pub fn desktop_entry(program: &str) -> String {
-    DESKTOP_TEMPLATE.replace("@EXEC@", program)
+    DESKTOP_TEMPLATE.replace("@EXEC@", &postaci_core::startup::exec_argument(program))
 }
 
 #[cfg(test)]
@@ -44,6 +44,13 @@ mod tests {
         assert!(METAINFO.contains(&format!(r#"<release version="{VERSION}""#)), "the newest release is this one");
         assert!(METAINFO.contains("<project_license>MIT</project_license>"));
         assert!(METAINFO.contains("<binary>postaci</binary>"));
+    }
+
+    #[test]
+    fn a_program_path_with_spaces_is_quoted() {
+        let entry = desktop_entry("/home/u/Uygulamalar ve Araçlar/Postaci.AppImage");
+        assert!(entry.contains("\nExec=\"/home/u/Uygulamalar ve Araçlar/Postaci.AppImage\"\n"), "{entry}");
+        assert!(desktop_entry("/usr/bin/postaci").contains("\nExec=/usr/bin/postaci\n"));
     }
 
     #[test]

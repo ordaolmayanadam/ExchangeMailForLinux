@@ -59,7 +59,7 @@ grep -qx "Exec=$appimage" "$entry" 2>/dev/null || fail "the desktop entry does n
 [ -f "$XDG_DATA_HOME/icons/hicolor/scalable/apps/$id.svg" ] || fail "no icon"
 pass "desktop entry and icon"
 
-pkill -TERM -P $app 2>/dev/null || true
+pkill -TERM -x postaci 2>/dev/null || true
 kill $app 2>/dev/null || true
 wait $app 2>/dev/null || true
 

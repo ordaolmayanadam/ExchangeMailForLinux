@@ -31,10 +31,12 @@ chmod +x Postaci-1.0.0-x86_64.AppImage
 ```
 
 - **Menü kaydı:** ilk açılışta uygulama kendi menü kaydını ve simgesini kullanıcının klasörüne koyar: `~/.local/share/applications/io.github.ordaolmayanadam.Postaci.desktop` ve `~/.local/share/icons/hicolor/scalable/apps/`. Kayıt AppImage'ın bulunduğu yeri gösterir. Dosya taşınınca bir sonraki açılışta kayıt da güncellenir.
-- **Kayıt yazılmayan durumlar:** RPM kuruluysa ya da `tools/fedora-kur.sh` ile kurulmuşsa kayıt yazılmaz; onların kaydına dokunulmaz.
+- **Kayıt yazılmayan durumlar:** RPM kuruluysa ya da `tools/fedora-kur.sh` ile kurulmuşsa kayıt yazılmaz; onların kaydına dokunulmaz. AppImage denendikten sonra RPM kurulursa, AppImage'ın eski kaydı bir sonraki AppImage açılışında silinir; hemen silmek için `--remove-desktop-entry` kullanılır.
 - **Kaldırmak:** önce `./Postaci-1.0.0-x86_64.AppImage --remove-desktop-entry` çalıştırılır; menü kaydını ve simgeyi siler. Ardından dosyanın kendisi silinir.
 - **Güncellemek:** eski dosya yenisiyle değiştirilir.
-- **FUSE:** AppImage kendini FUSE ile bağlar; masaüstü dağıtımlarında bu genelde kuruludur. Açılmazsa `--appimage-extract-and-run` ile açılır: dosya her açılışta geçici bir klasöre çıkarılır.
+- **FUSE:** AppImage kendini FUSE ile bağlar; masaüstü dağıtımlarında bu genelde kuruludur. FUSE yoksa:
+  - Bir kez çıkarılır: `./Postaci-1.0.0-x86_64.AppImage --appimage-extract`, ardından `squashfs-root/AppRun` ile açılır. Yeniden başlatma da `AppRun` ile yapılır. Menü kaydı bu durumda yazılmaz.
+  - `--appimage-extract-and-run` yalnız bir kerelik deneme içindir. Bu kipte yeniden başlatma, oturum açılışında başlatma ve ikinci açılış çalışmayabilir: çıkarılan klasör ilk süreç kapanınca silinir.
 
 ## Kaynaktan (geliştirici kurulumu)
 
@@ -67,7 +69,7 @@ Paketleri bu makinede derlemek de mümkün: `packaging/rpm/build.sh` RPM'i `targ
 - **Klasörler:** ayarlar `~/.config/postaci`, tanılama günlüğü `~/.local/state/postaci`, geçici dosyalar `~/.cache/postaci` altında. Paket kaldırılınca bunlar kalır.
 - **Örnek posta kutusu:** Exchange'e bağlanmadan denemek için `postaci --demo` (AppImage'da `./Postaci-….AppImage --demo`) kullanılır.
 - **Sürüm:** `postaci --version` sürümü yazar.
-- **Oturum açılışında başlatma:** Ayarlar'da açılınca `~/.config/autostart/io.github.ordaolmayanadam.Postaci.desktop` yazılır. O sırada çalışan programı başlatır; AppImage'da AppImage'ın kendisini. Kurulum değişince bir sonraki açılışta düzeltilir.
+- **Oturum açılışında başlatma:** Ayarlar'da açılınca `~/.config/autostart/io.github.ordaolmayanadam.Postaci.desktop` yazılır. O sırada çalışan programı başlatır; AppImage'da AppImage'ın kendisini. Gösterdiği program artık yoksa (AppImage taşındı, kurulum kaldırıldı) bir sonraki açılışta çalışan programa çevrilir.
 
 ## Bilinenler
 

@@ -544,8 +544,8 @@ Postacı'nın iki paketi var; ikisini de GitHub Actions derler (`.github/workflo
   - Kendi eklentimiz (`linuxdeploy-plugin-postaci.sh`) kütüphanedeki derlenmiş yollarını aynı uzunlukta `././/lib/…` yapar. AppRun kancası `usr/` klasörüne geçer; WebKit onları orada bulur.
   - `packaging/appimage/smoke.sh` temiz Fedora 45 ve Ubuntu 24.04 kaplarında (yalnız Xvfb, D-Bus, yazı tipi, Mesa) `--demo` ile açar. Denetlediği: `WebKitWebProcess` AppImage'ın içinden başlıyor, pencere ayakta kalıyor, menü kaydı AppImage'ı gösteriyor ve `--remove-desktop-entry` onu siliyor.
 - **AppImage'da çalışırken:** `desktop::appimage`.
-  - Yeniden başlatma ve oturum açılışı, geçici bağlama klasörünü değil `APPIMAGE` yolunu başlatır.
-  - İlk açılışta kullanıcının klasörüne kendi menü kaydını ve simgesini yazar. Kayıt işaretlidir (`X-Postaci-AppImage=true`); RPM'in ya da `tools/fedora-kur.sh`'ın kaydına dokunulmaz.
+  - Yeniden başlatma ve oturum açılışı, geçici bağlama klasörünü değil `APPIMAGE` yolunu başlatır. Bir kez çıkarılmış AppImage'da (`--appimage-extract`) `squashfs-root/AppRun`'ı başlatır.
+  - İlk açılışta kullanıcının klasörüne kendi menü kaydını ve simgesini yazar. Kayıt işaretlidir (`X-Postaci-AppImage=true`); RPM'in ya da `tools/fedora-kur.sh`'ın kaydına dokunulmaz. AppImage'ın kendi `usr/share` klasörü kurulu sayılmaz. RPM kurulduktan sonra eski AppImage kaydı silinir.
   - `--remove-desktop-entry` yazdığını siler.
 - **Sürüm sayfası:** `v*` etiketinde iş akışı etiketin `Cargo.toml` sürümüyle aynı olduğunu denetler. Ardından iki paketi ve `SHA256SUMS`'ı sürüme ekler.
 
