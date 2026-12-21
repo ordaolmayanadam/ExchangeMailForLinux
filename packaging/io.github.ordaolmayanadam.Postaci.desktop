@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Postacı
+GenericName=Mail Client
+GenericName[tr]=E-posta istemcisi
+Comment=Mail, calendar and contacts for on-premises Exchange
+Comment[tr]=Şirket içi Exchange için posta, takvim ve kişiler
+Exec=@EXEC@
+Icon=io.github.ordaolmayanadam.Postaci
+StartupWMClass=io.github.ordaolmayanadam.Postaci
+StartupNotify=true
+SingleMainWindow=true
+Terminal=false
+Categories=Network;Email;
+Keywords=mail;email;exchange;calendar;contacts;posta;takvim;kişiler;
+Keywords[tr]=posta;e-posta;exchange;takvim;kişiler;mail;

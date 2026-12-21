@@ -7,12 +7,16 @@ use postaci_app::{window, APP_CSS};
 use postaci_core::preferences::AppTheme;
 
 fn main() {
+    let args = Args::from_env();
+    if args.version {
+        println!("{}", postaci_app::args::version_line());
+        return;
+    }
     // The windows' app id, which names the desktop entry (and so the icon) the desktop shows for them.
     #[cfg(target_os = "linux")]
     gtk::glib::set_prgname(Some(window::APP_ID));
     postaci_app::measure::start();
     window::tune_web_view();
-    let args = Args::from_env();
     let clear_opened = || postaci_app::mail::attachments::clear_opened(&postaci_core::paths::cache_dir());
     // One Postacı per session: a second start shows the running one's window and leaves, before clearing anything
     // the running one may still use.

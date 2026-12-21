@@ -15,7 +15,7 @@ const APP_NAME: &str = "Postacı";
 /// The icon of the installed app (its desktop file's `Icon`).
 const APP_ICON: &str = "internet-mail";
 /// The installed desktop file, without `.desktop`: the server finds the app's name and icon there.
-const DESKTOP_ENTRY: &str = "postaci";
+pub(crate) const DESKTOP_ENTRY: &str = postaci_core::app_info::APP_ID;
 /// How long the server has to say what it can do.
 const ASK_WAIT: Duration = Duration::from_secs(3);
 
@@ -235,7 +235,7 @@ mod tests {
     #[test]
     fn hints_carry_urgency_category_and_desktop_entry() {
         let h = hints(&notice(Urgency::Normal, Some("email.arrived")));
-        assert_eq!(h.get("desktop-entry"), Some(&Value::from("postaci")));
+        assert_eq!(h.get("desktop-entry"), Some(&Value::from(postaci_core::app_info::APP_ID)));
         assert_eq!(h.get("urgency"), Some(&Value::U8(1)));
         assert_eq!(h.get("category"), Some(&Value::from("email.arrived")));
         let h = hints(&notice(Urgency::Critical, None));

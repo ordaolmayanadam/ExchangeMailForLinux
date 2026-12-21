@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use zbus::zvariant::Value;
 
 /// The app, as the launcher knows it: its installed desktop file.
-const APP_URI: &str = "application://postaci.desktop";
+pub(crate) const APP_URI: &str = "application://io.github.ordaolmayanadam.Postaci.desktop";
 const PATH: &str = "/io/github/ordaolmayanadam/Postaci/LauncherEntry";
 /// The most the badge shows (C#: the same).
 const MAX: u32 = 99;

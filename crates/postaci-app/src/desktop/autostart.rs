@@ -12,7 +12,9 @@ pub struct Autostart {
 }
 
 /// The file's name: the installed desktop file's, so the desktop shows Postacı's name and icon for it.
-const FILE: &str = "postaci.desktop";
+pub(crate) const FILE: &str = "io.github.ordaolmayanadam.Postaci.desktop";
+/// Its name before 1.0, moved to [`FILE`] when found.
+const OLD_FILE: &str = "postaci.desktop";
 
 impl Autostart {
     pub fn new(dir: PathBuf, exe: PathBuf) -> Autostart {
@@ -32,10 +34,21 @@ impl Autostart {
     fn path(&self) -> PathBuf {
         self.dir.join(FILE)
     }
+
+    /// A file of the old name becomes one of the new, as on or off as it was, starting this program.
+    fn move_old_file(&self) {
+        let old = self.dir.join(OLD_FILE);
+        let Ok(text) = std::fs::read_to_string(&old) else { return };
+        if !self.path().exists() && state(Some(&text)) == StartupState::Enabled {
+            let _ = std::fs::create_dir_all(&self.dir).and_then(|_| write_whole(&self.path(), &desktop_file(&self.exe)));
+        }
+        let _ = std::fs::remove_file(old);
+    }
 }
 
 impl StartupService for Autostart {
     fn state(&self) -> StartupState {
+        self.move_old_file();
         state(std::fs::read_to_string(self.path()).ok().as_deref())
     }
 
@@ -76,15 +89,38 @@ mod tests {
         let autostart = Autostart::new(dir.join("autostart"), PathBuf::from("/usr/bin/postaci"));
         assert_eq!(autostart.state(), StartupState::Disabled);
         assert_eq!(autostart.set(true), Ok(StartupState::Enabled));
-        let written = std::fs::read_to_string(dir.join("autostart/postaci.desktop")).unwrap();
+        let written = std::fs::read_to_string(dir.join(format!("autostart/{FILE}"))).unwrap();
         assert!(written.contains("Exec=/usr/bin/postaci --tray"));
         assert_eq!(autostart.set(false), Ok(StartupState::Disabled));
-        assert!(!dir.join("autostart/postaci.desktop").exists());
+        assert!(!dir.join(format!("autostart/{FILE}")).exists());
         assert_eq!(autostart.set(false), Ok(StartupState::Disabled), "already off");
         // Turned off in the desktop's settings: turning on writes it again.
-        std::fs::write(dir.join("autostart/postaci.desktop"), format!("{written}Hidden=true\n")).unwrap();
+        std::fs::write(dir.join(format!("autostart/{FILE}")), format!("{written}Hidden=true\n")).unwrap();
         assert_eq!(autostart.state(), StartupState::Disabled);
         assert_eq!(autostart.set(true), Ok(StartupState::Enabled));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_file_of_the_old_name_is_moved_to_the_app_id() {
+        // Before 1.0 the file was postaci.desktop; on stays on, off stays off, and the old one goes.
+        let dir = folder("old-on");
+        std::fs::create_dir_all(dir.join("autostart")).unwrap();
+        std::fs::write(dir.join("autostart/postaci.desktop"), desktop_file(Path::new("/home/u/.local/bin/postaci"))).unwrap();
+        let autostart = Autostart::new(dir.join("autostart"), PathBuf::from("/usr/bin/postaci"));
+        assert_eq!(autostart.state(), StartupState::Enabled);
+        assert!(!dir.join("autostart/postaci.desktop").exists());
+        let moved = std::fs::read_to_string(dir.join(format!("autostart/{FILE}"))).unwrap();
+        assert!(moved.contains("Exec=/usr/bin/postaci --tray"), "it starts this program: {moved}");
+        let _ = std::fs::remove_dir_all(&dir);
+
+        let dir = folder("old-off");
+        std::fs::create_dir_all(dir.join("autostart")).unwrap();
+        let off = format!("{}Hidden=true\n", desktop_file(Path::new("/home/u/.local/bin/postaci")));
+        std::fs::write(dir.join("autostart/postaci.desktop"), off).unwrap();
+        let autostart = Autostart::new(dir.join("autostart"), PathBuf::from("/usr/bin/postaci"));
+        assert_eq!(autostart.state(), StartupState::Disabled);
+        assert!(!dir.join("autostart/postaci.desktop").exists() && !dir.join(format!("autostart/{FILE}")).exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

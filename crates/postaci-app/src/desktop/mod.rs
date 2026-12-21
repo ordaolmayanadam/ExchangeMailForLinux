@@ -9,6 +9,7 @@ pub mod badge;
 pub mod instance;
 #[cfg(target_os = "linux")]
 pub mod notify_dbus;
+pub mod package;
 
 /// The session bus, connected once for the app (the badge); none without one.
 #[cfg(target_os = "linux")]

@@ -21,8 +21,15 @@ pub struct Args {
     pub measure: bool,
     /// `--tray`: started at login, the window stays hidden and the app waits in the tray.
     pub tray: bool,
+    /// `--version`: prints [`version_line`] and leaves without a window (for the packages' checks).
+    pub version: bool,
     /// Every demo answer comes this much later; set by the window tests to have a slow server, not on the command line.
     pub demo_latency: Duration,
+}
+
+/// What `--version` prints: "Postacı 1.0.0".
+pub fn version_line() -> String {
+    format!("{} {}", postaci_core::app_info::NAME, postaci_core::app_info::VERSION)
 }
 
 /// How long after start `--demo-offline` cuts the mailbox off.
@@ -47,6 +54,7 @@ impl Args {
             demo_large: demo && has("--demo-large"),
             measure: has("--measure"),
             tray: has("--tray"),
+            version: has("--version"),
             demo_latency: Duration::ZERO,
         }
     }
@@ -120,6 +128,14 @@ mod tests {
         // A restart opens the window: the user asked for it there.
         assert!(a.to_args().is_empty());
         assert!(!Args::parse(parse("--demo --tray").to_args()).tray);
+    }
+
+    #[test]
+    fn version_is_asked_for_by_name_and_not_passed_on() {
+        let a = parse("--version");
+        assert!(a.version);
+        assert!(a.to_args().is_empty());
+        assert_eq!(version_line(), format!("Postacı {}", env!("CARGO_PKG_VERSION")));
     }
 
     #[test]

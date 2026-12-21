@@ -8,7 +8,7 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 
 /// The app's name on the session bus (provisional: the app's id is settled with the packaging).
-pub const NAME: &str = "io.github.ordaolmayanadam.Postaci";
+pub const NAME: &str = postaci_core::app_info::APP_ID;
 const PATH: &str = "/io/github/ordaolmayanadam/Postaci";
 /// How long a start waits for the session bus to say who has the name.
 const WAIT: Duration = Duration::from_secs(3);
