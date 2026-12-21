@@ -27,7 +27,7 @@ Bu proje 2026-12-18'de Windows'taki geliştirme makinesinden (WSL 2) ofisteki Fe
 
 - **Aşama 0–5 bitti** (posta, yazma, takvim, kişiler) ve main'e birleşti (PR #10, #11).
 - **Aşama 6 (Ayarlar) bitti** ve main'e birleşti (PR #12).
-- **Aşama 7 (masaüstü uyumu) bitti**, dal `asama-7`; PR'ı kullanıcı birleştirir. Bildirimler, anımsatıcılar, tepsi, rozet, tek örnek, oturum açılışında başlatma, yazdırma.
+- **Aşama 7 (masaüstü uyumu) bitti** ve main'e birleşti (PR #13). Bildirimler, anımsatıcılar, tepsi, rozet, tek örnek, oturum açılışında başlatma, yazdırma.
 - **Sırada:** Aşama 8: paketleme.
 - **Gerçek masaüstü ve sunucu denetimi:** Aşama 7'nin iki kontrol listesi `docs/gelistirme.md`'de "bekliyor"; tepsi, bildirim ve yazdırma pencereleri kullanıcının ekranında denenir.
 - **Gerçek sunucu denetimi:** Aşama 2–7'nin kontrol listeleri `docs/gelistirme.md`'de "bekliyor" duruyor. Bunları kullanıcı kendi hesabıyla, kendi parolasıyla yapar; satırlara yalnız geçti/kaldı, süre, sayı ve sunucu sürümü yazılır.
@@ -119,7 +119,7 @@ dbus-run-session -- cargo run -q -p postaci-app --example calendar_probe        
 dbus-run-session -- cargo run -q -p postaci-app --example compose_probe          # 14 denetim
 dbus-run-session -- cargo run -q -p postaci-app --example editor_probe
 dbus-run-session -- cargo run -q -p postaci-app --example settings_probe         # 12 denetim; kendi geçici ayar klasörüyle
-dbus-run-session -- cargo run -q -p postaci-app --example desktop_probe   # 12 denetim; sahte bildirim sunucusu ve tepsi
+dbus-run-session -- cargo run -q -p postaci-app --example desktop_probe   # 14 denetim; sahte bildirim sunucusu ve tepsi
 cargo run -q -p postaci-app --example preview -- contacts light out.html   # sayfayı durağan HTML'e çizer
 cargo run -q -p postaci-app --example preview -- settings dark out.html fonts   # Ayarlar'ın bir bölümü
 cargo run -p postaci-ews --example ews-check --release       # gerçek sunucu, yalnız okuma (kullanıcı çalıştırır)

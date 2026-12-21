@@ -30,23 +30,27 @@ pub fn TitleBar(
     let buttons = move |side: Vec<WindowButton>| {
         rsx! {
             div { class: "wcs",
-                onmousedown: |e| e.stop_propagation(),
+                // No drag, and the focus stays where it was (Windows' caption buttons take none).
+                onmousedown: |e| {
+                    e.stop_propagation();
+                    e.prevent_default();
+                },
                 ondoubleclick: |e| e.stop_propagation(),
                 for button in side {
                     match button {
                         WindowButton::Minimize => rsx! {
-                            button { class: "wc", title: text(S::TitleBar_Minimize), "aria-label": text(S::TitleBar_Minimize),
+                            button { class: "wc", tabindex: "-1", title: text(S::TitleBar_Minimize), "aria-label": text(S::TitleBar_Minimize),
                                 onclick: |_| window().set_minimized(true), dangerous_inner_html: svg("minus", 15) }
                         },
                         WindowButton::Maximize => {
                             let label = if maximized() { text(S::TitleBar_Restore) } else { text(S::TitleBar_Maximize) };
                             rsx! {
-                                button { class: "wc", title: label, "aria-label": label,
+                                button { class: "wc", tabindex: "-1", title: label, "aria-label": label,
                                     onclick: |_| window().toggle_maximized(), dangerous_inner_html: svg("square", 15) }
                             }
                         }
                         WindowButton::Close => rsx! {
-                            button { class: "wc x", title: text(S::TitleBar_Close), "aria-label": text(S::TitleBar_Close),
+                            button { class: "wc x", tabindex: "-1", title: text(S::TitleBar_Close), "aria-label": text(S::TitleBar_Close),
                                 onclick: move |_| match on_close {
                                     Some(close) => close.call(()),
                                     None => window().close(),

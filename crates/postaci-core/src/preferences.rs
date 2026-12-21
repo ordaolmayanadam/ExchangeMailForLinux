@@ -100,7 +100,7 @@ impl Default for UserPreferences {
             show_reminders: true,
             meeting_hosts: String::new(),
             minimize_to_tray: true,
-            monochrome_tray_icon: false,
+            monochrome_tray_icon: true,
             tray_hint_shown: false,
             ui_font_family: String::new(),
             ui_text_scale: 100,
@@ -140,6 +140,14 @@ impl Default for UserPreferences {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_tray_icon_is_monochrome_unless_chosen() {
+        // Linux panels draw their icons in one color (Windows' default is the colored one).
+        assert!(UserPreferences::default().monochrome_tray_icon);
+        let p: UserPreferences = serde_json::from_str(r#"{ "MonochromeTrayIcon": false }"#).unwrap();
+        assert!(!p.monochrome_tray_icon);
+    }
 
     #[test]
     fn the_system_title_bar_is_off_unless_chosen() {
