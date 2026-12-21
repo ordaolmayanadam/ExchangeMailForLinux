@@ -122,15 +122,14 @@ pub fn App() -> Element {
     });
     // After the first screen: the demo's in-memory changes to the preferences (its sample signature) are not written.
     let saver = use_context_provider(|| Shared(Arc::new(PreferenceSaver::start(crate::session::settings_store(&startup.args), startup.live.clone()))));
-    // A start for the tray (C# `App.OnLaunched`): `main` opened the window hidden.
+    // The window was made hidden (`window::main_window`): shown now, or kept in the tray (C# `App.OnLaunched`).
     use_hook(|| {
         let can_auto_connect = match &*screen.peek() {
             Screen::Login(vm) => vm.can_auto_connect(),
             Screen::Signed(_) => true,
         };
         match crate::window::start_visibility(startup.args.tray, startup.tray_host, can_auto_connect) {
-            Visibility::Shown if startup.args.tray => crate::window::bring_to_front(None),
-            Visibility::Shown => {}
+            Visibility::Shown => window().set_visible(true),
             // Minimizing takes a shown window: a moment after it shows.
             Visibility::Minimized => {
                 window().set_visible(true);

@@ -81,6 +81,20 @@ pub fn bring_to_front(token: Option<String>) {
     window.set_focus();
 }
 
+/// The main window as it is made. Always hidden: Dioxus then applies the page's changes at once rather than on the
+/// next animation frame, which a hidden window never gets (WebKit stops them), so a window hidden later (closed to
+/// the tray) would hold up every task of the app, the tray's click among them. The app shows it once its page is
+/// drawn ([`start_visibility`]).
+pub fn main_window(system_title_bar: bool) -> dioxus::desktop::WindowBuilder {
+    use dioxus::desktop::LogicalSize;
+    dioxus::desktop::WindowBuilder::new()
+        .with_title(postaci_core::app_info::NAME)
+        .with_decorations(system_title_bar)
+        .with_visible(false)
+        .with_inner_size(LogicalSize::new(1440.0, 900.0))
+        .with_min_inner_size(LogicalSize::new(720.0, 480.0))
+}
+
 /// How the window starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Visibility {
@@ -117,6 +131,14 @@ pub fn close_action(preferences: &postaci_core::preferences::UserPreferences, tr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_main_window_is_made_hidden_so_hiding_it_later_does_not_stop_the_app() {
+        let builder = main_window(false);
+        assert!(!builder.window.visible);
+        assert!(!builder.window.decorations, "the app draws its own title bar");
+        assert!(main_window(true).window.decorations);
+    }
 
     #[test]
     fn a_start_for_the_tray_never_shows_the_window() {

@@ -575,7 +575,8 @@ impl DemoMailbox {
             body_html: text::html(&body, None),
             series_id: None,
             is_cancelled: false,
-            reminder_minutes: Some(15),
+            // Half an hour before a start 10–25 minutes away: due at the first check, whenever the demo opens.
+            reminder_minutes: Some(30),
         });
 
         events

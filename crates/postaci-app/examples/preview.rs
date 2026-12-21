@@ -7,7 +7,8 @@
 //! `cargo run -p postaci-app --example preview -- contact-dialog light|dark out.html [new|edit|error]`
 //! `cargo run -p postaci-app --example preview -- person-card light|dark out.html [person|group|outside]`
 //! (`mail … invite|cancel|reply`: the meeting band of an invitation, a cancellation or an answer.)
-//! `cargo run -p postaci-app --example preview -- settings light|dark out.html [mail|calendar|auto-replies|appearance|fonts|application|account|about]`
+//! `cargo run -p postaci-app --example preview -- settings light|dark out.html [mail|calendar|auto-replies|appearance|fonts|application|application-desktop|account|about]`
+//! (`application-desktop`: with starting at login, on a desktop without a tray.)
 //! `cargo run -p postaci-app --example preview -- settings-search|color-picker light|dark out.html`
 //! (Settings: the section's expanders drawn open.)
 //! Turkish unless `POSTACI_LANG=en`; in Buzul unless `POSTACI_SET` names another built-in color set.
@@ -205,13 +206,14 @@ async fn main() {
                 Some("auto-replies") => Section::AutoReplies,
                 Some("appearance") => Section::Appearance,
                 Some("fonts") => Section::Fonts,
-                Some("application") => Section::Application,
+                Some("application" | "application-desktop") => Section::Application,
                 Some("account") => Section::Account,
                 Some("about") => Section::About,
                 _ => Section::Mail,
             };
             let search = (page == "settings-search").then(|| "yazdir".to_owned());
-            Some(SettingsPreview { props: settings_page(dark).await, section, search, picker: page == "color-picker" })
+            let desktop = args.get(3).is_some_and(|s| s == "application-desktop");
+            Some(SettingsPreview { props: settings_page(dark, desktop).await, section, search, picker: page == "color-picker" })
         }
         _ => None,
     };
@@ -244,14 +246,29 @@ fn preview_palette() -> postaci_core::theme::Palette {
     postaci_core::theme::builtin().into_iter().find(|p| p.name == wanted).unwrap_or_else(|| default_palette().clone())
 }
 
+/// Starting at login, on (the preview writes nothing).
+struct StartupOn;
+
+impl postaci_core::startup::StartupService for StartupOn {
+    fn state(&self) -> postaci_core::startup::StartupState {
+        postaci_core::startup::StartupState::Enabled
+    }
+
+    fn set(&self, _: bool) -> Result<postaci_core::startup::StartupState, String> {
+        Ok(self.state())
+    }
+}
+
 /// The settings page's view models on the demo mailbox, its auto reply loaded; the theme as asked.
-async fn settings_page(dark: bool) -> SettingsPageProps {
+async fn settings_page(dark: bool, desktop: bool) -> SettingsPageProps {
     let demo = DemoTransport::new(DemoMailbox::new(postaci_core::strings::language(), chrono::Local::now()));
     let me = demo.mailbox().me.address.clone();
     let account = AccountSettings { email: me, ews_url: EWS_URL.into(), ..AccountSettings::default() };
     let preferences = postaci_core::preferences::UserPreferences { theme: if dark { AppTheme::Dark } else { AppTheme::Light }, ..Default::default() };
     let session = Arc::new(MailSession::new(demo.client_with(&DemoOptions::default()), account, preferences, Clock::system()));
     let settings = SettingsViewModel::new(session.clone(), Arc::new(MemoryCredentialStore::default()), vec!["Noto Sans".into(), "Noto Serif".into()], postaci_core::model::Model::new(None));
+    // Starting at login turned on, and no tray.
+    let settings = if desktop { settings.with_startup(Arc::new(StartupOn)).without_tray() } else { settings };
     let auto_reply = AutoReplyViewModel::new(session.clone());
     auto_reply.load().await;
     let colors = ColorSetEditor::new(session.color_sets.clone(), session.preferences.clone());

@@ -1,11 +1,10 @@
 //! `postaci`: opens the main window. `--demo` and its options: see [`postaci_app::args`].
 
-use dioxus::desktop::{Config, LogicalSize, WindowBuilder};
+use dioxus::desktop::Config;
 use postaci_app::args::Args;
 use postaci_app::mail::protocol;
 use postaci_app::shell::{App, Startup};
 use postaci_app::{window, APP_CSS};
-use postaci_core::app_info;
 use postaci_core::preferences::AppTheme;
 
 fn main() {
@@ -36,19 +35,11 @@ fn main() {
     }
     postaci_app::session::apply_locale(&preferences.language);
     let system_title_bar = preferences.system_title_bar;
-    // A start for the tray opens the window hidden; the app shows it when there is no tray or signing in needs the user.
-    let hidden = args.tray;
     let tray_host = postaci_app::tray::host_available();
     Startup::set(Startup::new(args, preferences, window::button_layout()).with_tray_host(tray_host));
     let config = Config::new()
-        .with_window(
-            WindowBuilder::new()
-                .with_title(app_info::NAME)
-                .with_decorations(system_title_bar)
-                .with_visible(!hidden)
-                .with_inner_size(LogicalSize::new(1440.0, 900.0))
-                .with_min_inner_size(LogicalSize::new(720.0, 480.0)),
-        )
+        // Made hidden; the app shows it once its page is drawn, unless it starts in the tray.
+        .with_window(window::main_window(system_title_bar))
         .with_menu(None)
         .with_disable_context_menu(true)
         .with_custom_head(format!("<style>{}{APP_CSS}</style>", postaci_app::font::font_face_css()))

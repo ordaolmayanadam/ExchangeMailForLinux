@@ -19,6 +19,8 @@ pub fn starts_in(start: Time, now: Time) -> String {
     if left.num_seconds().abs() < 60 {
         return text(S::Reminder_Now).to_owned();
     }
+    // Both on the clock's zone (Exchange's times come in UTC).
+    let start = start.with_timezone(&now.timezone());
     let (from, to) = if left > chrono::Duration::zero() { (now, start) } else { (start, now) };
     let length = duration(from.naive_local(), to.naive_local(), false);
     fmt(if left > chrono::Duration::zero() { S::Reminder_StartsIn } else { S::Reminder_StartedAgo }, &[&length])
@@ -102,6 +104,14 @@ mod tests {
         assert_eq!(starts_in(start() + chrono::Duration::hours(1), now()), "1 sa 12 dk sonra");
         assert_eq!(starts_in(start(), start() - chrono::Duration::seconds(20)), "Şimdi");
         assert_eq!(starts_in(start(), start() + mins(5)), "5 dk önce başladı");
+    }
+
+    #[test]
+    fn the_time_until_the_start_does_not_depend_on_the_zones_it_comes_in() {
+        // Exchange gives times in UTC; the clock is local.
+        let utc = FixedOffset::east_opt(0).unwrap();
+        assert_eq!(starts_in(start().with_timezone(&utc), now()), "12 dk sonra");
+        assert_eq!(starts_in(now().with_timezone(&utc) - chrono::Duration::minutes(80), now()), "1 sa 20 dk önce başladı");
     }
 
     #[test]

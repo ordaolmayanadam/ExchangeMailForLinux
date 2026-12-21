@@ -310,20 +310,24 @@ impl Server<'_> {
             "Subscribe" => response(&name, vec![success(&name).child(m("SubscriptionId").text("demo-subscription")).child(m("Watermark").text("demo"))]),
             "GetReminders" => self.reminders(op),
             "PerformReminderAction" => {
+                // As Exchange, the reply names the items it updated.
+                let mut updated = m("UpdatedItemIds");
                 for action in op.descendants().into_iter().filter(|d| d.local() == "ReminderItemAction") {
                     let Some(event) = action.get(ns::T, "ItemId").map(id) else { continue };
                     match action.child_value(ns::T, "ActionType").as_deref() {
                         Some("Dismiss") => {
+                            updated = updated.child(item_id(&event));
                             self.mailbox.reminders_dismissed.insert(event);
                         }
                         _ => {
                             if let Some(until) = action.child_value(ns::T, "NewReminderTime").and_then(|v| DateTime::parse_from_rfc3339(&v).ok()) {
+                                updated = updated.child(item_id(&event));
                                 self.mailbox.reminders_snoozed.insert(event, until);
                             }
                         }
                     }
                 }
-                m("PerformReminderActionResponse").attr("ResponseClass", "Success").child(m("ResponseCode").text("NoError")).child(m("UpdatedItemIds"))
+                m("PerformReminderActionResponse").attr("ResponseClass", "Success").child(m("ResponseCode").text("NoError")).child(updated)
             }
             _ => response(&name, vec![error(&name, "ErrorInvalidOperation", &format!("The demo mailbox does not support {name}."))]),
         }
