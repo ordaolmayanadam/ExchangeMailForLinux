@@ -24,7 +24,7 @@ Uygulama henüz kullanıma hazır değil.
 | 5 | Kişiler: Kişiler sayfası, kişi diyaloğu, kişi kartı | Bitti; gerçek sunucu denetimi bekliyor |
 | 6 | Ayarlar: sekiz bölüm, arama, otomatik yanıtlar, renk takımı düzenleyicisi, yazı tipleri, oturumu kapatma | Bitti; gerçek sunucu denetimi bekliyor |
 | 7 | Masaüstü uyumu: bildirimler, anımsatıcılar, tepsi, rozet, tek örnek, oturum açılışında başlatma, yazdırma | Bitti; gerçek masaüstü ve sunucu denetimi bekliyor |
-| 8 | Paketleme | |
+| 8 | Paketleme: RPM (Fedora 45) ve AppImage, GitHub Actions'ta derlenip temiz kapta denenir; sürüm 1.0.0 | Bitti; paketlerin kullanıcı denetimi bekliyor |
 
 ## Depo yapısı
 
@@ -37,16 +37,17 @@ crates/postaci-app/   Dioxus masaüstü arayüzü; `postaci` programı
 spike/                Aşama 0 denemesi (atılabilir, ayrı çalışma alanı)
 docs/                 Geliştirme ortamı, C#–Rust eşleşme tablosu, tasarım ve planlar
 mockups/              Buzul görünüm taslakları
-tools/                WSL kurulumu ve yardımcı betikler
+packaging/            Masaüstü kaydı, AppStream kaydı, RPM tarifi, AppImage betikleri
+tools/                Fedora kurulumu, metin ve simge üreteçleri
 ```
 
 ## Kurulum
 
-Paket henüz yok. Fedora'da kaynaktan derleyip kurmak için: [docs/kurulum.md](docs/kurulum.md) (`tools/fedora-kur.sh`).
+Fedora için RPM, diğer dağıtımlar için AppImage; ikisi de GitHub'daki sürüm sayfasında. Kurulum, doğrulama ve kaynaktan derleme: [docs/kurulum.md](docs/kurulum.md).
 
 ## Geliştirme
 
-Geliştirme Windows 11 üstünde WSL 2'de (Ubuntu 24.04) yapılıyor; pencereler WSLg ile görünür. Kurulum ve sorunlar için: [docs/gelistirme.md](docs/gelistirme.md).
+Geliştirme Fedora 45 KDE Plasma'da (Wayland) yapılıyor; başlangıçta Windows 11 üstünde WSL 2'deydi. Kurulum ve sorunlar için: [docs/gelistirme.md](docs/gelistirme.md).
 
 Uygulamayı Exchange olmadan, örnek posta kutusuyla açmak:
 

@@ -452,7 +452,7 @@ Postacı artık masaüstünün bir parçası gibi davranır. Bütün parçalar f
   - Tepsi yoksa (eklentisiz GNOME) Ayarlar'daki iki kart kapalı ve devre dışı, nedeni yazılı; kapatmak uygulamayı kapatır.
 - **Rozet:** okunmamış sayısı Unity LauncherEntry ile görev çubuğu simgesinde (KDE ve Dash to Dock gösterir).
 - **Tek örnek:** oturum veri yolunda `io.github.ordaolmayanadam.Postaci` adı. İkinci açılış çalışanın penceresini öne getirip çıkar. Demo bu kurala girmez.
-- **Oturum açılışında başlatma:** `~/.config/autostart/postaci.desktop`, `--tray` ile (`app/desktop/autostart.rs`). Tepside başlayan uygulama kayıtlı hesapla kendiliğinden bağlanır; parola gerekirse pencere açılır.
+- **Oturum açılışında başlatma:** `~/.config/autostart/io.github.ordaolmayanadam.Postaci.desktop` (Aşama 8'e dek `postaci.desktop`), `--tray` ile (`app/desktop/autostart.rs`). Tepside başlayan uygulama kayıtlı hesapla kendiliğinden bağlanır; parola gerekirse pencere açılır.
 - **Yazdırma:** Ctrl+P ya da okuma bölmesindeki "…" > Yazdır. İleti, yazdırma başlığıyla ve açık zeminde görünmez bir pencerede açılır; masaüstünün yazdırma penceresi gelir (PDF'e kaydetme de orada).
 - **Demo:** bildirim ve tepsi simgesi gösterir, başlıklarında "(demo)" yazar. Rozet göndermez, oturum açılışı kartı yoktur. Hızlı görüşmenin anımsatıcısı ilk denetimde gelir; `--demo-incoming=saniye` yeni posta bildirimini denemek içindir.
 
@@ -498,9 +498,9 @@ Kullanıcının kendi ekranında, `--demo --demo-incoming=30` ile. Ekran görün
 | Adım | Sonuç |
 |---|---|
 | Tepsi simgesi ve menüsü görünüyor; renkli ve tek renkli arasında geçiş anında; okunmamış posta gelince simge değişiyor | bekliyor |
-| Tek renkli simge açık ve koyu Plasma temasında panelin rengini alıyor; okunmamışta nokta sağ altta | bekliyor |
-| Yuvarlak köşeler için saydam pencere | ilk deneme kaldı: Plasma'da (Wayland) sayfa yalnız farenin geçtiği yerlerde çiziliyordu; o denemede DMA-BUF dioxus yüzünden hep kapalıydı. DMA-BUF açıkken yeniden: bekliyor |
-| Ayarlar'da başlık çubuğu değişip "Şimdi yeniden başlat" denince uygulama Wayland'de, masaüstünün ölçeğiyle açılıyor | ilk deneme kaldı (XWayland'de, ölçeksiz açıldı: dioxus `GDK_BACKEND=x11` bırakıyordu); düzeltmeden sonra: bekliyor |
+| Tek renkli simge açık ve koyu Plasma temasında panelin rengini alıyor; okunmamışta nokta sağ altta | geçti (kullanıcı, 2026-12-21, PR #16'dan sonra) |
+| Yuvarlak köşeler için saydam pencere | ilk deneme kaldı: Plasma'da (Wayland) sayfa yalnız farenin geçtiği yerlerde çiziliyordu; o denemede DMA-BUF dioxus yüzünden hep kapalıydı. DMA-BUF açıkken yeniden: geçti (kullanıcı, 2026-12-21) |
+| Ayarlar'da başlık çubuğu değişip "Şimdi yeniden başlat" denince uygulama Wayland'de, masaüstünün ölçeğiyle açılıyor | ilk deneme kaldı (XWayland'de, ölçeksiz açıldı: dioxus `GDK_BACKEND=x11` bırakıyordu); düzeltmeden sonra: geçti (kullanıcı, 2026-12-21) |
 | `tools/fedora-kur.sh` sonrası görev çubuğunda ve menüde Postacı'nın simgesi | bekliyor (başsız KWin'de pencere `postaci` kaydıyla eşleşti, simge adı `postaci`; kayıt yokken `wayland`) |
 | Kapatma düğmesi pencereyi tepsiye gizliyor, ilk seferki bilgi bildirimi geliyor; bildirime tıklamak pencereyi açıyor | bekliyor |
 | Yeni posta bildirimi geliyor; Okundu yap ve Sil çalışıyor; bildirime tıklamak iletiyi açıyor | bekliyor |
@@ -521,3 +521,61 @@ Kullanıcı uygulamayı kendi parolasıyla açar (`cargo run -p postaci-app --re
 | Kapatılan anımsatıcı Outlook'ta da kapanıyor | bekliyor |
 | Outlook'ta kapatılan anımsatıcının bildirimi bir dakika içinde kalkıyor | bekliyor |
 
+## Aşama 8: Paketleme
+
+Postacı'nın iki paketi var; ikisini de GitHub Actions derler (`.github/workflows/paket.yml`). Ayrıntılı kurulum `docs/kurulum.md`'de.
+
+- **Sürüm ve kimlik:** sürüm 1.0.0, çalışma alanının `[workspace.package]` alanında; `postaci --version` yazar. Uygulama kimliği `io.github.ordaolmayanadam.Postaci` (`postaci_core::app_info::APP_ID`).
+  - Bu kimlik her yerde aynı: Wayland app_id, D-Bus adı, masaüstü kaydının adı, bildirimlerin `desktop-entry` ipucu, rozetin `application://` adresi, oturum açılışı dosyası.
+  - Eski adlı oturum açılışı dosyası (`postaci.desktop`) ilk açılışta yeni ada taşınır.
+- **Ortak dosyalar:** `packaging/`.
+  - Masaüstü kaydı: `Exec=@EXEC@`; her paket kendi yolunu yazar.
+  - AppStream kaydı.
+  - Simge: `crates/postaci-app/assets/icons/postaci.svg`.
+  - Uygulama bunları `desktop::package` ile içine alır; testler kimliği ve sürümü denetler.
+- **RPM:** `packaging/rpm/build.sh`.
+  - Programı derler, `postaci.spec` ile önceden derlenmiş ikiliyi paketler.
+  - `%check` masaüstü ve AppStream kayıtlarını doğrular.
+  - Bağımlılıklar ikiliden çıkar (WebKitGTK 4.1, GTK3, libsoup3, OpenSSL, libxdo).
+  - Fedora 45 kabında derlenir; temiz bir Fedora 45 kabında `dnf install` ile kurulup `postaci --version` denenir.
+- **AppImage:** `packaging/appimage/build.sh`, `ubuntu:22.04` kabında.
+  - linuxdeploy ve GTK eklentisi sabit sürümle indirilir ve SHA-256'ları denetlenir. GTK eklentisi Tauri'nin kopyası: `GDK_BACKEND=x11` koymaz, GIO modüllerini de alır.
+  - WebKitGTK'nın yardımcı süreçleri (`WebKitWebProcess`, `WebKitNetworkProcess`, enjekte edilen paket) AppImage'a kopyalanır.
+  - Kendi eklentimiz (`linuxdeploy-plugin-postaci.sh`) kütüphanedeki derlenmiş yollarını aynı uzunlukta `././/lib/…` yapar. AppRun kancası `usr/` klasörüne geçer; WebKit onları orada bulur.
+  - `packaging/appimage/smoke.sh` temiz Fedora 45 ve Ubuntu 24.04 kaplarında (yalnız Xvfb, D-Bus, yazı tipi, Mesa) `--demo` ile açar. Denetlediği: `WebKitWebProcess` AppImage'ın içinden başlıyor, pencere ayakta kalıyor, menü kaydı AppImage'ı gösteriyor ve `--remove-desktop-entry` onu siliyor.
+- **AppImage'da çalışırken:** `desktop::appimage`.
+  - Yeniden başlatma ve oturum açılışı, geçici bağlama klasörünü değil `APPIMAGE` yolunu başlatır.
+  - İlk açılışta kullanıcının klasörüne kendi menü kaydını ve simgesini yazar. Kayıt işaretlidir (`X-Postaci-AppImage=true`); RPM'in ya da `tools/fedora-kur.sh`'ın kaydına dokunulmaz.
+  - `--remove-desktop-entry` yazdığını siler.
+- **Sürüm sayfası:** `v*` etiketinde iş akışı etiketin `Cargo.toml` sürümüyle aynı olduğunu denetler. Ardından iki paketi ve `SHA256SUMS`'ı sürüme ekler.
+
+```bash
+packaging/rpm/build.sh                       # RPM: target/paket/
+rpm -qlp target/paket/postaci-*.rpm          # içi
+rpm -qp --requires target/paket/postaci-*.rpm
+target/release/postaci --version
+```
+
+### Paket denetimi (bu makinede ve Actions'ta)
+
+| Adım | Sonuç |
+|---|---|
+| `packaging/rpm/build.sh` bu makinede (Fedora 45): `%check` geçiyor; paket `/usr/bin/postaci`, menü kaydı, AppStream kaydı, simge ve lisansı içeriyor | geçti (2026-12-21) |
+| Actions: RPM derleniyor, temiz Fedora 45'e kuruluyor, `postaci --version` | bekliyor |
+| Actions: AppImage derleniyor; temiz Fedora 45 ve Ubuntu 24.04'te `smoke.sh` geçiyor | bekliyor |
+
+### Aşama 8 kullanıcı denetimi
+
+Kullanıcının kendi makinesinde (Fedora 45 KDE). Paketler sürüm sayfasından ya da iş akışının çıktısından indirilir. GNOME'da denenmez (kullanıcının kararı).
+
+| Adım | Sonuç |
+|---|---|
+| `tools/fedora-kur.sh` ile kurulmuş sürüm kaldırılır: `~/.local/bin/postaci` ve `~/.local/share/applications/io.github.ordaolmayanadam.Postaci.desktop`, simge | bekliyor |
+| RPM `sudo dnf install` ile kuruluyor; menüde Postacı simgesiyle görünüyor, görev çubuğunda simge doğru | bekliyor |
+| RPM'den açılan uygulamada oturum açılıyor, KWallet parolayı hatırlıyor | bekliyor |
+| Oturum açılışında başlatma açılınca autostart dosyası `/usr/bin/postaci`'yi gösteriyor | bekliyor |
+| `sudo dnf remove postaci` menü kaydını ve simgeyi kaldırıyor; ayarlar kalıyor | bekliyor |
+| AppImage çift tıklamayla açılıyor; menüye Postacı ekleniyor, bildirimlerde ve görev çubuğunda simge doğru | bekliyor |
+| AppImage'dan başlık çubuğu değiştirilip "Şimdi yeniden başlat": yeniden AppImage'dan, Wayland'de ve ölçekle açılıyor | bekliyor |
+| AppImage başka klasöre taşınıp açılınca menü kaydı yeni yeri gösteriyor | bekliyor |
+| `--remove-desktop-entry` menü kaydını ve simgeyi kaldırıyor | bekliyor |
