@@ -541,7 +541,7 @@ Postacı'nın iki paketi var; ikisini de GitHub Actions derler (`.github/workflo
 - **AppImage:** `packaging/appimage/build.sh`, `ubuntu:22.04` kabında.
   - linuxdeploy ve GTK eklentisi sabit sürümle indirilir ve SHA-256'ları denetlenir. GTK eklentisi Tauri'nin kopyası: `GDK_BACKEND=x11` koymaz, GIO modüllerini de alır.
   - WebKitGTK'nın yardımcı süreçleri (`WebKitWebProcess`, `WebKitNetworkProcess`, enjekte edilen paket) AppImage'a kopyalanır.
-  - Kendi eklentimiz (`linuxdeploy-plugin-postaci.sh`) kütüphanedeki derlenmiş yollarını aynı uzunlukta `././/lib/…` yapar. AppRun kancası `usr/` klasörüne geçer; WebKit onları orada bulur.
+  - Kütüphanedeki derlenmiş yollarını linuxdeploy zaten aynı uzunlukta `././/lib/…` yapıyor; kendi eklentimiz (`linuxdeploy-plugin-postaci.sh`) bunu denetler ve yardımcıların kütüphane yolunu `usr/lib`'e çevirir. AppRun kancası `usr/` klasörüne geçer; WebKit onları orada bulur.
   - `packaging/appimage/smoke.sh` temiz Fedora 45 ve Ubuntu 24.04 kaplarında (yalnız Xvfb, D-Bus, yazı tipi, Mesa) `--demo` ile açar. Denetlediği: `WebKitWebProcess` AppImage'ın içinden başlıyor, pencere ayakta kalıyor, menü kaydı AppImage'ı gösteriyor ve `--remove-desktop-entry` onu siliyor.
 - **AppImage'da çalışırken:** `desktop::appimage`.
   - Yeniden başlatma ve oturum açılışı, geçici bağlama klasörünü değil `APPIMAGE` yolunu başlatır. Bir kez çıkarılmış AppImage'da (`--appimage-extract`) `squashfs-root/AppRun`'ı başlatır.
