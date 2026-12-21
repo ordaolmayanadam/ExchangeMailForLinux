@@ -18,7 +18,14 @@ lib="$appdir/usr/lib/libwebkit2gtk-4.1.so.0"
 for f in WebKitNetworkProcess WebKitWebProcess injected-bundle/libwebkit2gtkinjectedbundle.so; do
   [ -f "$appdir$webkit_dir/$f" ] || { echo "postaci plugin: no $appdir$webkit_dir/$f" >&2; exit 1; }
 done
-grep -q "$webkit_dir" "$lib" || { echo "postaci plugin: the helper folder is not in $lib" >&2; exit 1; }
+if ! grep -q "$webkit_dir" "$lib"; then
+  echo "postaci plugin: the helper folder is not in $lib; the paths in the WebKit libraries:" >&2
+  for l in "$appdir"/usr/lib/libwebkit2gtk-4.1.so* "$appdir"/usr/lib/libjavascriptcoregtk-4.1.so*; do
+    echo "== $l" >&2
+    strings -a "$l" | grep -E 'webkit2gtk-4\.1|libexec|WebKitWebProcess|injected-bundle' | sort -u | head -40 >&2
+  done
+  exit 1
+fi
 sed -i "s#$webkit_dir#././${webkit_dir#/usr}#g" "$lib"
 if grep -q "$webkit_dir" "$lib"; then echo "postaci plugin: $lib still has $webkit_dir" >&2; exit 1; fi
 
