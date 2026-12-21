@@ -265,7 +265,8 @@ button:disabled{opacity:.45}
 .from-name{flex:none;max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .from-address{flex:1;min-width:0;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:text}
 .from-date{flex:none;margin-left:auto;color:var(--muted);font-size:calc(12px*var(--ui-scale,1))}
-.to-line{display:flex;gap:8px;font-size:calc(12px*var(--ui-scale,1))}
+.to-line{display:flex;gap:8px;font-size:calc(13.5px*var(--ui-scale,1))}
+.to-line small{font-size:inherit}
 .to-line .label{flex:none;color:var(--muted)}
 .to-line small:last-child{overflow-wrap:anywhere;user-select:text}
 .attachments{display:flex;flex-direction:column;gap:4px}
@@ -314,7 +315,8 @@ button:disabled{opacity:.45}
 .datebox-btn{position:absolute;right:4px;width:26px;height:26px;border-radius:6px;display:grid;place-items:center;color:var(--muted)}
 .datebox-btn:hover:not(:disabled){background:var(--hover)}
 .datebox-pop{position:absolute;top:100%;left:0;margin-top:4px;z-index:61;width:280px;padding:8px;border-radius:10px;background:var(--panel-solid);border:1px solid var(--panel-edge);box-shadow:0 12px 32px -12px color-mix(in srgb,var(--text) 35%,transparent)}
-.timeselect{height:34px;border-radius:8px;border:1px solid var(--line);background:var(--field);color:var(--text);padding:0 8px;font:inherit}
+/* açılır liste: GTK temasının kutusu değil, uygulamanınki; ok paletten, iki eğik yarıdan */
+.timeselect{height:34px;border-radius:8px;border:1px solid var(--line);background-color:var(--field);color:var(--text);padding:0 30px 0 8px;font:inherit;appearance:none;-webkit-appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 17px) 50%,calc(100% - 12px) 50%;background-size:5px 5px;background-repeat:no-repeat}
 .timeselect:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 .agenda{min-width:0}
 .ag-top{padding:12px 12px 4px;display:flex;flex-direction:column;gap:8px;flex:none}

@@ -395,6 +395,16 @@ async fn run() -> bool {
     .await;
     all &= report("the_window_buttons_take_no_focus", unfocusable, "");
 
+    // No room is kept for window buttons a side does not have, so the title bar's logo stands over the rail's icons.
+    let aligned = js(
+        "const center = e => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; }; \
+         const logo = document.querySelector('.tb .logo'), icon = document.querySelector('.rail-item svg'); \
+         return [[...document.querySelectorAll('.tb .wcs')].every(w => w.children.length > 0), \
+                 logo && icon ? Math.round(center(logo) - center(icon)) : null];",
+    )
+    .await;
+    all &= report("the_title_bar_logo_stands_over_the_rail", aligned[0] == true && aligned[1].as_f64().is_some_and(|d| d.abs() <= 2.0), &aligned.to_string());
+
     // The window's corners are round, and square while it is maximized.
     let radius = "return getComputedStyle(document.querySelector('.win')).borderTopLeftRadius";
     let round = wait_js(&format!("{radius} === '8px';"), Duration::from_secs(5)).await;
