@@ -1080,23 +1080,6 @@ mod tests {
             assert!(render(UserPreferences { theme: AppTheme::Light, ..Default::default() }, 100).contains("data-m=\"light\""));
         }
 
-        #[component]
-        fn Rounded(rounded: bool) -> Element {
-            rsx! { LiveTheme { preferences: Model::new(UserPreferences::default()), color_sets: ColorSetLibrary::new(None),
-                font: String::new(), scale: 100, rounded, span { "x" } } }
-        }
-
-        #[test]
-        fn a_window_with_the_apps_own_title_bar_has_round_corners() {
-            let render = |rounded| {
-                let mut dom = VirtualDom::new_with_props(Rounded, RoundedProps { rounded });
-                dom.rebuild_in_place();
-                dioxus_ssr::render(&dom)
-            };
-            assert!(render(true).contains("class=\"win round\""));
-            assert!(render(false).contains("class=\"win\""));
-        }
-
         #[test]
         fn transparency_off_paints_solid_panels() {
             assert!(render(UserPreferences { transparent_panels: false, ..Default::default() }, 100).contains("class=\"win solid\""));

@@ -372,7 +372,7 @@ async fn run() -> bool {
     };
     let file = std::path::Path::new(&theme).join("hicolor/scalable/status").join(format!("{name}.svg"));
     // The demo has unread mail: the envelope with its dot.
-    all &= report("the_tray_icon_is_symbolic", name == "postaci-tray-unread-symbolic" && file.is_file(), &format!("{name} in {theme}"));
+    all &= report("the_tray_icon_is_symbolic", name == "postacitray-unread-symbolic" && file.is_file(), &format!("{name} in {theme}"));
 
     // The window buttons take no focus (Windows' caption buttons are not in the tab order, and a click leaves the
     // focus where it was): no ring is left on them after minimizing and coming back.
@@ -384,15 +384,6 @@ async fn run() -> bool {
     )
     .await;
     all &= report("the_window_buttons_take_no_focus", unfocusable, "");
-
-    // The window's corners are round, and square while it is maximized.
-    let radius = "return getComputedStyle(document.querySelector('.win')).borderTopLeftRadius";
-    let round = wait_js(&format!("{radius} === '8px';"), Duration::from_secs(5)).await;
-    dioxus::desktop::window().set_maximized(true);
-    let square = wait_js(&format!("{radius} === '0px';"), Duration::from_secs(5)).await;
-    dioxus::desktop::window().set_maximized(false);
-    let round_again = wait_js(&format!("{radius} === '8px';"), Duration::from_secs(5)).await;
-    all &= report("the_window_corners_are_round_unless_maximized", round && square && round_again, &format!("{round} {square} {round_again}"));
 
     // Closing the window hides it in the tray, the first time with a notice.
     let before = sent_count();

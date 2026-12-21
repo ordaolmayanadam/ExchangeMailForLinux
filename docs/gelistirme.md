@@ -446,7 +446,7 @@ Postacı artık masaüstünün bir parçası gibi davranır. Bütün parçalar f
   - Düğmeler pencere açmadan iş görür; tıklama pencereyi öne getirip iletiyi açar.
 - **Anımsatıcılar:** `ReminderWatcher` (`core/reminders/watcher.rs`) dakikada bir `GetReminders` sorar. Bildirim ekranda kalır; düğmeler Katıl (toplantı adresi varsa), Ertele, Kapat, Hazırlan. Başka yerde kapatılan anımsatıcının bildirimi kalkar. Parola reddedilince sormayı bırakır.
 - **Tepsi:** StatusNotifierItem (`ksni`, `app/tray.rs`).
-  - Simge renkli (Windows'un uygulama simgesi, `tools/tray-icons.py`) ya da tek renkli (varsayılan): Windows'un tek renkli zarfı symbolic SVG olarak (`postaci-tray-symbolic`, `postaci-tray-unread-symbolic`); önbellekteki `icons` klasöründen (`IconThemePath`) verilir, panel kendi rengiyle çizer (KDE stil sayfasıyla, GNOME `-symbolic` adıyla). İpucunda okunmamış sayısı.
+  - Simge renkli (Windows'un uygulama simgesi, `tools/tray-icons.py`) ya da tek renkli (varsayılan): Windows'un tek renkli zarfı symbolic SVG olarak (`postacitray-symbolic`, `postacitray-unread-symbolic`); önbellekteki `icons` klasöründen (`IconThemePath`) verilir, panel kendi rengiyle çizer (KDE stil sayfasıyla, GNOME `-symbolic` adıyla). İpucunda okunmamış sayısı.
   - Sol tık pencereyi gösterir. Menü: Aç, Yeni posta, Yeni postaları denetle (oturum yokken soluk), Çıkış.
   - "Kapatınca tepsiye küçült" açıksa kapatma düğmesi pencereyi gizler; ilk seferinde bir bildirim bunu söyler.
   - Tepsi yoksa (eklentisiz GNOME) Ayarlar'daki iki kart kapalı ve devre dışı, nedeni yazılı; kapatmak uygulamayı kapatır.
@@ -468,7 +468,7 @@ Pencere sınamaları `dbus-run-session` altında, özel bir oturum veri yoluyla 
 
 ### Gerçek pencere denetimi (`--demo`, Fedora KDE, başsız KWin)
 
-2026-12-21, başsız KWin üstünde, `dbus-run-session` altında `desktop_probe` ile; art arda üç koşuda 12/12, çıkış 0 (symbolic simge, pencere düğmeleri ve pencere köşeleri denetimleri eklenince art arda üç koşuda 15/15). Sınama aynı süreçte sahte bir bildirim sunucusu ve sahte bir tepsi izleyicisi kurar. Aynı ağaçta `settings_probe` 12/12, `contacts_probe` 12/12, `calendar_probe` 21/21, `compose_probe` 14/14, `editor_probe` 5/5.
+2026-12-21, başsız KWin üstünde, `dbus-run-session` altında `desktop_probe` ile; art arda üç koşuda 12/12, çıkış 0 (symbolic simge ve pencere düğmeleri denetimleri eklenince art arda üç koşuda 14/14; köşe denetimi saydamlıkla birlikte kaldırıldı). Sınama aynı süreçte sahte bir bildirim sunucusu ve sahte bir tepsi izleyicisi kurar. Aynı ağaçta `settings_probe` 12/12, `contacts_probe` 12/12, `calendar_probe` 21/21, `compose_probe` 14/14, `editor_probe` 5/5.
 
 | Adım | Sonuç |
 |---|---|
@@ -483,7 +483,6 @@ Pencere sınamaları `dbus-run-session` altında, özel bir oturum veri yoluyla 
 | Tepsi simgesi kaydoluyor, ipucunda okunmamış sayısı ve "(demo)" | geçti (`the_tray_shows_the_icon`) |
 | Simge symbolic zarf (okunmamış noktalı), dosyası `IconThemePath` altında | geçti (`the_tray_icon_is_symbolic`) |
 | Pencere düğmeleri odak almıyor (sekme sırasında değiller, tıklama odağı yerinde bırakıyor) | geçti (`the_window_buttons_take_no_focus`); küçültüp geri gelince düğmede odak halkası kalıyordu, düzeltildi |
-| Kendi başlık çubuğuyla pencere köşeleri 8 px yuvarlak, büyütülünce köşeli, geri gelince yine yuvarlak | geçti (`the_window_corners_are_round_unless_maximized`) |
 | Kapatma düğmesi pencereyi tepsiye gizliyor, ilk seferki bildirim geliyor | geçti (`closing_hides_to_the_tray_with_a_notice`); ilk koşuda gizlenen pencere bütün görevleri durduruyordu, ana pencere artık gizli oluşturuluyor |
 | Tepsi simgesine tıklamak pencereyi geri getiriyor | geçti (`the_tray_click_shows_the_window`) |
 | İkinci kapatmada bildirim yok | geçti (`the_tray_notice_comes_once`) |
@@ -500,7 +499,7 @@ Kullanıcının kendi ekranında, `--demo --demo-incoming=30` ile. Ekran görün
 |---|---|
 | Tepsi simgesi ve menüsü görünüyor; renkli ve tek renkli arasında geçiş anında; okunmamış posta gelince simge değişiyor | bekliyor |
 | Tek renkli simge açık ve koyu Plasma temasında panelin rengini alıyor; okunmamışta nokta sağ altta | bekliyor |
-| Ana pencere ve yazma penceresinin köşeleri yuvarlak, köşelerin dışında masaüstü görünüyor (siyah ya da beyaz köşe yok); büyütülünce köşeli | bekliyor |
+| Yuvarlak köşeler için saydam pencere | kaldı: Plasma'da (Wayland) sayfa yalnız farenin geçtiği yerlerde çiziliyordu, DMA-BUF kapalıyken de; saydamlık geri alındı, köşeler köşeli |
 | `tools/fedora-kur.sh` sonrası görev çubuğunda ve menüde Postacı'nın simgesi | bekliyor (başsız KWin'de pencere `postaci` kaydıyla eşleşti, simge adı `postaci`; kayıt yokken `wayland`) |
 | Kapatma düğmesi pencereyi tepsiye gizliyor, ilk seferki bilgi bildirimi geliyor; bildirime tıklamak pencereyi açıyor | bekliyor |
 | Yeni posta bildirimi geliyor; Okundu yap ve Sil çalışıyor; bildirime tıklamak iletiyi açıyor | bekliyor |

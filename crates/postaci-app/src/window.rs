@@ -95,10 +95,10 @@ fn activation_token(token: Option<String>) -> Option<String> {
     token.filter(|t| !t.trim().is_empty())
 }
 
-/// A window's frame: the desktop's title bar, or the app's own; then the window is transparent, so the page can
-/// round its corners (a desktop draws no frame, so no corners, around a window without its title bar).
+/// A window's frame: the desktop's title bar, or the app's own. Opaque either way, so the app's own has square
+/// corners: a transparent WebKitGTK window was drawn only where the pointer passed on Plasma (`kararlar.md`).
 pub fn frame(builder: dioxus::desktop::WindowBuilder, system_title_bar: bool) -> dioxus::desktop::WindowBuilder {
-    builder.with_decorations(system_title_bar).with_transparent(!system_title_bar)
+    builder.with_decorations(system_title_bar)
 }
 
 /// The main window as it is made. Always hidden: Dioxus then applies the page's changes at once rather than on the
@@ -160,12 +160,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_apps_own_frame_is_transparent_around_its_round_corners() {
+    fn the_apps_own_frame_is_opaque() {
+        // A transparent WebKitGTK window on the user's Plasma (Wayland, KWin's effects) was drawn only where the
+        // pointer passed, with or without the DMA-BUF renderer.
         let own = frame(dioxus::desktop::WindowBuilder::new(), false);
-        assert!(!own.window.decorations && own.window.transparent);
+        assert!(!own.window.decorations && !own.window.transparent);
         let system = frame(dioxus::desktop::WindowBuilder::new(), true);
-        assert!(system.window.decorations && !system.window.transparent, "the desktop draws the system title bar's corners");
-        assert!(main_window(false).window.transparent);
+        assert!(system.window.decorations && !system.window.transparent);
+        assert!(!main_window(false).window.transparent);
     }
 
     #[test]

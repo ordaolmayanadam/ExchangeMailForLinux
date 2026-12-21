@@ -5,13 +5,11 @@ html,body,#main{margin:0;height:100%;overflow:hidden;background:transparent}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:default}
 
 /* pencere: ölçüler tasarım 6.1 ve 7.3 */
-.win{--gap:10px;--pr:16px;--ir:10px;--tb:40px;--wr:8px;--nav:220px;--blur:blur(22px) saturate(1.4);
+.win{--gap:10px;--pr:16px;--ir:10px;--tb:40px;--nav:220px;--blur:blur(22px) saturate(1.4);
   width:100vw;height:100vh;display:flex;flex-direction:column;overflow:hidden;position:relative;isolation:isolate;
   background:radial-gradient(900px 600px at 8% 0%,var(--bg-a) 0%,transparent 60%),radial-gradient(800px 700px at 100% 100%,var(--bg-b) 0%,transparent 55%),radial-gradient(700px 500px at 70% 10%,var(--bg-c) 0%,transparent 60%),var(--bg-base);
   color:var(--text);font-family:var(--ui-font);font-size:calc(14px*var(--ui-scale,1))}
 .win.solid{--blur:none}
-/* kendi başlık çubuğuyla pencere saydam; köşeleri sayfa yuvarlar (büyütülünce köşeli) */
-.win.round{border-radius:var(--wr)}
 .content{flex:1;min-height:0;display:flex;padding:0 var(--gap) var(--gap)}
 
 /* cam panel: the blur sits on a layer of its own, so a menu at the pointer (position:fixed) inside a pane is placed
