@@ -44,5 +44,11 @@ sleep 5
 kill -0 $app 2>/dev/null || fail "the app left after the page started"
 pgrep -x WebKitWebProces > /dev/null || fail "the web process left"
 pass "the window stays up"
+
+# A local agent reads the calendar on the same session bus (its address: from the app's own environment).
+bus=$(tr '\0' '\n' < "/proc/$(pgrep -ox postaci)/environ" | sed -n 's/^DBUS_SESSION_BUS_ADDRESS=//p')
+[ -n "$bus" ] || fail "the app's session bus is not known"
+DBUS_SESSION_BUS_ADDRESS=$bus "$(dirname "$0")/mcp-smoke.sh" postaci || fail "the calendar for local agents"
+
 pkill -TERM -x postaci 2>/dev/null || true
 wait $app 2>/dev/null || true

@@ -4,7 +4,8 @@
 # workflow installs them): the AppImage has to bring everything else. With --demo, so no account is needed and nothing goes to the network. Checks:
 #   - `--version` answers;
 #   - WebKitGTK's web process starts, and from inside the AppImage (it draws the page);
-#   - the AppImage puts its desktop entry, starting the AppImage itself, and `--remove-desktop-entry` takes it away.
+#   - the AppImage puts its desktop entry, starting the AppImage itself, and `--remove-desktop-entry` takes it away;
+#   - a local agent reads the demo's calendar through `mcp`.
 set -euo pipefail
 
 appimage=$(realpath "$1")
@@ -62,6 +63,11 @@ if net=$(helpers WebKitNetworkPr); then pass "WebKitNetworkProcess: $net"; fi
 sleep 3
 kill -0 $app 2>/dev/null || fail "the app left after the page started"
 pass "the window stays up"
+
+# A local agent reads the calendar on the same session bus (its address: from the app's own environment).
+bus=$(tr '\0' '\n' < "/proc/$(pgrep -ox postaci)/environ" | sed -n 's/^DBUS_SESSION_BUS_ADDRESS=//p')
+[ -n "$bus" ] || fail "the app's session bus is not known"
+DBUS_SESSION_BUS_ADDRESS=$bus "$(dirname "$0")/../mcp-smoke.sh" "$appimage" || fail "the calendar for local agents"
 
 entry="$XDG_DATA_HOME/applications/$id.desktop"
 grep -qx "Exec=$appimage" "$entry" 2>/dev/null || fail "the desktop entry does not start the AppImage"
