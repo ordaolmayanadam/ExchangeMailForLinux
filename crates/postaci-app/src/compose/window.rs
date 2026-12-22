@@ -99,17 +99,26 @@ pub enum ForcedClose {
     Saved,
     /// Nothing to keep (or signing out): its automatic draft has gone.
     Closed,
+    /// Its message went while the close waited: the window closes itself.
+    Sent,
 }
 
-/// A window's part of close_all: saves a changed one as a draft, else removes its automatic draft (`discard`). The
-/// answer comes last, since a restart leaves the process on it.
+/// A window's part of close_all: first a save or send under way is waited for (`settled`, true when the message went),
+/// as the close button waits; then a changed window is saved as a draft, else its automatic draft goes (`discard`).
+/// The answer comes last, since a restart leaves the process on it.
 pub async fn close_for_all(
-    changed: bool,
+    settled: impl std::future::Future<Output = bool>,
+    changed: impl std::future::Future<Output = bool>,
     save: impl std::future::Future<Output = bool>,
     save_draft: bool,
     discard: impl std::future::Future<Output = ()>,
     done: tokio::sync::oneshot::Sender<bool>,
 ) -> ForcedClose {
+    if settled.await {
+        let _ = done.send(true);
+        return ForcedClose::Sent;
+    }
+    let changed = changed.await;
     let saved = !changed || save.await;
     if !saved && save_draft {
         let _ = done.send(false);
@@ -192,14 +201,25 @@ pub fn ComposeApp(compose: Shared<ComposeViewModel>) -> Element {
         spawn(async move {
             while let Some(request) = requests.recv().await {
                 let (compose, handle) = shared.read().clone();
-                let html = handle.get_html().await;
-                let changed = compose.0.has_field_changes() || compose.0.has_attachment_changes() || html != *saved_html.peek();
+                // A save or send under way is waited for: closing mid-send would drop it and remove the draft.
+                let settled = async {
+                    while !compose.0.can_close() {
+                        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                    }
+                    compose.0.is_sent()
+                };
+                let changed = async {
+                    let html = handle.get_html().await;
+                    compose.0.has_field_changes() || compose.0.has_attachment_changes() || html != *saved_html.peek()
+                };
                 let discard = async {
                     window().set_visible(false);
                     compose.0.discard().await;
                 };
-                match close_for_all(changed, compose.0.save_draft(), request.save_draft, discard, request.done).await {
+                match close_for_all(settled, changed, compose.0.save_draft(), request.save_draft, discard, request.done).await {
                     ForcedClose::Stays => continue,
+                    // It closes itself (on_sent).
+                    ForcedClose::Sent => break,
                     ForcedClose::Saved | ForcedClose::Closed => {}
                 }
                 open_windows().retain(|(other, _)| *other != id);
@@ -284,7 +304,7 @@ mod tests {
         let discard = async move {
             assert!(seen.borrow_mut().try_recv().is_err(), "answered before the draft was removed");
         };
-        let outcome = close_for_all(false, async { true }, true, discard, done).await;
+        let outcome = close_for_all(async { false }, async { false }, async { true }, true, discard, done).await;
         assert_eq!(outcome, ForcedClose::Closed);
         assert_eq!(answer.borrow_mut().try_recv(), Ok(true));
     }
@@ -292,13 +312,43 @@ mod tests {
     #[tokio::test]
     async fn a_draft_that_could_not_be_saved_keeps_the_window_for_a_restart_only() {
         let (done, answer) = tokio::sync::oneshot::channel();
-        assert_eq!(close_for_all(true, async { false }, true, async {}, done).await, ForcedClose::Stays);
+        assert_eq!(close_for_all(async { false }, async { true }, async { false }, true, async {}, done).await, ForcedClose::Stays);
         assert_eq!(answer.await, Ok(false));
         let (done, answer) = tokio::sync::oneshot::channel();
-        assert_eq!(close_for_all(true, async { false }, false, async {}, done).await, ForcedClose::Closed);
+        assert_eq!(close_for_all(async { false }, async { true }, async { false }, false, async {}, done).await, ForcedClose::Closed);
         assert_eq!(answer.await, Ok(true));
         let (done, answer) = tokio::sync::oneshot::channel();
-        assert_eq!(close_for_all(true, async { true }, true, async { panic!("a saved draft stays") }, done).await, ForcedClose::Saved);
+        assert_eq!(close_for_all(async { false }, async { true }, async { true }, true, async { panic!("a saved draft stays") }, done).await, ForcedClose::Saved);
+        assert_eq!(answer.await, Ok(true));
+    }
+
+    #[tokio::test]
+    async fn a_window_sending_is_closed_only_when_the_send_is_over() {
+        // Signing out mid-send: the draft is neither saved nor removed while the message is on its way.
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let over = std::sync::Arc::new(AtomicBool::new(false));
+        let after = |what: &'static str| {
+            let over = over.clone();
+            move || assert!(over.load(Ordering::SeqCst), "{what} before the send was over")
+        };
+        let settled = {
+            let over = over.clone();
+            async move {
+                tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+                over.store(true, Ordering::SeqCst);
+                false // it failed: the window is still there
+            }
+        };
+        let (changed, save, discard) = (after("asked for changes"), after("saved"), after("discarded"));
+        let (done, answer) = tokio::sync::oneshot::channel();
+        let outcome = close_for_all(settled, async move { changed(); true }, async move { save(); false }, false, async move { discard() }, done).await;
+        assert_eq!(outcome, ForcedClose::Closed);
+        assert_eq!(answer.await, Ok(true));
+
+        // It went: the window closes itself; nothing to save or remove.
+        let (done, answer) = tokio::sync::oneshot::channel();
+        let outcome = close_for_all(async { true }, async { panic!("asked") }, async { panic!("saved") }, true, async { panic!("discarded") }, done).await;
+        assert_eq!(outcome, ForcedClose::Sent);
         assert_eq!(answer.await, Ok(true));
     }
 

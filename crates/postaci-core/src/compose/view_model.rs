@@ -424,6 +424,11 @@ impl ComposeViewModel {
         let _ = self.inner.events.send(event);
     }
 
+    /// Whether the message went (the window then closes).
+    pub fn is_sent(&self) -> bool {
+        self.work().sent
+    }
+
     /// The window may close: nothing is being saved or sent. Closing then would leave the message half done. While
     /// the quoted original loads it may: [`discard`](Self::discard) waits for that draft and removes it.
     pub fn can_close(&self) -> bool {
