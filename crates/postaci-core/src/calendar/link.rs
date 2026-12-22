@@ -19,11 +19,13 @@ static ADDRESS: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 /// The first meeting address in the join address, the location or the body (HTML or text). Addresses may come with
-/// http(s):// or without a scheme ("meet.company.example/room", opened over https); a server without a meeting path
-/// (a bare host in a signature) does not count.
+/// http(s):// or without a scheme ("meet.company.example/room", opened over https). In the body a server without a
+/// meeting path (a bare host in a signature) does not count; in the join address and the location, written as the
+/// meeting's place, a meeting server alone does.
 pub fn find_meeting_link(join_url: Option<&str>, location: Option<&str>, body: Option<&str>, extra_hosts: &[String]) -> Option<String> {
     let hosts: Vec<&str> = KNOWN_HOSTS.iter().copied().chain(extra_hosts.iter().map(String::as_str)).collect();
-    for text in [join_url, location, body].into_iter().flatten().filter(|t| !t.is_empty()) {
+    for (text, place) in [(join_url, true), (location, true), (body, false)] {
+        let Some(text) = text.filter(|t| !t.is_empty()) else { continue };
         let text = decode(text);
         let mut at = 0;
         while let Some(m) = ADDRESS.captures_at(&text, at) {
@@ -37,7 +39,7 @@ pub fn find_meeting_link(join_url: Option<&str>, location: Option<&str>, body: O
             }
             at = whole.end().max(whole.start() + 1);
             let path = m.name("path").map_or("", |p| p.as_str()).trim_end_matches(['.', ',', ';', ':', ')', '!', '?']);
-            if path.len() <= 1 {
+            if path.len() <= 1 && !place {
                 continue;
             }
             let scheme = m.name("scheme").map_or("https://".to_owned(), |s| s.as_str().to_ascii_lowercase());
@@ -109,9 +111,24 @@ mod tests {
     }
 
     #[test]
+    fn a_meeting_server_alone_counts_where_the_meeting_place_is_written() {
+        // The location (and the join address) is written as the meeting's place: the server alone is enough there.
+        let hosts = ["toplanti.company.example".to_owned()];
+        assert_eq!(
+            find_meeting_link(None, Some("toplanti.company.example"), None, &hosts).as_deref(),
+            Some("https://toplanti.company.example/")
+        );
+        assert_eq!(find_meeting_link(Some("https://meet.jit.si"), None, None, &[]).as_deref(), Some("https://meet.jit.si/"));
+        // A server that is not a meeting service still does not count, nor a meeting server alone in the body (a
+        // signature's address).
+        assert_eq!(find_meeting_link(None, Some("intranet.company.example"), None, &hosts), None);
+        assert_eq!(find_meeting_link(None, None, Some("<p>toplanti.company.example</p>"), &hosts), None);
+    }
+
+    #[test]
     fn meeting_addresses_without_a_scheme_are_recognized() {
         let hosts = ["tvk.company.example".to_owned()];
-        let cases: [(Option<&str>, Option<&str>, Option<&str>); 5] = [
+        let cases: [(Option<&str>, Option<&str>, Option<&str>); 6] = [
             (Some("tvk.company.example/weekly-meeting"), None, Some("https://tvk.company.example/weekly-meeting")),
             (None, Some("<p>Bağlantı: tvk.company.example/weekly-meeting.</p>"), Some("https://tvk.company.example/weekly-meeting")),
             (
@@ -120,7 +137,9 @@ mod tests {
                 Some("http://tvk.company.example/weekly-meeting"),
             ),
             (Some("meet.jit.si/Planning"), None, Some("https://meet.jit.si/Planning")),
-            (Some("tvk.company.example"), Some("<p>Destek: destek@tvk.company.example</p>"), None),
+            // The server alone in the location is the meeting's place; inside an address in the body it is not.
+            (Some("tvk.company.example"), Some("<p>Destek: destek@tvk.company.example</p>"), Some("https://tvk.company.example/")),
+            (None, Some("<p>Destek: destek@tvk.company.example</p>"), None),
         ];
         for (location, body, expected) in cases {
             assert_eq!(find_meeting_link(None, location, body, &hosts).as_deref(), expected, "{location:?} {body:?}");
