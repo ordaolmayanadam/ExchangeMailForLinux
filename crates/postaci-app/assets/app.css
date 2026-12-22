@@ -48,9 +48,11 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:defa
 .rz.sw{bottom:var(--o);left:var(--o);width:var(--t);height:var(--t);cursor:nesw-resize}
 
 /* kaydırma çubukları */
-.win ::-webkit-scrollbar{width:8px;height:8px}
-.win ::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}
-.win ::-webkit-scrollbar-track{background:transparent}
+/* kaydırma çubuğu: kenardan 3 px içeride, havada duran 6 px'lik başparmak; üstüne gelince koyulaşır */
+.win ::-webkit-scrollbar{width:12px;height:12px}
+.win ::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--muted) 45%,transparent);background-clip:padding-box;border:3px solid transparent;border-radius:6px;min-height:32px}
+.win ::-webkit-scrollbar-thumb:hover{background-color:color-mix(in srgb,var(--muted) 75%,transparent)}
+.win ::-webkit-scrollbar-track{background:transparent;margin:4px 0}
 
 /* ortak: metin, düğmeler, alanlar, şeritler */
 .muted{color:var(--muted)}

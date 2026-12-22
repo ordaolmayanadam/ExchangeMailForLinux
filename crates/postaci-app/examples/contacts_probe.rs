@@ -265,8 +265,25 @@ async fn card() -> bool {
     let closed = wait_js("return !document.getElementById('person-card') && !!document.activeElement && document.activeElement.id === 'card-from';", Duration::from_secs(5)).await;
     all &= report("esc_closes_the_card_and_focus_returns", closed, "");
 
+    // Opened again, the card never shows the last person (Elif) while the new one loads: every name it showed visible.
+    js("window.__cardSeen = [];
+        window.__cardObs = new MutationObserver(() => {
+          const c = document.getElementById('person-card');
+          if (c && c.style.visibility === 'visible') { const n = c.querySelector('.pc-name'); window.__cardSeen.push(n ? n.textContent : ''); }
+        });
+        window.__cardObs.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+        return true;").await;
     click("#card-from").await;
-    wait_js("const n = document.querySelector('#person-card .pc-name'); return !!n && n.textContent === 'Burak Şahin';", Duration::from_secs(8)).await;
+    wait_js(
+        "const c = document.getElementById('person-card'), n = c && c.querySelector('.pc-name');
+         return !!n && n.textContent === 'Burak Şahin' && c.style.visibility === 'visible';",
+        Duration::from_secs(8),
+    )
+    .await;
+    let seen = js("window.__cardObs.disconnect(); return window.__cardSeen;").await;
+    let names: Vec<String> = seen.as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect()).unwrap_or_default();
+    let clean = !names.is_empty() && names.iter().all(|n| n.is_empty() || n == "Burak Şahin");
+    all &= report("a_card_opened_again_never_shows_the_last_person", clean, &format!("{names:?}"));
     // Asked again when the answer is lost: by then the card is closed and the dialog open.
     let label = serde_json::to_string(text(S::Person_ScheduleMeeting)).unwrap();
     let asked = wait_js(

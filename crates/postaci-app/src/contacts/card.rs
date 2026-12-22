@@ -435,8 +435,11 @@ pub fn CardLayer(session: Shared<MailSession>, photos: Option<Shared<DirectoryPh
             document::eval(&place_js(&request.anchor_id));
         }
     });
-    let settled = use_model(card.state()).is_settled();
+    let state = use_model(card.state());
     let Some(request) = host.0() else { return rsx! {} };
+    // The card is drawn before its load starts, still holding the last person: it is ready once it is the one asked
+    // for (a name followed inside the card keeps the card shown meanwhile).
+    let settled = state.is_settled() && state.address.as_ref() == Some(&request.address);
     // Each button closes the card first.
     let shown = actions.filter(|_| request.actions).map(|a| CardActions {
         mail: EventHandler::new(move |p| {

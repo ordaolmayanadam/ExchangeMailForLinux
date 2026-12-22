@@ -47,6 +47,14 @@ mod tests {
     }
 
     #[test]
+    fn scroll_bars_float_off_the_edge_and_can_be_seen() {
+        let thumb = rule(".win ::-webkit-scrollbar-thumb");
+        assert!(thumb.contains("border:3px solid transparent") && thumb.contains("background-clip:padding-box"), "{thumb}");
+        assert!(!thumb.contains("var(--line)"), "the line colour hardly shows on a light panel: {thumb}");
+        assert!(rule(".win ::-webkit-scrollbar-thumb:hover").contains("background-color:"));
+    }
+
+    #[test]
     fn a_round_window_is_rounded_as_gtks_frame_around_it() {
         assert_eq!(px(".win", "--wr:"), f64::from(crate::window::CORNER_RADIUS));
         let round = rule(".win.round");
