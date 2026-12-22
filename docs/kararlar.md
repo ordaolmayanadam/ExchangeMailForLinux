@@ -285,3 +285,8 @@ Aşama 4b, 5 ve 6'nın son incelemelerinde ertelenen küçük bulgular, 1.0.0'da
 - `postaci mcp` speaks both eras of MCP: 2026-07-28 (no handshake, the version in every request) and 2025-11-25/2025-06-18 (`initialize`). It answers one request at a time and ignores cancellations: the longest wait is 30 s.
 - The demo's calendar has a bus name of its own and is shared from the start (at most written into the demo's own preferences file); `postaci mcp --demo` reads that one and never the real app's.
 - The privacy note (Hakkında) said that data goes only to the Exchange server; it now also names what the agents' access does. A Linux text over the Windows one.
+
+## 1.1.0 sonrası
+
+- When the selected message changes and nothing has the keyboard's focus, the list takes it (the new row, else the list): a deleted or moved row took the focus away with it, and Delete, the arrows and Ctrl+Z reached nothing until a click (feedback; contacts_probe `delete_goes_on_down_the_list_without_a_click`, red first). WinUI's list keeps the focus by itself. A text box, a dialog or another pane keeps its own.
+- The Undo bar keeps 12 px under it when it is the last thing in its pane; the status line under it held it off the edge before, and a fully loaded list has none.

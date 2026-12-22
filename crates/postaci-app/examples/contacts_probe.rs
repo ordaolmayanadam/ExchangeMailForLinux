@@ -156,6 +156,41 @@ async fn run() -> bool {
     let deleted = selected && click("#ct-delete").await;
     let gone = deleted && wait_js(&format!("return !{row} && !!document.querySelector('.cl-row');"), Duration::from_secs(5)).await;
     all &= report("the_probe_contact_is_deleted", gone, &format!("selected {selected}, deleted {deleted}"));
+    all &= deleting_mail().await;
+    all
+}
+
+/// Delete, and Delete again without a click in between: the focus goes on to the message selected next. The keys go to
+/// the focused element, as real ones do.
+async fn deleting_mail() -> bool {
+    press(".rail-item", "1", true).await;
+    let first = wait_js(
+        "const r = document.querySelector('.mail-page .it[id^=row-]'); if (r) { r.focus(); r.click(); } return !!r && r.getAttribute('aria-selected') === 'true';",
+        Duration::from_secs(8),
+    )
+    .await;
+    let mut steps = Vec::new();
+    for _ in 0..3 {
+        let id = js("return document.querySelector('.mail-page .it[aria-selected=true]')?.id || '';").await.as_str().unwrap_or_default().to_owned();
+        press("", "Delete", false).await;
+        let gone = !id.is_empty()
+            && wait_js(&format!("return !document.getElementById({});", serde_json::to_string(&id).unwrap()), Duration::from_secs(4)).await;
+        let focused = wait_js("const a = document.activeElement; return !!a && a.getAttribute('aria-selected') === 'true' && a.id.startsWith('row-');", Duration::from_secs(2)).await;
+        steps.push((gone, focused));
+    }
+    let mut all = report("delete_goes_on_down_the_list_without_a_click", first && steps == [(true, true); 3], &format!("first {first}, (gone, focused) {steps:?}"));
+    // Without the status line under it (as in a loaded list; taken away here, the probe's last step) the Undo bar is as
+    // far from the pane's bottom as from its sides.
+    let gaps = js(
+        "const u = document.querySelector('.list-pane .undo'), p = document.querySelector('.list-pane'); if (!u || !p) return [];
+         u.nextElementSibling?.remove();
+         const a = u.getBoundingClientRect(), b = p.getBoundingClientRect();
+         return [a.left - b.left, b.right - a.right, b.bottom - a.bottom].map(Math.round);",
+    )
+    .await;
+    let gaps: Vec<i64> = gaps.as_array().map(|a| a.iter().filter_map(serde_json::Value::as_i64).collect()).unwrap_or_default();
+    let even = gaps.len() == 3 && gaps[0] == gaps[1] && gaps[2] == gaps[0];
+    all &= report("the_undo_bar_has_even_gaps", even, &format!("left, right, bottom: {gaps:?}"));
     all
 }
 

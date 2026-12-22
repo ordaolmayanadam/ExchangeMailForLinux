@@ -124,7 +124,7 @@ cargo test --workspace --all-targets
 cargo clippy --workspace --all-targets -- -D warnings
 cargo run -p postaci-app --release -- --demo                 # örnek posta kutusu
 cargo run -p postaci-app --release                           # gerçek hesap (kullanıcı açar)
-dbus-run-session -- cargo run -q -p postaci-app --example contacts_probe         # 13 denetim
+dbus-run-session -- cargo run -q -p postaci-app --example contacts_probe         # 15 denetim
 dbus-run-session -- cargo run -q -p postaci-app --example calendar_probe         # 23 denetim
 dbus-run-session -- cargo run -q -p postaci-app --example compose_probe          # 14 denetim
 dbus-run-session -- cargo run -q -p postaci-app --example editor_probe
