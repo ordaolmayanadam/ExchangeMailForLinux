@@ -331,11 +331,12 @@ fn Chip(
             });
         }
     };
-    let lose = {
+    let mut lose = {
         let c = calendar.0.as_ref().clone();
         let holding = holding.clone();
-        move |_: PointerEvent| {
-            // Capture taken away mid-drag (the window lost focus): it goes back.
+        move || {
+            // Capture taken away, the pointer cancelled by the system, or the focus gone (the window lost it) mid-drag:
+            // it goes back.
             let current = *drag.peek();
             if let Some(d) = current
                 && !d.held
@@ -354,7 +355,9 @@ fn Chip(
             onpointerdown: press,
             onpointermove: track,
             onpointerup: release,
-            onlostpointercapture: lose,
+            onlostpointercapture: { let mut lose = lose.clone(); move |_| lose() },
+            onpointercancel: { let mut lose = lose.clone(); move |_| lose() },
+            onblur: move |_| lose(),
             onclick: move |_| {
                 if dragged() {
                     dragged.set(false);
