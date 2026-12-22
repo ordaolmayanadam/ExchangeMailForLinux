@@ -48,6 +48,11 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xm
 %{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
 
 %changelog
+* Tue Dec 22 2026 ordaolmayanadam - 1.0.4-1
+- A meeting server alone in an event's location brings the Join button; snoozing
+  and dismissing a reminder are sent to Exchange with the event's current version;
+  packages for Fedora 44 and Debian.
+
 * Tue Dec 22 2026 ordaolmayanadam - 1.0.3-1
 - The window's shadow comes from the desktop theme and no longer darkens window
   previews; the person card opens once its details are in and never shows the
