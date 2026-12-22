@@ -25,6 +25,8 @@ Uygulama henüz kullanıma hazır değil.
 | 6 | Ayarlar: sekiz bölüm, arama, otomatik yanıtlar, renk takımı düzenleyicisi, yazı tipleri, oturumu kapatma | Bitti; gerçek sunucu denetimi bekliyor |
 | 7 | Masaüstü uyumu: bildirimler, anımsatıcılar, tepsi, rozet, tek örnek, oturum açılışında başlatma, yazdırma | Bitti; gerçek masaüstü ve sunucu denetimi bekliyor |
 | 8 | Paketleme: RPM (Fedora 45) ve AppImage, GitHub Actions'ta derlenip temiz kapta denenir; sürüm 1.0.0 | Bitti; paketlerin kullanıcı denetimi bekliyor |
+| 9a | Yerel ajanlar takvimi okuyabilir (`postaci mcp`, izinle); sürüm 1.1.0 | Bitti; gerçek hesapla deneme bekliyor |
+| 9b | Plasma panel takviminde Postacı etkinlikleri; sürüm 1.2.0 | Başlamadı |
 
 ## Depo yapısı
 
@@ -44,6 +46,10 @@ tools/                Fedora kurulumu, metin ve simge üreteçleri
 ## Kurulum
 
 Fedora 44 ve 45 için RPM, Debian 12, 13 ve Ubuntu 24.04 için deb, diğer dağıtımlar için AppImage; hepsi GitHub'daki sürüm sayfasında. Kurulum, doğrulama ve kaynaktan derleme: [docs/kurulum.md](docs/kurulum.md).
+
+## Yerel ajanlar
+
+Ayarlar'dan izin verilirse Claude Code gibi yerel ajanlar takvimi okuyabilir; erişim kapalı gelir ve salt okunurdur. Bağlamak, ne verildiği ve sınırları: [docs/ajanlar.md](docs/ajanlar.md).
 
 ## Geliştirme
 

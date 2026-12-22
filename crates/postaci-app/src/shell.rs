@@ -25,6 +25,7 @@ use postaci_core::app_info;
 use postaci_core::auto_reply::AutoReplyViewModel;
 use postaci_core::calendar::form::round_up_to_half_hour;
 use postaci_core::calendar::view_model::{CalendarNotice, CalendarViewModel};
+use postaci_core::calendar_share::CalendarShare;
 use postaci_core::compose::recipients::format_recipient;
 use postaci_core::contacts::view_model::{ContactsNotice, ContactsViewModel};
 use postaci_core::login::LoginViewModel;
@@ -123,6 +124,9 @@ pub fn App() -> Element {
             });
         }
     });
+    // After the first screen, which sets the demo's preferences.
+    #[cfg(target_os = "linux")]
+    use_hook(|| crate::desktop::calendar_dbus::hub().follow(startup.live.clone()));
     // After the first screen: the demo's in-memory changes to the preferences (its sample signature) are not written.
     let saver = use_context_provider(|| Shared(Arc::new(PreferenceSaver::start(crate::session::settings_store(&startup.args), startup.live.clone()))));
     // The window was made hidden (`window::main_window`): shown now, or kept in the tray (C# `App.OnLaunched`).
@@ -346,6 +350,21 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
     let actions = use_hook(|| card_actions(mail.clone(), calendar.clone(), editor));
     let (m, a, s, c, k) = (mail.clone(), auto_reply.clone(), session.clone(), calendar.clone(), contacts.clone());
     let (told_settings, saver_for_restart) = (settings.clone(), saver.clone());
+    // The calendar for other programs on this computer (local agents), as far as the preferences allow: on the bus
+    // while the shell is shown, only in the app (not in previews or tests).
+    let share = use_hook(|| CalendarShare::new(session.0.clone()));
+    let share_for_watcher = share.clone();
+    #[cfg(target_os = "linux")]
+    let _shared = use_hook(move || {
+        let startup = Startup::try_get()?;
+        if startup.args.demo {
+            static DEMO: std::sync::Once = std::sync::Once::new();
+            DEMO.call_once(|| {
+                tokio::spawn(crate::desktop::calendar_dbus::serve_demo());
+            });
+        }
+        Some(Rc::new(crate::desktop::calendar_dbus::hub().attach(share)))
+    });
     // Kept for as long as the shell is shown; dropping it stops the streaming connection.
     let _watcher = use_hook(move || {
         let (mail, auto_reply, session, calendar, contacts) = (m, a, s, c, k);
@@ -428,14 +447,20 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
         });
         // Exchange's own notifications refresh at once; the poll above stays as the fallback.
         let watched = mail.0.as_ref().clone();
+        let shared = share_for_watcher.clone();
         let watched_calendar = calendar.0.as_ref().clone();
         let watcher = Arc::new(MailboxWatcher::start(session.client.clone(), move |events| {
             if watched.concerns_mail(&events) {
                 let mail = watched.clone();
                 tokio::spawn(async move { mail.background_refresh().await });
             }
-            let calendar = watched_calendar.clone();
+            let (calendar, shared) = (watched_calendar.clone(), shared.clone());
             tokio::spawn(async move {
+                // What other programs were given is out of date, also when the calendar page was never opened.
+                if shared.mailbox_changed(&calendar, &events).await {
+                    #[cfg(target_os = "linux")]
+                    crate::desktop::calendar_dbus::hub().changed();
+                }
                 if calendar.concerns_calendar(&events).await {
                     calendar.background_refresh().await;
                 }

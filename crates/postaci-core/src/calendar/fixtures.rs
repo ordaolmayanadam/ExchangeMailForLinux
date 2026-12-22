@@ -33,6 +33,7 @@ pub fn event(id: &str, subject: &str, start: Time, end: Time) -> CalendarEvent {
         is_meeting: false,
         is_cancelled: false,
         is_recurring: false,
+        is_private: false,
         free_busy: FreeBusyStatus::Busy,
     }
 }
@@ -71,10 +72,11 @@ fn item(e: &CalendarEvent, extra: &str) -> String {
         .map(|o| format!("<t:Organizer><t:Mailbox><t:Name>{}</t:Name><t:EmailAddress>{}</t:EmailAddress></t:Mailbox></t:Organizer>", o.name.as_deref().unwrap_or(""), o.address))
         .unwrap_or_default();
     format!(
-        r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="{ck}" /><t:Subject>{subject}</t:Subject>{extra}<t:Start>{start}</t:Start><t:End>{end}</t:End><t:IsAllDayEvent>{all_day}</t:IsAllDayEvent><t:LegacyFreeBusyStatus>{fb}</t:LegacyFreeBusyStatus><t:Location>{location}</t:Location><t:IsMeeting>{meeting}</t:IsMeeting><t:IsCancelled>{cancelled}</t:IsCancelled><t:IsRecurring>{recurring}</t:IsRecurring><t:MyResponseType>{response}</t:MyResponseType>{organizer}</t:CalendarItem>"#,
+        r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="{ck}" /><t:Subject>{subject}</t:Subject><t:Sensitivity>{sensitivity}</t:Sensitivity>{extra}<t:Start>{start}</t:Start><t:End>{end}</t:End><t:IsAllDayEvent>{all_day}</t:IsAllDayEvent><t:LegacyFreeBusyStatus>{fb}</t:LegacyFreeBusyStatus><t:Location>{location}</t:Location><t:IsMeeting>{meeting}</t:IsMeeting><t:IsCancelled>{cancelled}</t:IsCancelled><t:IsRecurring>{recurring}</t:IsRecurring><t:MyResponseType>{response}</t:MyResponseType>{organizer}</t:CalendarItem>"#,
         id = e.item_id.id,
         ck = e.item_id.change_key.as_deref().unwrap_or(""),
         subject = e.subject,
+        sensitivity = if e.is_private { "Private" } else { "Normal" },
         start = utc(&e.start),
         end = utc(&e.end),
         all_day = e.is_all_day,

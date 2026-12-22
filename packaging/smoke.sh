@@ -29,7 +29,8 @@ trap 'kill $xvfb 2>/dev/null || true' EXIT
 for _ in $(seq 50); do [ -e /tmp/.X11-unix/X99 ] && break; sleep 0.1; done
 export DISPLAY=:99 GDK_BACKEND=x11
 
-dbus-run-session -- postaci --demo > "$work/app.log" 2>&1 &
+# The app's session bus and process id, told by the shell it replaces.
+dbus-run-session -- sh -c 'printf "%s" "$DBUS_SESSION_BUS_ADDRESS" > "$1/bus"; echo $$ > "$1/pid"; shift; exec "$@"' _ "$work" postaci --demo > "$work/app.log" 2>&1 &
 app=$!
 found=
 for _ in $(seq 120); do
@@ -44,5 +45,9 @@ sleep 5
 kill -0 $app 2>/dev/null || fail "the app left after the page started"
 pgrep -x WebKitWebProces > /dev/null || fail "the web process left"
 pass "the window stays up"
-pkill -TERM -x postaci 2>/dev/null || true
+
+# A local agent reads the calendar on the same session bus.
+DBUS_SESSION_BUS_ADDRESS=$(cat "$work/bus") "$(dirname "$0")/mcp-smoke.sh" postaci || fail "the calendar for local agents"
+
+kill "$(cat "$work/pid")" 2>/dev/null || true
 wait $app 2>/dev/null || true

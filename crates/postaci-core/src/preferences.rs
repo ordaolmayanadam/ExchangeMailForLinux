@@ -83,6 +83,8 @@ pub struct UserPreferences {
     pub system_title_bar: bool,
     /// Linux only: glass panels; off paints them solid, without the blur (design 6.2).
     pub transparent_panels: bool,
+    /// Linux only: local agents may read the calendar (`postaci mcp`, stage 9). Off until the user turns it on.
+    pub share_calendar_agents: bool,
 }
 
 impl Default for UserPreferences {
@@ -133,6 +135,7 @@ impl Default for UserPreferences {
             color_set: String::new(),
             system_title_bar: false,
             transparent_panels: true,
+            share_calendar_agents: false,
         }
     }
 }
@@ -165,6 +168,16 @@ mod tests {
         assert!(serde_json::to_string(&p).unwrap().contains("\"TransparentPanels\":false"));
         let old: UserPreferences = serde_json::from_str("{}").unwrap();
         assert!(old.transparent_panels);
+    }
+
+    #[test]
+    fn local_agents_read_the_calendar_only_when_allowed() {
+        assert!(!UserPreferences::default().share_calendar_agents);
+        let old: UserPreferences = serde_json::from_str("{}").unwrap();
+        assert!(!old.share_calendar_agents);
+        let p: UserPreferences = serde_json::from_str(r#"{ "ShareCalendarAgents": true }"#).unwrap();
+        assert!(p.share_calendar_agents);
+        assert!(serde_json::to_string(&p).unwrap().contains("\"ShareCalendarAgents\":true"));
     }
 
     #[test]

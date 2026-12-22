@@ -14,6 +14,9 @@ on:
       - 'Cargo.lock'
       - 'crates/postaci-app/src/desktop/**'
       - 'crates/postaci-app/src/main.rs'
+      - 'crates/postaci-app/src/args.rs'
+      - 'crates/postaci-app/src/mcp/**'
+      - 'crates/postaci-core/src/calendar_share/**'
       - 'crates/postaci-app/src/restart.rs'
 
 permissions:

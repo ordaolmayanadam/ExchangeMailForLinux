@@ -1,7 +1,7 @@
 //! Drives the desktop side in the real web view (WebKitGTK) on the demo mailbox, with a new message every 5 seconds:
 //! the notifications (new mail and its "Okundu yap", a reminder and its buttons, quiet hours), the tray icon (its
 //! tooltip, closing to the tray with the one-time notice, a click bringing the window back) and printing offered for
-//! an open message. A notification server and a tray watcher of its own stand in for the desktop's on the session bus,
+//! an open message; and a local agent reading the calendar as long as its card is on. A notification server and a tray watcher of its own stand in for the desktop's on the session bus,
 //! so run it on a private one, with its own settings folder (`POSTACI_HOME` in a temporary folder):
 //! `dbus-run-session -- cargo run -q -p postaci-app --example desktop_probe`
 //! Prints one line per check and exits with 0 when all pass.
@@ -288,6 +288,16 @@ async fn tray_item() -> Option<zbus::Proxy<'static>> {
     zbus::Proxy::new(BUS.get().unwrap(), name, "/StatusNotifierItem", "org.kde.StatusNotifierItem").await.ok()
 }
 
+/// A tool's answer as an agent gets it: whether it is an error, and its text.
+async fn call<T: postaci_app::mcp::protocol::Tools>(agent: &mut postaci_app::mcp::protocol::Server<T>, tool: &str, arguments: serde_json::Value) -> (bool, String) {
+    let request = serde_json::json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": tool, "arguments": arguments, "_meta": {
+        "io.modelcontextprotocol/protocolVersion": postaci_app::mcp::protocol::MODERN, "io.modelcontextprotocol/clientCapabilities": {} } } });
+    let answer = agent.handle(&request.to_string()).await.unwrap_or_default();
+    let answer: serde_json::Value = serde_json::from_str(&answer).unwrap_or_default();
+    let result = &answer["result"];
+    (result["isError"] != false, result["content"][0]["text"].as_str().unwrap_or_default().to_owned())
+}
+
 async fn run() -> bool {
     let mut all = true;
 
@@ -397,6 +407,38 @@ async fn run() -> bool {
     .await;
     js("document.querySelector('.menu-scrim')?.click(); return true;").await;
     all &= report("print_is_enabled_for_an_open_message", opened && more && print, "");
+
+    // A local agent reads the demo's calendar over the real session bus: the list, an event's details, and of the
+    // private event only its time.
+    let mut agent = postaci_app::mcp::protocol::Server::new(postaci_app::mcp::tools::CalendarTools::new(postaci_app::mcp::bus::BusCalendar::new(true)));
+    let day = |days: i64| (chrono::Local::now().date_naive() + chrono::Duration::days(days)).to_string();
+    let range = serde_json::json!({ "start": day(-14), "end": day(14) });
+    let (refused, listed) = call(&mut agent, "list_events", range.clone()).await;
+    let events: serde_json::Value = serde_json::from_str(&listed).unwrap_or_default();
+    let events = events["events"].as_array().cloned().unwrap_or_default();
+    let mut texts = listed.clone();
+    let mut detailed = 0;
+    for event in &events {
+        let (refused, detail) = call(&mut agent, "get_event", serde_json::json!({ "id": event["id"] })).await;
+        detailed += usize::from(!refused);
+        texts.push_str(&detail);
+    }
+    let private = texts.contains(text(S::Calendar_LinuxPrivateEvent)) && !texts.contains("Tedarikçi görüşmesi");
+    all &= report(
+        "an_agent_reads_the_demo_calendar",
+        !refused && !events.is_empty() && detailed == events.len() && private,
+        &format!("{} events, {detailed} with details, private only as such: {private}", events.len()),
+    );
+
+    // The card's own switch, off: the next question is refused, though the answer is still at hand.
+    let opened = click(&format!(".rail-item[title={}]", q(text(S::Nav_Settings)))).await && click("#section-1").await;
+    let command = wait_js("return (document.querySelector('#agent-command')?.textContent || '').includes('claude mcp add');", Duration::from_secs(5)).await;
+    let switched = click("#card-Agents .sw").await;
+    let (refused, answer) = call(&mut agent, "list_events", range).await;
+    let off = refused && answer == postaci_core::calendar_share::ShareError::Disabled.message();
+    let gone = wait_js("return !document.querySelector('#agent-command');", Duration::from_secs(5)).await;
+    all &= report("turning_the_card_off_ends_the_access", opened && command && switched && off && gone, &format!("command {command}, refused {off}, closed {gone}"));
+    click(&format!(".rail-item[title={}]", q(text(S::Nav_Mail)))).await;
 
     // The tray: the icon registered, its tooltip says it is the demo.
     let registered = wait_for(Duration::from_secs(10), || !desk().items.lock().unwrap().is_empty()).await;

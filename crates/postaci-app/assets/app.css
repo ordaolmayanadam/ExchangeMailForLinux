@@ -693,6 +693,8 @@ button:disabled{opacity:.45}
 .srow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;padding:12px 16px 12px 52px;border-top:1px solid var(--line);font-size:calc(14px*var(--ui-scale,1))}
 .srow small{display:block;font-size:calc(12.5px*var(--ui-scale,1));color:var(--muted)}
 .srow1{padding:14px 16px 14px 52px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:10px}
+.cmd{display:flex;align-items:center;gap:10px}
+.cmd code{flex:1;min-width:0;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--field);font-family:monospace;font-size:calc(12.5px*var(--ui-scale,1));overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
 .sw{display:flex;align-items:center;gap:12px;font-size:calc(13.5px*var(--ui-scale,1));color:var(--text);flex-direction:row}
 .sw:disabled{opacity:.55}
 .sw i{width:40px;height:20px;border-radius:10px;border:1.5px solid var(--muted);position:relative;flex:none}

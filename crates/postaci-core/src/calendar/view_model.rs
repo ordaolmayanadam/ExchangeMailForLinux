@@ -557,9 +557,11 @@ impl CalendarViewModel {
     /// Whether streamed changes concern the calendar folder. An empty batch (after a reconnect) always does; so does
     /// any batch while the folder's id can't be read.
     pub async fn concerns_calendar(&self, events: &[MailboxEvent]) -> bool {
-        if !self.work().initialized {
-            return false;
-        }
+        self.work().initialized && self.touches_calendar_folder(events).await
+    }
+
+    /// The same, also before the calendar page was ever opened (what other programs were given of it changes too).
+    pub async fn touches_calendar_folder(&self, events: &[MailboxEvent]) -> bool {
         if events.is_empty() {
             return true;
         }
@@ -1534,6 +1536,23 @@ mod tests {
         assert!(subjects(&vm).is_empty());
         assert!(!vm.concerns_calendar(&[]).await);
         assert!(server.operations().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_change_touches_the_calendar_also_before_it_was_opened() {
+        let server = FakeEwsServer::new();
+        server.on("GetFolder", CALENDAR_FOLDER);
+        let vm = calendar(&server);
+        let created = |parent: &str| MailboxEvent {
+            kind: MailboxEventKind::Created,
+            folder_id: None,
+            parent_folder_id: Some(parent.into()),
+            old_parent_folder_id: None,
+        };
+        assert!(vm.touches_calendar_folder(&[created("CAL")]).await);
+        assert!(!vm.touches_calendar_folder(&[created("INBOX")]).await);
+        assert!(vm.touches_calendar_folder(&[]).await);
+        assert!(!vm.concerns_calendar(&[created("CAL")]).await, "the page has nothing to refresh");
     }
 
     #[tokio::test]

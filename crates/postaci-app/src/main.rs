@@ -12,6 +12,13 @@ fn main() {
         println!("{}", postaci_app::args::version_line());
         return;
     }
+    // Before anything of the window's: no GTK, no single instance, no settings.
+    #[cfg(target_os = "linux")]
+    if args.mcp {
+        // The agent went away while it was answered: nothing is left to do.
+        let _ = postaci_app::mcp::run(args.demo);
+        return;
+    }
     #[cfg(target_os = "linux")]
     if args.remove_desktop_entry {
         use postaci_app::desktop::appimage::{data_dirs, remove};

@@ -4,7 +4,8 @@
 # workflow installs them): the AppImage has to bring everything else. With --demo, so no account is needed and nothing goes to the network. Checks:
 #   - `--version` answers;
 #   - WebKitGTK's web process starts, and from inside the AppImage (it draws the page);
-#   - the AppImage puts its desktop entry, starting the AppImage itself, and `--remove-desktop-entry` takes it away.
+#   - the AppImage puts its desktop entry, starting the AppImage itself, and `--remove-desktop-entry` takes it away;
+#   - a local agent reads the demo's calendar through `mcp`.
 set -euo pipefail
 
 appimage=$(realpath "$1")
@@ -37,7 +38,8 @@ for _ in $(seq 50); do [ -e /tmp/.X11-unix/X99 ] && break; sleep 0.1; done
 export DISPLAY=:99 GDK_BACKEND=x11
 unset WAYLAND_DISPLAY
 
-dbus-run-session -- "$appimage" --demo > "$work/app.log" 2>&1 &
+# The app's session bus and process id, told by the shell it replaces.
+dbus-run-session -- sh -c 'printf "%s" "$DBUS_SESSION_BUS_ADDRESS" > "$1/bus"; echo $$ > "$1/pid"; shift; exec "$@"' _ "$work" "$appimage" --demo > "$work/app.log" 2>&1 &
 app=$!
 
 # The helpers are children of the app, started from the AppImage's extracted folder.
@@ -63,12 +65,16 @@ sleep 3
 kill -0 $app 2>/dev/null || fail "the app left after the page started"
 pass "the window stays up"
 
+# A local agent reads the calendar on the same session bus.
+# Extracted, each start shares one folder: the agent's must not delete it under the app.
+NO_CLEANUP=1 DBUS_SESSION_BUS_ADDRESS=$(cat "$work/bus") "$(dirname "$0")/../mcp-smoke.sh" "$appimage" || fail "the calendar for local agents"
+
 entry="$XDG_DATA_HOME/applications/$id.desktop"
 grep -qx "Exec=$appimage" "$entry" 2>/dev/null || fail "the desktop entry does not start the AppImage"
 [ -f "$XDG_DATA_HOME/icons/hicolor/scalable/apps/$id.svg" ] || fail "no icon"
 pass "desktop entry and icon"
 
-pkill -TERM -x postaci 2>/dev/null || true
+kill "$(cat "$work/pid")" 2>/dev/null || true
 kill $app 2>/dev/null || true
 wait $app 2>/dev/null || true
 

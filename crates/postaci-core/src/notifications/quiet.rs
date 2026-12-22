@@ -177,6 +177,7 @@ mod tests {
             is_meeting: true,
             is_cancelled: cancelled,
             is_recurring: false,
+            is_private: false,
             free_busy,
         }
     }

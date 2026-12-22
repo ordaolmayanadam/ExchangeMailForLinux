@@ -481,6 +481,7 @@ impl Server<'_> {
         t("CalendarItem")
             .child(item_id(&e.id))
             .child(t("Subject").text(e.subject.clone()))
+            .child(t("Sensitivity").text(if e.is_private { "Private" } else { "Normal" }))
             .child(t("Body").attr("BodyType", "HTML").text(e.body_html.clone()))
             .child(t("ReminderIsSet").text(e.reminder_minutes.is_some().to_string()))
             .opt(e.reminder_minutes.map(|m| t("ReminderMinutesBeforeStart").text(m.to_string())))
@@ -684,6 +685,7 @@ impl Server<'_> {
                 body_html: value("Body").unwrap_or_default(),
                 series_id: series.clone(),
                 is_cancelled: false,
+                is_private: value("Sensitivity").is_some_and(|s| s != "Normal"),
                 reminder_minutes,
             });
         }
@@ -1363,6 +1365,18 @@ mod tests {
             // The working week, Monday to Friday, is all on screen.
             assert!(shown.iter().any(|e| e.subject == "Campaign planning" && e.start.weekday() == Weekday::Mon), "{first_day:?}");
             assert!(shown.iter().any(|e| e.subject == "Routing demo" && e.start.weekday() == Weekday::Fri), "{first_day:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn one_event_of_the_week_is_private_and_the_others_are_not() {
+        for (lang, subject) in [(Lang::Tr, "Tedarikçi görüşmesi"), (Lang::En, "Supplier call")] {
+            let client = demo(lang).client();
+            let (start, end) = week((2026, 10, 26));
+            let events = client.find_appointments(start, end).await.unwrap();
+            let private: Vec<_> = events.iter().filter(|e| e.is_private).collect();
+            assert_eq!(private.iter().map(|e| e.subject.as_str()).collect::<Vec<_>>(), [subject]);
+            assert!(client.get_appointment(&private[0].item_id).await.unwrap().event.is_private);
         }
     }
 

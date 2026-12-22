@@ -18,6 +18,8 @@ pub mod session;
 pub mod settings;
 #[cfg(target_os = "linux")]
 pub mod keyring_store;
+#[cfg(target_os = "linux")]
+pub mod mcp;
 pub mod measure;
 pub mod mail;
 pub mod shell;
@@ -404,6 +406,7 @@ mod tests {
                 is_meeting: false,
                 is_cancelled: false,
                 is_recurring: false,
+                is_private: false,
                 free_busy: FreeBusyStatus::Busy,
             }
         }
@@ -1427,6 +1430,21 @@ mod tests {
             let hosts = card(&html, CardId::MeetingHosts);
             assert!(hosts.contains("id=\"meeting-hosts\"") && hosts.contains("value=\"zoom.us\""), "{hosts}");
             assert!(hosts.contains(&format!("placeholder=\"{}\"", text(S::Settings_MeetingHostsPlaceholder))));
+        }
+
+        #[tokio::test]
+        async fn agents_are_off_until_turned_on_and_the_command_shows_with_the_switch() {
+            // The page is drawn with the demo's preferences, where it is on.
+            let with = |on: bool| render_with(props_with(None, Arc::new(MemoryCredentialStore::default()), move |p| p.share_calendar_agents = on), Some(Section::Calendar));
+            let html = with(false);
+            let agents = card(&html, CardId::Agents);
+            assert!(agents.contains(text(S::Settings_LinuxAgents)) && agents.contains("aria-checked=\"false\""), "{agents}");
+            assert!(agents.contains(text(S::Settings_LinuxAgentsHint)), "where what they read goes is said before turning it on");
+            assert!(!html.contains("claude mcp add"));
+            let on = with(true);
+            assert!(card(&on, CardId::Agents).contains("aria-checked=\"true\""));
+            let command = card(&on, CardId::AgentCommand);
+            assert!(command.contains("claude mcp add --scope user postaci -- ") && command.contains(text(S::Common_LinuxCopy)), "{command}");
         }
 
         #[tokio::test]

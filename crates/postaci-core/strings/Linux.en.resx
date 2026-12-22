@@ -66,4 +66,11 @@
   <data name="Settings_LinuxRestartDraftFailed" xml:space="preserve"><value>A draft of an open message could not be saved; its window stays open.</value></data>
   <data name="Settings_LinuxTrayUnavailable" xml:space="preserve"><value>Your desktop has no system tray; closing the window quits Postacı.</value></data>
   <data name="Notification_LinuxDemo" xml:space="preserve"><value>(demo)</value></data>
+  <data name="Calendar_LinuxPrivateEvent" xml:space="preserve"><value>Private event</value></data>
+  <data name="Settings_LinuxAgents" xml:space="preserve"><value>Let local agents read the calendar</value></data>
+  <data name="Settings_LinuxAgentsHint" xml:space="preserve"><value>AI agents on this computer (such as Claude Code) can read your events, with their attendees and descriptions; they cannot change them. What they read goes to the AI service the agent uses. Private events show only their time and status. While this is on, other programs in this session can read them too.</value></data>
+  <data name="Settings_LinuxAgentsCommand" xml:space="preserve"><value>To connect Claude Code, run this once in a terminal. For another agent, use the command after “--”.</value></data>
+  <data name="Common_LinuxCopy" xml:space="preserve"><value>Copy</value></data>
+  <data name="Common_LinuxCopied" xml:space="preserve"><value>Copied</value></data>
+  <data name="Settings_PrivacyNote" xml:space="preserve"><value>Postacı sends data only to the configured Exchange server and collects no telemetry. If you allow it in the Calendar settings, agents on this computer can read your calendar; they send what they read to the AI service they use.</value></data>
 </root>

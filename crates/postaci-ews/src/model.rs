@@ -269,6 +269,8 @@ pub struct CalendarEvent {
     pub is_meeting: bool,
     pub is_cancelled: bool,
     pub is_recurring: bool,
+    /// Marked Personal, Private or Confidential in Exchange, or without a mark at all (then not taken for a public one).
+    pub is_private: bool,
     pub free_busy: FreeBusyStatus,
 }
 
