@@ -455,6 +455,33 @@ async fn updating_the_series_moves_every_occurrence() {
 }
 
 #[tokio::test]
+async fn updating_the_series_changes_every_occurrence_as_a_whole() {
+    let (_, demo) = calendar();
+    let before = series_of(&demo, "Haftalık özet");
+    let elif = address_of(&demo, "Elif Yıldız");
+    let client = demo.client();
+    let master = client.get_recurring_master(&ItemId { id: before[1].id.clone(), change_key: None }).await.unwrap();
+    let mut change = appointment("Haftalık özet", master.event.start, 30);
+    change.location = "Toplantı Odası 5".into();
+    change.html_body = "<p>Yeni gündem</p>".into();
+    change.required_attendees = vec![elif.clone()];
+    change.reminder_minutes = Some(30);
+    change.free_busy = FreeBusyStatus::Tentative;
+
+    client.update_appointment(&master.event.item_id, &change, true, true, false, true).await.unwrap();
+
+    let after = series_of(&demo, "Haftalık özet");
+    assert_eq!(after.len(), before.len());
+    for (old, new) in before.iter().zip(&after) {
+        assert_eq!((new.start, new.end), (old.start, old.end), "the times did not change");
+        assert_eq!(new.location, "Toplantı Odası 5");
+        assert!(new.body_html.contains("Yeni gündem"), "{}", new.body_html);
+        assert_eq!(new.attendees.iter().map(|p| p.address.as_str()).collect::<Vec<_>>(), [elif.as_str()]);
+        assert_eq!((new.reminder_minutes, new.free_busy), (Some(30), "Tentative"));
+    }
+}
+
+#[tokio::test]
 async fn moving_sets_the_new_times() {
     let (_, demo) = calendar();
     let event = series_of(&demo, "Kampanya planlaması").remove(0);
