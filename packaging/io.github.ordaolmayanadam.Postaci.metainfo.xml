@@ -28,6 +28,12 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.3" date="2026-12-22">
+      <description>
+        <p>The window's shadow comes from the desktop theme and no longer darkens window previews; the person card opens
+          once its details are in and never shows the last person first; scroll bars are easier to see.</p>
+      </description>
+    </release>
     <release version="1.0.2" date="2026-12-22">
       <description>
         <p>Fixes forwarding a message whose pictures the server refused, a compose window left behind the main window

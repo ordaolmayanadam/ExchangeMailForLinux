@@ -587,3 +587,7 @@ Aşama 4b, 5 ve 6'nın son incelemelerinde ertelenen küçük bulgular kapatıld
 ## Kullanıcının bulduğu hatalar (1.0.2)
 
 İletmede `ErrorInvalidAttachmentId` (kullanıcı gerçek sunucuda denedi: geçti), Çıkış'ı durduran yazma penceresinin arkada kalması ve kendi başlık çubuğuyla açılan pencerelere gölge (`docs/kararlar.md`, "1.0.1 sonrası"). Gölgenin ilk sürümü pencereyi titretiyordu; kullanıcının ekranında düzeldiği görüldü. Başsız KWin'de art arda üç koşuda `desktop_probe` 19/19 (pencere istenen boyutta kalır); aynı ağaçta `calendar_probe` 23/23, `contacts_probe` 12/12, `compose_probe` 14/14, `editor_probe` 5/5, `settings_probe` 13/13. Takvim, yazma, kişiler ve düzenleyici sınamaları artık kendi geçici ayar klasörlerini kullanır.
+
+## Kullanıcının bulduğu hatalar (1.0.3)
+
+Görev yöneticisi önizlemelerinde koyu kenar (gölge artık GTK'nın istemci tarafı çerçevesinde), kişi kartının parça parça büyümesi ve bir an önceki kişiyle görünmesi, zor seçilen kaydırma çubukları (`docs/kararlar.md`, "1.0.2 sonrası"). Kullanıcının ekranında: önizleme, gölge, kart ve kaydırma çubukları düzelmiş görüldü; kartın en çok 700 ms beklemesi kullanıcının seçimi. Başsız KWin'de art arda üç koşuda `contacts_probe` 13/13 (yeniden açılan kart önceki kişiyi göstermez) ve `desktop_probe` 20/20 (GTK çerçevesi, gölge pencerenin dışında); aynı ağaçta `calendar_probe` 23/23, `compose_probe` 14/14 (ayrı pencere kipi de), `editor_probe` 5/5, `settings_probe` 13/13.
