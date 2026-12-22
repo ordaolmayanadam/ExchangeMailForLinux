@@ -457,8 +457,7 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
             let (calendar, shared) = (watched_calendar.clone(), shared.clone());
             tokio::spawn(async move {
                 // What other programs were given is out of date, also when the calendar page was never opened.
-                if shared.agents_allowed() && calendar.touches_calendar_folder(&events).await {
-                    shared.forget();
+                if shared.mailbox_changed(&calendar, &events).await {
                     #[cfg(target_os = "linux")]
                     crate::desktop::calendar_dbus::hub().changed();
                 }

@@ -2,10 +2,11 @@
 
 use super::{content, range, ShareError};
 use crate::calendar::link::parse_hosts;
+use crate::calendar::view_model::CalendarViewModel;
 use crate::diagnostics;
 use crate::error_text::kind;
 use crate::session::MailSession;
-use postaci_ews::model::{ItemId, Time};
+use postaci_ews::model::{ItemId, MailboxEvent, Time};
 use postaci_ews::EwsError;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -62,6 +63,21 @@ impl CalendarShare {
         kept.generation += 1;
     }
 
+    /// Exchange told of changes in the mailbox: drops what is kept when they are in the calendar. Whether the others are
+    /// to be told.
+    pub async fn mailbox_changed(&self, calendar: &CalendarViewModel, events: &[MailboxEvent]) -> bool {
+        if !self.agents_allowed() {
+            // Not asked which folder it was; turned on again, the old answers must not come back.
+            self.forget();
+            return false;
+        }
+        let touched = calendar.touches_calendar_folder(events).await;
+        if touched {
+            self.forget();
+        }
+        touched
+    }
+
     /// The events overlapping `[start, end)` as [`content::list`] gives them; `start` and `end` as [`range::parse`]
     /// reads them.
     pub async fn list(&self, start: &str, end: &str) -> Result<String, ShareError> {
@@ -106,7 +122,7 @@ impl CalendarShare {
             return Ok(answer);
         }
         let generation = self.kept().generation;
-        let events = self.0.session.client.find_appointments(range.0, range.1).await.map_err(|e| refused("list", &e))?;
+        let events = self.0.session.client.find_appointments(range.0, range.1).await.map_err(|e| self.refused("list", &e))?;
         let json = content::list(&events, zone);
         let mut kept = self.kept();
         kept.listed.extend(events.iter().map(|e| e.item_id.id.clone()));
@@ -127,21 +143,25 @@ impl CalendarShare {
         }
         let _turn = self.0.turn.acquire().await.map_err(|_| ShareError::Offline)?;
         let session = &self.0.session;
-        let detail = session.client.get_appointment(&ItemId::new(id, None)).await.map_err(|e| refused("detail", &e))?;
+        let detail = session.client.get_appointment(&ItemId::new(id, None)).await.map_err(|e| self.refused("detail", &e))?;
         let hosts = parse_hosts(&session.preferences.read(|p| p.meeting_hosts.clone()));
         Ok(content::detail(&detail, &hosts, session.clock.now().timezone()))
     }
-}
 
-/// What the caller is told of an Exchange error; the log has its kind.
-fn refused(operation: &str, e: &EwsError) -> ShareError {
-    if e.response_code() == Some("ErrorItemNotFound") {
-        return ShareError::NotFound;
-    }
-    diagnostics::log(&format!("Calendar shared: {operation}"), &kind(e));
-    match e {
-        EwsError::PasswordRefused => ShareError::SignedOut,
-        _ => ShareError::Offline,
+    /// What the caller is told of an Exchange error; the log has its kind.
+    fn refused(&self, operation: &str, e: &EwsError) -> ShareError {
+        if e.response_code() == Some("ErrorItemNotFound") {
+            return ShareError::NotFound;
+        }
+        diagnostics::log(&format!("Calendar shared: {operation}"), &kind(e));
+        match e {
+            // The mailbox is no longer open to us: nor is what was read of it.
+            EwsError::PasswordRefused => {
+                self.forget();
+                ShareError::SignedOut
+            }
+            _ => ShareError::Offline,
+        }
     }
 }
 
@@ -152,6 +172,7 @@ mod tests {
     use crate::clock::Clock;
     use crate::preferences::UserPreferences;
     use crate::settings::AccountSettings;
+    use postaci_ews::model::MailboxEventKind;
     use postaci_ews::fake::{FakeEwsServer, FakeReply};
 
     fn share(server: &FakeEwsServer) -> (CalendarShare, Arc<MailSession>) {
@@ -289,6 +310,48 @@ mod tests {
         let sent = server.operations().len();
         assert_eq!(share.list(DAY.0, DAY.1).await, Err(ShareError::SignedOut));
         assert_eq!(server.operations().len(), sent);
+    }
+
+    #[tokio::test]
+    async fn a_refused_password_ends_what_is_kept_too() {
+        let server = FakeEwsServer::new();
+        server.on("FindItem", &calendar_view(&[planning()]));
+        server.on_reply("FindItem", FakeReply::Status(401, String::new()));
+        let (share, _) = share(&server);
+        share.list(DAY.0, DAY.1).await.unwrap();
+        assert_eq!(share.list("2026-12-23", "2026-12-24").await, Err(ShareError::SignedOut));
+        assert_eq!(share.list(DAY.0, DAY.1).await, Err(ShareError::SignedOut));
+    }
+
+    #[tokio::test]
+    async fn a_change_in_the_calendar_ends_what_is_kept_also_while_it_is_off() {
+        let server = FakeEwsServer::new();
+        for _ in 0..3 {
+            server.on("FindItem", &calendar_view(&[planning()]));
+        }
+        server.on(
+            "GetFolder",
+            r#"<m:GetFolderResponse><m:ResponseMessages><m:GetFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Folders><t:CalendarFolder><t:FolderId Id="CAL" /></t:CalendarFolder></m:Folders></m:GetFolderResponseMessage></m:ResponseMessages></m:GetFolderResponse>"#,
+        );
+        let (share, session) = share(&server);
+        let calendar = CalendarViewModel::new(session.clone());
+        let change = |parent: &str| {
+            [MailboxEvent { kind: MailboxEventKind::Created, folder_id: None, parent_folder_id: Some(parent.into()), old_parent_folder_id: None }]
+        };
+        let reads = || server.operations().iter().filter(|o| *o == "FindItem").count();
+        share.list(DAY.0, DAY.1).await.unwrap();
+        assert!(!share.mailbox_changed(&calendar, &change("INBOX")).await);
+        share.list(DAY.0, DAY.1).await.unwrap();
+        assert_eq!(reads(), 1, "mail does not concern it");
+        assert!(share.mailbox_changed(&calendar, &change("CAL")).await, "others are told");
+        share.list(DAY.0, DAY.1).await.unwrap();
+        assert_eq!(reads(), 2);
+
+        session.preferences.update(|p| p.share_calendar_agents = false);
+        assert!(!share.mailbox_changed(&calendar, &change("CAL")).await, "nothing to tell while it is off");
+        session.preferences.update(|p| p.share_calendar_agents = true);
+        share.list(DAY.0, DAY.1).await.unwrap();
+        assert_eq!(reads(), 3, "turned on again, not the answer from before the change");
     }
 
     #[tokio::test(start_paused = true)]

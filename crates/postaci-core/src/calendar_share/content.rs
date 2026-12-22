@@ -163,14 +163,38 @@ fn json(value: &impl Serialize) -> String {
     serde_json::to_string(value).expect("plain structs of texts")
 }
 
-/// An address with a scheme, or a host with a path, up to its query or fragment; then that.
-static WITH_QUERY: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)((?:[a-z][a-z0-9+.-]*://[^\s<>"'?#]+)|(?:(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?/[^\s<>"'?#]*))[?#][^\s<>"']*"#).unwrap()
-});
+/// A run of text without spaces: an address is one, or part of one.
+static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"[^\s<>"]+"#).unwrap());
+/// Where an address's query, fragment or path parameter begins, also written as `%3F` in an address inside another.
+static CUT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)[?#]|%(?:25)*(?:3f|23)|;[a-z0-9_.-]+=").unwrap());
+/// What makes a word an address: `://`, a scheme, or a dot between letters or digits.
+static ADDRESS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)://|\w\.\w|^\W*[a-z][a-z0-9+.-]*:\S").unwrap());
+/// A host without a dot and a path (`meet/oda`): an address only with a query that has a value.
+static SHORT_ADDRESS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\w(?::\d+)?/").unwrap());
+static USER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"://[^/\s@?#]*@").unwrap());
 
-/// The text with every address in it cut before its query and fragment: meeting services put the password there.
+/// The text with every address in it cut before its query and fragment, and without a user's name and password:
+/// meeting services put the password there. Where it is not sure that a word is an address, it is cut.
 pub fn without_queries(text: &str) -> String {
-    WITH_QUERY.replace_all(text, "$1").into_owned()
+    WORD.replace_all(text, |word: &regex::Captures| {
+        let word = USER.replace_all(&word[0], "://");
+        let kept = address_end(&word).unwrap_or(word.len());
+        word[..kept].to_owned()
+    })
+    .into_owned()
+}
+
+/// Where the address in `word` ends and its query begins. One pass over the word: anybody can send a long one.
+fn address_end(word: &str) -> Option<usize> {
+    let sure = ADDRESS.find(word).map(|m| m.end());
+    let short = SHORT_ADDRESS.find(word).map(|m| m.end());
+    let (last_value, last_letter) = (word.rfind('='), word.rfind(char::is_alphanumeric));
+    CUT.find_iter(word).find_map(|cut| {
+        let after = |at: Option<usize>| at.is_some_and(|at| at <= cut.start());
+        let followed = |by: Option<usize>| by.is_some_and(|by| by >= cut.end());
+        let is_address = after(sure) && followed(last_letter) || after(short) && followed(last_value);
+        is_address.then_some(cut.start())
+    })
 }
 
 #[cfg(test)]
@@ -302,6 +326,26 @@ mod tests {
             ("zoommtg://zoom.us/join?confno=1&pwd=gizli", "zoommtg://zoom.us/join"),
             ("<https://a.example/x?y=gizli> ve HTTPS://B.example/z#gizli", "<https://a.example/x> ve HTTPS://B.example/z"),
             ("Geliyor musun? Salon #3, 14.30/15.00", "Geliyor musun? Salon #3, 14.30/15.00"),
+            ("C#/.NET, Blok A/Kat#2, 1/2? Evet/Hayır?", "C#/.NET, Blok A/Kat#2, 1/2? Evet/Hayır?"),
+            // A host alone, an address without a dot or with one that is not plain letters.
+            ("meet.sirket.example?pwd=gizli", "meet.sirket.example"),
+            ("meet.sirket.example:8443?pwd=gizli", "meet.sirket.example:8443"),
+            ("10.0.0.5/oda?pwd=gizli", "10.0.0.5/oda"),
+            ("meet/oda?pwd=gizli", "meet/oda"),
+            ("toplantı.example/oda?p=gizli", "toplantı.example/oda"),
+            ("https://[2001:db8::1]/oda?pwd=gizli", "https://[2001:db8::1]/oda"),
+            // A user's password before the host.
+            ("https://ali:gizli@meet.sirket.example/oda", "https://meet.sirket.example/oda"),
+            // Another address inside, as mail filters write it.
+            ("https://filtre.example/1/https%3A%2F%2Fmeet.example%2Foda%3Fpwd%3Dgizli", "https://filtre.example/1/https%3A%2F%2Fmeet.example%2Foda"),
+            ("https://filtre.example/1/x%253Fpwd%253Dgizli", "https://filtre.example/1/x"),
+            // Quotes, schemes without slashes, parameters of the path.
+            ("https://a.example/it's?pwd=gizli", "https://a.example/it's"),
+            ("https://a.example/x?n='q'&pwd=gizli", "https://a.example/x"),
+            ("msteams:/l/meeting?p=gizli", "msteams:/l/meeting"),
+            ("sip:oda@a.example?pin=gizli", "sip:oda@a.example"),
+            ("https://a.example/x;pwd=gizli", "https://a.example/x"),
+            ("Nerede?https://a.example/x?pwd=gizli", "Nerede?https://a.example/x"),
         ] {
             assert_eq!(without_queries(text), left);
         }

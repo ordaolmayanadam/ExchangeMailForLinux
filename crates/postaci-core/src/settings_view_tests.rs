@@ -276,7 +276,10 @@ fn signing_out_forgets_the_password_and_says_so() {
     let credentials = saved_password();
     let vm = settings_with(deniz(), credentials.clone(), Vec::new());
     let mut notices = vm.notices();
+    vm.preferences().update(|p| p.share_calendar_agents = true);
     vm.sign_out();
+    // At once, not when the windows are closed; and the next account is asked anew.
+    assert!(!vm.preferences().read(|p| p.share_calendar_agents), "agents do not read the calendar any more");
     assert!(credentials.get_password("deniz.kaya@sirket.example").is_none());
     assert_eq!(notices.try_recv().unwrap(), SettingsNotice::SignedOut);
     vm.restart();

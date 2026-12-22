@@ -16,6 +16,8 @@ Bu bilgisayardaki bir yapay zekâ ajanı (Claude Code gibi) takvimi açık olan 
 
 Postacı açık ve oturum açılmış olmalıdır; tepside durması yeter. Kapatılıp açılınca ajanın bir şey yapması gerekmez.
 
+İzin tek hesap içindir: oturum kapatılınca ya da başka bir adresle girilince kapanır.
+
 Bağlantıyı kaldırmak için kart kapatılır (hemen geçerli olur) ve `claude mcp remove --scope user postaci` çalıştırılır.
 
 Exchange'siz denemek için `postaci --demo` açıkken `postaci mcp --demo` kullanılır.
@@ -29,7 +31,7 @@ Exchange'siz denemek için `postaci --demo` açıkken `postaci mcp --demo` kulla
 
 - **Aralık:** `YYYY-MM-DD` ya da RFC 3339 zamanı. `end` dahil değildir; aralık en çok 62 gündür.
 - **Özel etkinlikler:** Exchange'de "Normal" dışında işaretli etkinliklerin (özel, kişisel, gizli) yalnız saati, durumu ve "Özel etkinlik" yazısı verilir. Başlık, yer, katılımcı ve açıklama verilmez.
-- **Bağlantılar** `?` ve `#` sonrası olmadan verilir: toplantı hizmetleri parolayı orada taşır. Açıklamaya düz yazıyla yazılmış bir parola ayıklanmaz.
+- **Bağlantılar** `?` ve `#` sonrası olmadan verilir: toplantı hizmetleri parolayı orada taşır. `kullanıcı:parola@` kısmı da çıkarılır. Açıklamaya düz yazıyla yazılmış ya da bağlantıdan sonraki satıra düşmüş bir parola ayıklanmaz.
 - **Ekler:** yalnız adları verilir.
 - **Uzun açıklama** 20.000 karakterde kesilir (`description_truncated`).
 

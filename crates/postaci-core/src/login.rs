@@ -340,6 +340,11 @@ impl LoginViewModel {
         // Proves the password and the access to the mailbox.
         client.get_well_known_folder_ids().await.map_err(Failure::Mailbox)?;
 
+        let preferences = self.preferences.clone().unwrap_or_else(|| Model::new(self.store.load_preferences()));
+        // The agents' access was allowed for the last account's calendar, not for another one's.
+        if self.store.load().email.trim().to_lowercase() != account.email.to_lowercase() && preferences.read(|p| p.share_calendar_agents) {
+            preferences.update(|p| p.share_calendar_agents = false);
+        }
         if self.store.save(&account).is_err() {
             crate::diagnostics::log("save_settings", "failed");
         }
@@ -352,7 +357,6 @@ impl LoginViewModel {
         } else {
             let _ = self.credentials.remove_password(&user);
         }
-        let preferences = self.preferences.clone().unwrap_or_else(|| Model::new(self.store.load_preferences()));
         let session = MailSession::with_preferences(client, account, preferences, self.clock.clone());
         Ok(match self.color_sets.clone() {
             Some(library) => session.with_color_sets(library),
@@ -514,6 +518,23 @@ mod tests {
         assert_eq!(session.preferences.read(|p| p.reading_zoom), 150);
         shared.update(|p| p.reading_zoom = 80);
         assert_eq!(session.preferences.read(|p| p.reading_zoom), 80, "one model, not a copy");
+    }
+
+    #[tokio::test]
+    async fn another_account_does_not_inherit_the_agents_access() {
+        for (saved, allowed) in [(ADDRESS, true), ("Deniz@Sirket.com", true), ("baska@sirket.com", false), ("", false)] {
+            let s = setup();
+            s.server.on("GetFolder", &folders_answer());
+            s.store.save(&AccountSettings { email: saved.into(), ..Default::default() }).unwrap();
+            let shared = Model::new(UserPreferences { share_calendar_agents: true, ..UserPreferences::default() });
+            let login = s.login().with_preferences(shared.clone());
+            fill(&login, ADDRESS, "parola");
+            login.set_ews_url(EWS_URL);
+            login.show_server();
+            login.connect().await;
+            assert!(login.state().read(|l| l.is_connected));
+            assert_eq!(shared.read(|p| p.share_calendar_agents), allowed, "the last account: {saved:?}");
+        }
     }
 
     #[tokio::test]
