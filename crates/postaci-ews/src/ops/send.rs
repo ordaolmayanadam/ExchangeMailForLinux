@@ -75,13 +75,15 @@ impl EwsClient {
     pub async fn save_draft(&self, message: &OutgoingMessage) -> Result<ItemId, EwsError> {
         validate(message, false)?;
         let mut id = if let Some(existing) = &message.existing_draft_id {
-            // Re-saving or sending a draft that already exists: overwrite it instead of creating a copy.
-            let mut id = self.update_draft_headers(existing, message, true).await?;
+            // Re-saving or sending a draft that already exists: overwrite it instead of creating a copy. Removed
+            // attachments go first, by the ids the draft was read with: after the body changes Exchange may no longer
+            // know them (ErrorInvalidAttachmentId for a forward's pictures).
+            let mut current = existing.clone();
             if !message.removed_attachment_ids.is_empty() {
                 self.delete_attachments(&message.removed_attachment_ids).await?;
-                id = self.current_item_id(&id).await?;
+                current = self.current_item_id(existing).await?;
             }
-            id
+            self.update_draft_headers(&current, message, true).await?
         } else if message.mode == ComposeMode::New {
             self.create_draft(build_message(message)).await?
         } else {
@@ -150,8 +152,15 @@ impl EwsClient {
     }
 
     async fn delete_attachments(&self, ids: &[String]) -> Result<(), EwsError> {
+        // Each once: the second deletion of the same attachment would fail.
+        let mut once: Vec<&String> = Vec::new();
+        for id in ids {
+            if !once.contains(&id) {
+                once.push(id);
+            }
+        }
         let request = m("DeleteAttachment")
-            .child(m("AttachmentIds").children(ids.iter().map(|id| t("AttachmentId").attr("Id", id.clone()))));
+            .child(m("AttachmentIds").children(once.into_iter().map(|id| t("AttachmentId").attr("Id", id.clone()))));
         let response = self.execute(request, false).await?;
         response_messages(&response).try_for_each(|msg| ok(msg).map(|_| ()))
     }
@@ -288,10 +297,12 @@ mod tests {
 
     #[tokio::test]
     async fn saving_an_existing_draft_overwrites_it_and_removes_attachments() {
+        // The attachments go first, by the ids the draft was read with: updating the body first had Exchange answer
+        // ErrorInvalidAttachmentId for them (a forward's pictures).
         let server = FakeEwsServer::new();
-        server.on("UpdateItem", &item_id_response("UpdateItem", "D1", "k2"));
-        server.on("DeleteAttachment", &ok_body("DeleteAttachment", r#"<m:RootItemId RootItemId="D1" RootItemChangeKey="k3" />"#));
-        server.on("GetItem", &item_id_response("GetItem", "D1", "k4"));
+        server.on("DeleteAttachment", &ok_body("DeleteAttachment", r#"<m:RootItemId RootItemId="D1" RootItemChangeKey="k2" />"#));
+        server.on("GetItem", &item_id_response("GetItem", "D1", "k3"));
+        server.on("UpdateItem", &item_id_response("UpdateItem", "D1", "k4"));
         let id = server
             .client()
             .save_draft(&OutgoingMessage {
@@ -299,14 +310,25 @@ mod tests {
                 to: vec!["a@sirket.com".into()],
                 subject: "Güncel".into(),
                 html_body: "<p>yeni</p>".into(),
-                removed_attachment_ids: vec!["ATT1".into()],
+                removed_attachment_ids: vec!["ATT1".into(), "ATT2".into(), "ATT1".into()],
                 ..Default::default()
             })
             .await
             .unwrap();
-        assert_eq!(server.operations(), ["UpdateItem", "DeleteAttachment", "GetItem"]);
+        assert_eq!(server.operations(), ["DeleteAttachment", "GetItem", "UpdateItem"]);
         assert_eq!(id, ItemId::new("D1", Some("k4".into())));
-        let u = updates(&server.request("UpdateItem"));
+        let deleted: Vec<String> = server
+            .request("DeleteAttachment")
+            .descendants()
+            .into_iter()
+            .filter(|e| e.is(ns::T, "AttachmentId"))
+            .filter_map(|e| e.attr_value("Id").map(str::to_owned))
+            .collect();
+        assert_eq!(deleted, ["ATT1", "ATT2"], "each attachment once");
+        let updated = server.request("UpdateItem");
+        let item = updated.descendants().into_iter().find(|e| e.is(ns::T, "ItemId")).cloned().unwrap();
+        assert_eq!(item.attr_value("ChangeKey"), Some("k3"), "the draft as it is after the deletion");
+        let u = updates(&updated);
         assert!(u.iter().any(|u| u.descendants().iter().any(|b| b.is(ns::T, "Body") && b.value() == "<p>yeni</p>")));
         // Empty Cc/Bcc are cleared so recipients removed in the editor disappear from the draft.
         assert_eq!(u.iter().filter(|u| u.local() == "DeleteItemField").count(), 2);
