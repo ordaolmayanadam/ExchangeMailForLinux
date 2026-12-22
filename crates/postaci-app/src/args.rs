@@ -3,7 +3,8 @@
 //! `--demo-theme=light|dark`, `--demo-login` (stays on the sign-in page, which has no saved account there),
 //! `--demo-offline` (the mailbox stops answering 8 seconds after start) and `--demo-incoming=seconds` (a new message
 //! arrives that often, the oldest of the arrived ones goes; no notifications then). `--demo-large` adds an Archive folder
-//! of 10,000 messages; `--measure` prints start-up, scrolling and memory numbers.
+//! of 10,000 messages; `--measure` prints start-up, scrolling and memory numbers. `postaci mcp` opens no window: it gives
+//! the running app's calendar to a local agent (`postaci mcp --demo`: the running demo's).
 
 use std::time::Duration;
 
@@ -25,6 +26,8 @@ pub struct Args {
     pub version: bool,
     /// `--remove-desktop-entry`: takes away the desktop entry and icon an AppImage put, and leaves.
     pub remove_desktop_entry: bool,
+    /// `postaci mcp`: no window, the calendar for a local agent on standard input and output (see `crate::mcp`).
+    pub mcp: bool,
     /// Every demo answer comes this much later; set by the window tests to have a slow server, not on the command line.
     pub demo_latency: Duration,
 }
@@ -58,6 +61,7 @@ impl Args {
             tray: has("--tray"),
             version: has("--version"),
             remove_desktop_entry: has("--remove-desktop-entry"),
+            mcp: args.first().is_some_and(|a| a == "mcp"),
             demo_latency: Duration::ZERO,
         }
     }
@@ -141,6 +145,14 @@ mod tests {
         assert_eq!(version_line(), format!("Postacı {}", env!("CARGO_PKG_VERSION")));
         let r = parse("--remove-desktop-entry");
         assert!(r.remove_desktop_entry && r.to_args().is_empty());
+    }
+
+    #[test]
+    fn mcp_is_a_command_the_first_word_only() {
+        assert!(parse("mcp").mcp && !parse("mcp").demo);
+        assert!(parse("mcp --demo").mcp && parse("mcp --demo").demo);
+        assert!(!parse("--demo mcp").mcp);
+        assert!(parse("mcp").to_args().is_empty());
     }
 
     #[test]

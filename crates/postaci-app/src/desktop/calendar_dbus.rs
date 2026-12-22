@@ -250,7 +250,7 @@ pub async fn serve_demo() {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use chrono::TimeZone;
     use futures_util::StreamExt;
@@ -260,9 +260,9 @@ mod tests {
     use postaci_ews::fake::{ok_body, FakeEwsServer, FakeReply};
     use std::time::Duration;
 
-    const DAY: (&str, &str) = ("2026-12-22", "2026-12-23");
+    pub(crate) const DAY: (&str, &str) = ("2026-12-22", "2026-12-23");
 
-    fn one_event() -> String {
+    pub(crate) fn one_event() -> String {
         ok_body(
             "FindItem",
             r#"<m:RootFolder TotalItemsInView="1" IncludesLastItemInRange="true"><t:Items><t:CalendarItem><t:ItemId Id="E1" ChangeKey="c" />
@@ -271,14 +271,14 @@ mod tests {
         )
     }
 
-    fn share(server: &FakeEwsServer, on: bool) -> CalendarShare {
+    pub(crate) fn share(server: &FakeEwsServer, on: bool) -> CalendarShare {
         let now = chrono::FixedOffset::east_opt(3 * 3600).unwrap().with_ymd_and_hms(2026, 12, 22, 9, 0, 0).unwrap();
         let preferences = UserPreferences { share_calendar_agents: on, ..UserPreferences::default() };
         CalendarShare::new(Arc::new(MailSession::new(server.client(), AccountSettings::default(), preferences, Clock::fixed(now))))
     }
 
     /// The object on one end of a socket and a program on the other.
-    async fn bus(hub: &Hub) -> (zbus::Connection, CalendarBusProxy<'static>) {
+    pub(crate) async fn bus(hub: &Hub) -> (zbus::Connection, CalendarBusProxy<'static>) {
         let (a, b) = tokio::net::UnixStream::pair().unwrap();
         let guid = zbus::Guid::generate();
         let (app, program) = tokio::join!(

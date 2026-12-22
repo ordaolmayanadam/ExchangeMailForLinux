@@ -18,6 +18,8 @@ pub mod session;
 pub mod settings;
 #[cfg(target_os = "linux")]
 pub mod keyring_store;
+#[cfg(target_os = "linux")]
+pub mod mcp;
 pub mod measure;
 pub mod mail;
 pub mod shell;
