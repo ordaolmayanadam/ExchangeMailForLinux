@@ -1,6 +1,6 @@
 # Aşama 9: Takvimi masaüstüyle ve yerel ajanlarla paylaşma — tasarım
 
-Tarih: 2026-12-22. Durum: kullanıcının onayını bekliyor.
+Tarih: 2026-12-22. Durum: onaylandı (2026-12-22).
 
 Windows sürümünde karşılığı yoktur. "İşlevler Windows'la aynı" kararına kullanıcının isteğiyle yapılan bir ektir ve Linux'a özgüdür.
 
