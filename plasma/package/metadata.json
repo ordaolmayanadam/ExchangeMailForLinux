@@ -10,7 +10,7 @@
         "License": "MIT",
         "Name": "Postacı Calendar",
         "Name[tr]": "Postacı Takvimi",
-        "Version": "1.1.1",
+        "Version": "1.2.0",
         "Website": "https://github.com/ordaolmayanadam/ExchangeMailForLinux"
     },
     "X-Plasma-API-Minimum-Version": "6.0",

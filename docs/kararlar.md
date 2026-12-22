@@ -290,3 +290,16 @@ Aşama 4b, 5 ve 6'nın son incelemelerinde ertelenen küçük bulgular, 1.0.0'da
 
 - When the selected message changes and nothing has the keyboard's focus, the list takes it (the new row, else the list): a deleted or moved row took the focus away with it, and Delete, the arrows and Ctrl+Z reached nothing until a click (feedback; contacts_probe `delete_goes_on_down_the_list_without_a_click`, red first). WinUI's list keeps the focus by itself. A text box, a dialog or another pane keeps its own.
 - The Undo bar keeps 12 px under it when it is the last thing in its pane; the status line under it held it off the edge before, and a fully loaded list has none.
+
+## Aşama 9b
+
+- **A widget of our own instead of a plugin for Plasma's clock** (the user's choice, 2026-12-22). A plugin for the clock's calendar is C++, and Plasma passes no click on an event to it (`ShowEventInterface` has no caller in 6.8.4). QML alone does the clock, the month and the bus.
+- **`PanelAllowed` is asked before every list:** `ListEvents` answers when either card is on, as the bus does not tell the programs apart. Without the property (1.1.x) the widget counts as not allowed.
+- **Both permissions are for one account** and end with signing out or another address.
+- **The window comes to the front through the task manager's model** (`requestActivate`): Wayland gives a program no focus without a token, and QML has no way to ask for one. Tried against the demo in a headless KWin.
+- **The app's poll tells the panel at most every five minutes**, and only while the panel is allowed; Exchange's own notices come at once. Its usual minute would read six weeks of the calendar from Exchange every minute.
+- **Holidays are not marked as days off:** Plasma's plugin gives world days and days off alike (`isMinor` is false for all in `tr_tr`).
+- **The widget's language is that of its dates:** on a desktop in English with Turkish formats it would show both otherwise.
+- **The widget is in the main RPM and deb**, as a few text files without dependencies, and apart as a `.plasmoid` for the AppImage.
+- **Plasma 6.3 (Debian 13) has no `SignalWatcher`:** there the widget asks again every minute, which the app's own memory of a minute answers.
+- **The values from the bus are read through `String()`:** Plasma's QML wraps them in types of its own.

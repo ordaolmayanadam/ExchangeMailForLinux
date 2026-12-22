@@ -15,6 +15,7 @@ cp target/release/postaci \
    packaging/io.github.ordaolmayanadam.Postaci.metainfo.xml \
    crates/postaci-app/assets/icons/postaci.svg \
    LICENSE "$top/SOURCES/"
+tar -cf "$top/SOURCES/plasmoid.tar" --owner=0 --group=0 -C plasma/package .
 rpmbuild -bb --define "_topdir $top" --define "pkg_version $version" packaging/rpm/postaci.spec
 cp "$top"/RPMS/x86_64/postaci-"$version"-*.rpm "$out/"
 ls "$out"/postaci-"$version"-*.rpm
