@@ -47,6 +47,13 @@ def events():
     return json.dumps({"events": given, "truncated": False})
 
 
+def reply(answer):
+    if mode in ("SignedOut", "Offline", "Disabled"):
+        answer.return_dbus_error(f"io.github.ordaolmayanadam.Postaci.Error.{mode}", mode)
+    else:
+        answer.return_value(GLib.Variant("(s)", ("bozuk" if mode == "broken" else events(),)))
+
+
 def call(connection, sender, path, interface, method, args, answer):
     global mode, owner
     args = args.unpack()
@@ -61,6 +68,8 @@ def call(connection, sender, path, interface, method, args, answer):
             owner = Gio.bus_own_name_on_connection(connection, name, Gio.BusNameOwnerFlags.NONE, None, None)
         else:
             mode = args[0]
+            for held in waiting:  # late, as from a slow server
+                reply(held)
             waiting.clear()
             connection.emit_signal(None, PATH, CALENDAR, "Changed", None)
         answer.return_value(None)
@@ -70,10 +79,8 @@ def call(connection, sender, path, interface, method, args, answer):
         answer.return_value(None)
     elif mode == "slow":
         waiting.append(answer)  # until the next Set
-    elif mode in ("SignedOut", "Offline", "Disabled"):
-        answer.return_dbus_error(f"io.github.ordaolmayanadam.Postaci.Error.{mode}", mode)
     else:
-        answer.return_value(GLib.Variant("(s)", ("bozuk" if mode == "broken" else events(),)))
+        reply(answer)
 
 
 def read(connection, sender, path, interface, name):
