@@ -53,6 +53,12 @@ mod tests {
     }
 
     #[test]
+    fn the_proposed_time_band_keeps_two_pixels() {
+        // C# PlaceBand: Math.Max(2, …): a time outside 07–20 still shows at the window's edge.
+        assert_eq!(px(".avl-band", "min-width:"), 2.0);
+    }
+
+    #[test]
     fn a_selected_folder_or_message_has_no_bar_beside_it() {
         // Unlike Windows: the highlight alone shows the selection.
         assert!(!APP_CSS.contains(".on::before"), "a bar beside the selection");

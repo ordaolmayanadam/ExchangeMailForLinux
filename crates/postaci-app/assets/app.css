@@ -493,7 +493,7 @@ button:disabled{opacity:.45}
 .avl-line{position:absolute;top:0;bottom:0;width:1px;background:var(--line)}
 .avl-track .blk{position:absolute;top:3px;bottom:3px;border-radius:3px;min-width:2px;padding:0}
 .avl-noinfo{position:absolute;left:8px;top:0;bottom:0;display:flex;align-items:center;font-size:calc(12px*var(--ui-scale,1));color:var(--muted)}
-.avl-band{position:absolute;top:0;bottom:0;border-radius:3px;background:color-mix(in srgb,var(--accent) 18%,transparent);box-shadow:inset 0 0 0 1px var(--accent);pointer-events:none}
+.avl-band{position:absolute;top:0;bottom:0;min-width:2px;border-radius:3px;background:color-mix(in srgb,var(--accent) 18%,transparent);box-shadow:inset 0 0 0 1px var(--accent);pointer-events:none}
 .avl-band-label{position:absolute;top:0;left:4px;font-size:calc(11px*var(--ui-scale,1));line-height:16px;white-space:nowrap;color:var(--text)}
 .avl-legend{display:flex;gap:16px;padding-left:170px;font-size:calc(12px*var(--ui-scale,1))}
 .avl-key{display:flex;align-items:center;gap:6px}
