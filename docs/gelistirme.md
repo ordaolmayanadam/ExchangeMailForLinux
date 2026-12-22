@@ -636,3 +636,7 @@ Kullanıcının kendi hesabıyla; buraya yalnız geçti/kaldı ve sayı yazılı
 | Özel işaretli bir deneme etkinliği yalnız "Özel etkinlik" ve saatiyle görünüyor | bekliyor |
 | Yeni açılan bir deneme etkinliği bir dakika içinde listede | bekliyor |
 | Postacı kapalıyken ajan bunu söylüyor; yeniden açılınca bağlantı kendiliğinden çalışıyor | bekliyor |
+
+## Geri bildirimle gelen hatalar (1.1.1)
+
+Silinen iletiden sonra Delete'in tıklamadan çalışmaması ve Geri al çubuğunun panelin altına yapışması (`docs/kararlar.md`, "1.1.0 sonrası"). Başsız KWin'de üç koşuda `contacts_probe` 15/15 (art arda üç Delete, çubuğun boşlukları); öteki pencere sınamaları yeşil. Gerçek hesapla denenmedi.
