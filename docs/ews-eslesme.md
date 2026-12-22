@@ -41,7 +41,7 @@ C#'taki (`D:\dev\code\ExchangeMail`, `deneme/duzen`, `96d1e71`) her genel `EwsCl
 | `RemoveMeetingFromCalendarAsync` (EwsClient.Calendar.cs) | `remove_meeting_from_calendar` (`ops/calendar.rs`) | `ops/calendar.rs`: `removing_from_the_calendar_answers_the_cancellation_with_remove_item` |
 | `GetRemindersAsync` (EwsClient.Reminders.cs) | `get_reminders` (`ops/reminders.rs`) | `ops/calendar.rs`: `calendar_requests_carry_time_zone`; `ops/reminders.rs`: `reminders_are_read_and_snoozed_in_exchange` |
 | `DismissReminderAsync` (EwsClient.Reminders.cs) | `dismiss_reminder` (`ops/reminders.rs`) | `ops/reminders.rs`: `dismissing_reports_whether_exchange_changed_the_item` |
-| `SnoozeReminderAsync` (EwsClient.Reminders.cs) | `snooze_reminder` (`ops/reminders.rs`) | `ops/reminders.rs`: `reminders_are_read_and_snoozed_in_exchange` |
+| `SnoozeReminderAsync` (EwsClient.Reminders.cs) | `snooze_reminder` (`ops/reminders.rs`) | `ops/reminders.rs`: `reminders_are_read_and_snoozed_in_exchange`, `a_stale_change_key_is_tried_once_more_without_it` |
 | `FindContactsAsync` (EwsClient.Contacts.cs) | `find_contacts` (`ops/contacts.rs`) | `ops/contacts.rs`: `find_contacts_looks_up_exchange_internal_addresses_saved_without_smtp`, `find_contacts_reads_the_smtp_address_kept_beside_an_exchange_internal_one`, `find_contacts_requests_indexed_fields_and_parses_entries`, `find_contacts_sends_a_trimmed_query` |
 | `SearchDirectoryAsync` (EwsClient.Contacts.cs) | `search_directory` (`ops/contacts.rs`) | `ops/contacts.rs`: `no_recipients_asks_nothing`, `search_directory_parses_full_contact_data` |
 | `CreateContactAsync` (EwsClient.Contacts.cs) | `create_contact` (`ops/contacts.rs`) | `ops/contacts.rs`: `a_contact_needs_a_name`, `create_contact_writes_fields_in_schema_order` |
