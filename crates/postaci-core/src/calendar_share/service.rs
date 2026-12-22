@@ -1,0 +1,321 @@
+//! Answers what other programs ask of the open mailbox's calendar.
+
+use super::{content, range, ShareError};
+use crate::calendar::link::parse_hosts;
+use crate::diagnostics;
+use crate::error_text::kind;
+use crate::session::MailSession;
+use postaci_ews::model::{ItemId, Time};
+use postaci_ews::EwsError;
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+use tokio::sync::Semaphore;
+use tokio::time::Instant;
+
+/// How long an answer holds; a change Exchange tells of ends it at once ([`CalendarShare::forget`]).
+const KEPT: Duration = Duration::from_secs(60);
+/// The longest a caller waits, its turn included.
+const WAIT: Duration = Duration::from_secs(20);
+
+/// The open mailbox's calendar for other programs. Cloning shares it; it goes with the session.
+#[derive(Clone)]
+pub struct CalendarShare(Arc<Inner>);
+
+struct Inner {
+    session: Arc<MailSession>,
+    kept: Mutex<Kept>,
+    /// One request at a time, so a program that keeps asking does not hold up the app's own.
+    turn: Semaphore,
+}
+
+#[derive(Default)]
+struct Kept {
+    answers: Vec<Answer>,
+    /// Goes up when the answers are dropped: one still under way is then too old to keep.
+    generation: u64,
+    /// The events given in lists. Only these can be asked for one by one: any other id (a message's) would read
+    /// something that is not the calendar.
+    listed: HashSet<String>,
+}
+
+struct Answer {
+    range: (Time, Time),
+    at: Instant,
+    json: String,
+    count: usize,
+}
+
+impl CalendarShare {
+    pub fn new(session: Arc<MailSession>) -> CalendarShare {
+        CalendarShare(Arc::new(Inner { session, kept: Mutex::default(), turn: Semaphore::new(1) }))
+    }
+
+    pub fn agents_allowed(&self) -> bool {
+        self.0.session.preferences.read(|p| p.share_calendar_agents)
+    }
+
+    /// Drops what is kept (the calendar changed).
+    pub fn forget(&self) {
+        let mut kept = self.kept();
+        kept.answers.clear();
+        kept.generation += 1;
+    }
+
+    /// The events overlapping `[start, end)` as [`content::list`] gives them; `start` and `end` as [`range::parse`]
+    /// reads them.
+    pub async fn list(&self, start: &str, end: &str) -> Result<String, ShareError> {
+        let answer = self.answer(self.listing(start, end)).await;
+        let detail = match &answer {
+            Ok((_, count)) => format!("list, {count} events"),
+            Err(e) => format!("list, {}", e.name()),
+        };
+        diagnostics::log("Calendar shared", &detail);
+        answer.map(|(json, _)| json)
+    }
+
+    /// A listed event's details as [`content::detail`] gives them.
+    pub async fn detail(&self, id: &str) -> Result<String, ShareError> {
+        let answer = self.answer(self.details(id)).await;
+        diagnostics::log("Calendar shared", &answer.as_ref().map_or_else(|e| format!("detail, {}", e.name()), |_| "detail".to_owned()));
+        answer
+    }
+
+    fn kept(&self) -> MutexGuard<'_, Kept> {
+        self.0.kept.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Runs the question while sharing is on, for at most [`WAIT`]; turned off meanwhile, its answer is not given.
+    async fn answer<T>(&self, question: impl Future<Output = Result<T, ShareError>>) -> Result<T, ShareError> {
+        if !self.agents_allowed() {
+            return Err(ShareError::Disabled);
+        }
+        let answer = tokio::time::timeout(WAIT, question).await.unwrap_or(Err(ShareError::Offline));
+        if self.agents_allowed() { answer } else { Err(ShareError::Disabled) }
+    }
+
+    async fn listing(&self, start: &str, end: &str) -> Result<(String, usize), ShareError> {
+        let zone = self.0.session.clock.now().timezone();
+        let range = range::parse(start, end, zone)?;
+        if let Some(answer) = self.kept_answer(range) {
+            return Ok(answer);
+        }
+        let _turn = self.0.turn.acquire().await.map_err(|_| ShareError::Offline)?;
+        // The one before may have asked the same.
+        if let Some(answer) = self.kept_answer(range) {
+            return Ok(answer);
+        }
+        let generation = self.kept().generation;
+        let events = self.0.session.client.find_appointments(range.0, range.1).await.map_err(|e| refused("list", &e))?;
+        let json = content::list(&events, zone);
+        let mut kept = self.kept();
+        kept.listed.extend(events.iter().map(|e| e.item_id.id.clone()));
+        if kept.generation == generation {
+            kept.answers.retain(|a| a.at.elapsed() < KEPT);
+            kept.answers.push(Answer { range, at: Instant::now(), json: json.clone(), count: events.len() });
+        }
+        Ok((json, events.len()))
+    }
+
+    fn kept_answer(&self, range: (Time, Time)) -> Option<(String, usize)> {
+        self.kept().answers.iter().find(|a| a.range == range && a.at.elapsed() < KEPT).map(|a| (a.json.clone(), a.count))
+    }
+
+    async fn details(&self, id: &str) -> Result<String, ShareError> {
+        if !self.kept().listed.contains(id) {
+            return Err(ShareError::NotFound);
+        }
+        let _turn = self.0.turn.acquire().await.map_err(|_| ShareError::Offline)?;
+        let session = &self.0.session;
+        let detail = session.client.get_appointment(&ItemId::new(id, None)).await.map_err(|e| refused("detail", &e))?;
+        let hosts = parse_hosts(&session.preferences.read(|p| p.meeting_hosts.clone()));
+        Ok(content::detail(&detail, &hosts, session.clock.now().timezone()))
+    }
+}
+
+/// What the caller is told of an Exchange error; the log has its kind.
+fn refused(operation: &str, e: &EwsError) -> ShareError {
+    if e.response_code() == Some("ErrorItemNotFound") {
+        return ShareError::NotFound;
+    }
+    diagnostics::log(&format!("Calendar shared: {operation}"), &kind(e));
+    match e {
+        EwsError::PasswordRefused => ShareError::SignedOut,
+        _ => ShareError::Offline,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::calendar::fixtures::{appointment, at, calendar_view, event};
+    use crate::clock::Clock;
+    use crate::preferences::UserPreferences;
+    use crate::settings::AccountSettings;
+    use postaci_ews::fake::{FakeEwsServer, FakeReply};
+
+    fn share(server: &FakeEwsServer) -> (CalendarShare, Arc<MailSession>) {
+        let preferences = UserPreferences { share_calendar_agents: true, ..UserPreferences::default() };
+        let session = Arc::new(MailSession::new(server.client(), AccountSettings::default(), preferences, Clock::fixed(at(2026, 12, 22, 9, 0))));
+        (CalendarShare::new(session.clone()), session)
+    }
+
+    fn planning() -> postaci_ews::model::CalendarEvent {
+        event("E1", "Planlama", at(2026, 12, 22, 14, 0), at(2026, 12, 22, 15, 0))
+    }
+
+    const DAY: (&str, &str) = ("2026-12-22", "2026-12-23");
+
+    #[tokio::test]
+    async fn nothing_is_given_or_asked_while_it_is_off() {
+        let server = FakeEwsServer::new();
+        server.on("FindItem", &calendar_view(&[planning()]));
+        let (share, session) = share(&server);
+        session.preferences.update(|p| p.share_calendar_agents = false);
+        assert!(!share.agents_allowed());
+        assert_eq!(share.list(DAY.0, DAY.1).await, Err(ShareError::Disabled));
+        assert_eq!(share.detail("E1").await, Err(ShareError::Disabled));
+        assert!(server.operations().is_empty());
+
+        // Turned off with an answer at hand: not given either.
+        session.preferences.update(|p| p.share_calendar_agents = true);
+        assert!(share.list(DAY.0, DAY.1).await.unwrap().contains("Planlama"));
+        session.preferences.update(|p| p.share_calendar_agents = false);
+        assert_eq!(share.list(DAY.0, DAY.1).await, Err(ShareError::Disabled));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_answer_under_way_is_not_given_once_it_is_turned_off() {
+        let server = FakeEwsServer::new();
+        let body = postaci_ews::fake::envelope(&calendar_view(&[planning()]));
+        server.on_reply("FindItem", FakeReply::After(Duration::from_secs(5), Box::new(FakeReply::Status(200, body))));
+        let (share, session) = share(&server);
+        let asked = tokio::spawn(async move { share.list(DAY.0, DAY.1).await });
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        session.preferences.update(|p| p.share_calendar_agents = false);
+        assert_eq!(asked.await.unwrap(), Err(ShareError::Disabled));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_answer_holds_for_a_minute_or_until_the_calendar_changes() {
+        let server = FakeEwsServer::new();
+        for _ in 0..4 {
+            server.on("FindItem", &calendar_view(&[planning()]));
+        }
+        let (share, _) = share(&server);
+        let asked = || server.operations().len();
+        share.list(DAY.0, DAY.1).await.unwrap();
+        share.list(" 2026-12-22", "2026-12-23T00:00:00+03:00").await.unwrap();
+        assert_eq!(asked(), 1, "the same range, however it is written");
+        share.list("2026-12-22", "2026-12-24").await.unwrap();
+        assert_eq!(asked(), 2, "another range");
+        share.forget();
+        share.list(DAY.0, DAY.1).await.unwrap();
+        assert_eq!(asked(), 3, "the calendar changed");
+        tokio::time::advance(KEPT + Duration::from_secs(1)).await;
+        share.list(DAY.0, DAY.1).await.unwrap();
+        assert_eq!(asked(), 4, "a minute later");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_answer_read_before_a_change_is_not_kept() {
+        let server = FakeEwsServer::new();
+        let body = postaci_ews::fake::envelope(&calendar_view(&[planning()]));
+        server.on_reply("FindItem", FakeReply::After(Duration::from_secs(5), Box::new(FakeReply::Status(200, body))));
+        server.on("FindItem", &calendar_view(&[]));
+        let (share, _) = share(&server);
+        let first = share.clone();
+        let asked = tokio::spawn(async move { first.list(DAY.0, DAY.1).await });
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        share.forget();
+        assert!(asked.await.unwrap().is_ok());
+        assert!(!share.list(DAY.0, DAY.1).await.unwrap().contains("Planlama"));
+    }
+
+    #[tokio::test]
+    async fn the_same_question_twice_at_once_is_asked_once() {
+        let server = FakeEwsServer::new();
+        server.on("FindItem", &calendar_view(&[planning()]));
+        let (share, _) = share(&server);
+        let (a, b) = tokio::join!(share.list(DAY.0, DAY.1), share.list(DAY.0, DAY.1));
+        assert_eq!(a, b);
+        assert!(a.unwrap().contains("Planlama"));
+        assert_eq!(server.operations().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn only_a_listed_events_details_are_read() {
+        let server = FakeEwsServer::new();
+        server.on("FindItem", &calendar_view(&[planning()]));
+        server.on("GetItem", &appointment(&planning(), "<t:Body BodyType=\"Text\">Gündem</t:Body>"));
+        let (share, _) = share(&server);
+        assert_eq!(share.detail("E1").await, Err(ShareError::NotFound), "not listed yet");
+        assert!(server.operations().is_empty());
+        share.list(DAY.0, DAY.1).await.unwrap();
+        assert_eq!(share.detail("AN-EMAIL").await, Err(ShareError::NotFound));
+        // Still known after the calendar changed.
+        share.forget();
+        assert!(share.detail("E1").await.unwrap().contains("Gündem"));
+        assert_eq!(server.operations(), ["FindItem", "GetItem"]);
+    }
+
+    #[tokio::test]
+    async fn an_event_deleted_meanwhile_is_not_found() {
+        let server = FakeEwsServer::new();
+        server.on("FindItem", &calendar_view(&[planning()]));
+        server.on(
+            "GetItem",
+            r#"<m:GetItemResponse><m:ResponseMessages><m:GetItemResponseMessage ResponseClass="Error"><m:MessageText>gone</m:MessageText><m:ResponseCode>ErrorItemNotFound</m:ResponseCode></m:GetItemResponseMessage></m:ResponseMessages></m:GetItemResponse>"#,
+        );
+        let (share, _) = share(&server);
+        share.list(DAY.0, DAY.1).await.unwrap();
+        assert_eq!(share.detail("E1").await, Err(ShareError::NotFound));
+    }
+
+    #[tokio::test]
+    async fn a_bad_range_is_refused_without_asking() {
+        let server = FakeEwsServer::new();
+        let (share, _) = share(&server);
+        assert_eq!(share.list("2026-12-22", "2026-12-21").await, Err(ShareError::InvalidRange));
+        assert!(server.operations().is_empty());
+    }
+
+    #[tokio::test]
+    async fn after_a_refused_password_nothing_is_sent() {
+        let server = FakeEwsServer::new();
+        server.on_reply("FindItem", FakeReply::Status(401, String::new()));
+        let (share, _) = share(&server);
+        assert_eq!(share.list(DAY.0, DAY.1).await, Err(ShareError::SignedOut));
+        let sent = server.operations().len();
+        assert_eq!(share.list(DAY.0, DAY.1).await, Err(ShareError::SignedOut));
+        assert_eq!(server.operations().len(), sent);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_server_that_does_not_answer_is_not_waited_for_long() {
+        let server = FakeEwsServer::new();
+        server.on_reply("FindItem", FakeReply::Never);
+        server.on("FindItem", &calendar_view(&[planning()]));
+        let (share, _) = share(&server);
+        let started = Instant::now();
+        assert_eq!(share.list(DAY.0, DAY.1).await, Err(ShareError::Offline));
+        assert_eq!(started.elapsed().as_secs(), WAIT.as_secs());
+        assert!(share.list(DAY.0, DAY.1).await.is_ok(), "the next one gets its turn");
+    }
+
+    #[tokio::test]
+    async fn the_log_has_counts_and_no_content() {
+        let server = FakeEwsServer::new();
+        server.on("FindItem", &calendar_view(&[planning()]));
+        server.on("GetItem", &appointment(&planning(), ""));
+        let (share, _) = share(&server);
+        diagnostics::take_test_lines();
+        share.list(DAY.0, DAY.1).await.unwrap();
+        share.detail("E1").await.unwrap();
+        let _ = share.detail("AN-EMAIL").await;
+        assert_eq!(
+            diagnostics::take_test_lines(),
+            ["Calendar shared: list, 1 events", "Calendar shared: detail", "Calendar shared: detail, NotFound"]
+        );
+    }
+}
