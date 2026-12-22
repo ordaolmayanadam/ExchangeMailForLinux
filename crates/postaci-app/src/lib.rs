@@ -47,6 +47,15 @@ mod tests {
     }
 
     #[test]
+    fn a_round_window_draws_its_shadow_in_the_margin_the_desktop_is_told_of() {
+        assert_eq!(px(".win.round", "--sh:"), f64::from(crate::window::SHADOW));
+        let round = rule(".win.round");
+        assert!(round.contains("margin:var(--sh)") && round.contains("box-shadow:"), "{round}");
+        // The resize handles reach GRAB px into the shadow, where the window still takes the pointer.
+        assert!(rule(".win.round .rz").contains(&format!("--o:calc(var(--sh) - {}px)", crate::window::GRAB)));
+    }
+
+    #[test]
     fn the_rail_icons_sit_in_the_middle_of_their_buttons() {
         // The rail's icons are 18 px (shell.rs); the button is as wide as the rail.
         assert_eq!(px(".rail-item", "padding:0 "), (px(".rail", "width:") - 18.0) / 2.0);

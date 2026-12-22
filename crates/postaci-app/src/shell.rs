@@ -106,6 +106,7 @@ pub fn App() -> Element {
     use_context_provider(|| SystemDark(system_dark));
     let own_title_bar = !startup.preferences.system_title_bar;
     let maximized = crate::titlebar::use_maximized();
+    crate::titlebar::use_window_shadow(own_title_bar && !maximized());
     let mut screen = use_signal(|| match first_screen(&startup.args) {
         FirstScreen::Login(vm) => Screen::Login(Shared(Arc::new(vm))),
         FirstScreen::Signed(session) => Screen::Signed(Shared(Arc::new(session))),

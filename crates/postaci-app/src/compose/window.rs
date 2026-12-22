@@ -165,6 +165,7 @@ pub fn ComposeApp(compose: Shared<ComposeViewModel>) -> Element {
     // As the window was made: its decorations do not change while it is open.
     let own_title_bar = use_hook(|| !prefs.system_title_bar);
     let maximized = crate::titlebar::use_maximized();
+    crate::titlebar::use_window_shadow(own_title_bar && !maximized());
     let layout = Startup::try_get().map(|s| s.layout.clone()).unwrap_or_default();
     // The interface font and size as the app started; they change after a restart.
     let start = use_hook(|| Startup::try_get().map(|s| s.preferences.clone()).unwrap_or_else(|| (*prefs).clone()));

@@ -728,7 +728,7 @@ impl ComposeViewModel {
         let result = work.await;
         let ok = result.is_ok();
         if let Err(e) = result {
-            diagnostics::log("Compose", kind(&e));
+            diagnostics::log("Compose", &kind(&e));
             let message = describe(&e);
             self.inner.state.update(|s| s.error_message = Some(message));
             if matches!(e, EwsError::PasswordRefused) && !std::mem::replace(&mut self.work().password_told, true) {
@@ -833,7 +833,7 @@ impl ComposeViewModel {
             let addresses: Vec<String> = recipients.iter().map(|r| r.address.clone()).collect();
             match self.client().get_mail_tips(&self.inner.session.account.email, &addresses).await {
                 Ok(found) => tips = found,
-                Err(e) => diagnostics::log("MailTips", kind(&e)),
+                Err(e) => diagnostics::log("MailTips", &kind(&e)),
             }
         }
         {

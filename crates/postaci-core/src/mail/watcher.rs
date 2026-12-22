@@ -86,7 +86,7 @@ async fn run(client: EwsClient, on_events: Arc<dyn Fn(Vec<MailboxEvent>) + Send 
                     break;
                 }
                 // Lost subscription, server restart, network, or a proxy that cuts long requests: again later.
-                Err(e) => diagnostics::log("Streaming notifications (retrying)", kind(&e)),
+                Err(e) => diagnostics::log("Streaming notifications (retrying)", &kind(&e)),
                 Ok(()) => {}
             },
             _ = wake.notified() => woken = true,

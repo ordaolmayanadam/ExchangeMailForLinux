@@ -94,7 +94,7 @@ impl MainViewModel {
     /// stays: that action still did not happen.
     fn show_check_error(&self, e: &EwsError) {
         // The bar goes with the next check that gets through (after waking, often seconds later): the log keeps it.
-        crate::diagnostics::log("Check for new mail", crate::error_text::kind(e));
+        crate::diagnostics::log("Check for new mail", &crate::error_text::kind(e));
         self.show_load_error(e, Some(fmt(S::Mail_SendReceiveFailed, &[&describe(e)])));
         let shown = match e {
             EwsError::Unreachable(_) | EwsError::PasswordRefused => None,
@@ -118,7 +118,7 @@ impl MainViewModel {
         match self.poll().await {
             Ok(added) => added,
             Err(e) => {
-                diagnostics::log("Background refresh", kind(&e));
+                diagnostics::log("Background refresh", &kind(&e));
                 match e {
                     EwsError::Unreachable(_) => self.went_offline(),
                     // Not passing: nothing more is sent until the user signs in again, so they have to know.

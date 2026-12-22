@@ -304,7 +304,7 @@ impl ContactsViewModel {
                 });
             }
             Err(e) => {
-                diagnostics::log("contacts.load", kind(&e));
+                diagnostics::log("contacts.load", &kind(&e));
                 self.inner.state.update(|s| s.is_loading = false);
                 self.fail(&e, S::Contacts_LoadFailed);
             }
@@ -365,7 +365,7 @@ impl ContactsViewModel {
                 }
             }
             Err(e) => {
-                diagnostics::log("contacts.delete", kind(&e));
+                diagnostics::log("contacts.delete", &kind(&e));
                 self.fail(&e, S::Contacts_DeleteFailed);
             }
         }
@@ -420,7 +420,7 @@ impl ContactsViewModel {
         let back = match self.inner.session.client.move_items_to(std::slice::from_ref(&deleted), "contacts").await {
             Ok(moved) => moved.into_iter().next().flatten(),
             Err(e) => {
-                diagnostics::log("contacts.undo", kind(&e));
+                diagnostics::log("contacts.undo", &kind(&e));
                 self.fail_with(&e, describe(&e)); // as the mail list's Undo
                 return;
             }
@@ -477,7 +477,7 @@ impl ContactsViewModel {
                 true
             }
             Err(e) => {
-                diagnostics::log("contacts.create", kind(&e));
+                diagnostics::log("contacts.create", &kind(&e));
                 self.fail(&e, S::Contacts_SaveFailed);
                 false
             }
@@ -495,7 +495,7 @@ impl ContactsViewModel {
                 true
             }
             Err(e) => {
-                diagnostics::log("contacts.update", kind(&e));
+                diagnostics::log("contacts.update", &kind(&e));
                 self.fail(&e, S::Contacts_UpdateFailed);
                 false
             }

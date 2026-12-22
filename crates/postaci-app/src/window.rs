@@ -109,6 +109,39 @@ pub fn frame(builder: dioxus::desktop::WindowBuilder, system_title_bar: bool) ->
     builder.with_decorations(system_title_bar).with_transparent(!system_title_bar)
 }
 
+/// The transparent margin around a window with round corners, where the page draws its shadow (CSS `--sh`): a desktop
+/// draws none around a window without its title bar, so a window over another would run into it.
+pub const SHADOW: i32 = 20;
+/// How far into the shadow the resize handles reach (CSS `.win.round .rz`).
+pub const GRAB: i32 = 8;
+
+/// Where the window takes the pointer, in its own logical pixels (x, y, width, height): the frame and its resize
+/// handles; the rest of the shadow lets clicks through to what lies behind. Without a shadow, the whole window.
+pub fn input_area(width: i32, height: i32, shadow: bool) -> (i32, i32, i32, i32) {
+    let inset = if shadow { SHADOW - GRAB } else { 0 };
+    (inset, inset, (width - 2 * inset).max(0), (height - 2 * inset).max(0))
+}
+
+/// Tells the desktop about the window's shadow (GDK's shadow width: Wayland's window geometry, X11's frame extents),
+/// so it places, snaps and tiles the frame, and lets clicks on the shadow through.
+pub fn apply_shadow(shadow: bool) {
+    #[cfg(target_os = "linux")]
+    {
+        use dioxus::desktop::tao::platform::unix::WindowExtUnix;
+        use gtk::cairo::{RectangleInt, Region};
+        use gtk::prelude::WidgetExt;
+        let window = dioxus::desktop::window();
+        let Some(surface) = window.window.gtk_window().window() else { return };
+        let size = window.inner_size().to_logical::<i32>(window.scale_factor());
+        let margin = if shadow { SHADOW } else { 0 };
+        surface.set_shadow_width(margin, margin, margin, margin);
+        let (x, y, width, height) = input_area(size.width, size.height, shadow);
+        surface.input_shape_combine_region(&Region::create_rectangle(&RectangleInt::new(x, y, width, height)), 0, 0);
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = shadow;
+}
+
 /// The main window as it is made. Always hidden: Dioxus then applies the page's changes at once rather than on the
 /// next animation frame, which a hidden window never gets (WebKit stops them), so a window hidden later (closed to
 /// the tray) would hold up every task of the app, the tray's click among them. The app shows it once its page is
@@ -174,6 +207,14 @@ mod tests {
         let system = frame(dioxus::desktop::WindowBuilder::new(), true);
         assert!(system.window.decorations && !system.window.transparent, "the desktop draws the system title bar's corners");
         assert!(main_window(false).window.transparent);
+    }
+
+    #[test]
+    fn a_window_with_a_shadow_takes_the_pointer_only_on_its_frame_and_handles() {
+        // 20 px of shadow, of which the outer 12 let clicks through to the window behind.
+        assert_eq!(input_area(1000, 700, true), (SHADOW - GRAB, SHADOW - GRAB, 1000 - 2 * (SHADOW - GRAB), 700 - 2 * (SHADOW - GRAB)));
+        assert_eq!(input_area(1000, 700, false), (0, 0, 1000, 700), "maximized: no shadow, the whole window");
+        assert_eq!(input_area(10, 10, true), (SHADOW - GRAB, SHADOW - GRAB, 0, 0), "never a negative size");
     }
 
     #[test]

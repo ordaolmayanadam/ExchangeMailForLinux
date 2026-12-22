@@ -127,7 +127,7 @@ impl ReminderWatcher {
                     diagnostics::log("Reminders stopped", "PasswordRefused");
                     return;
                 }
-                Err(e) => diagnostics::log("Reminders", kind(&e)),
+                Err(e) => diagnostics::log("Reminders", &kind(&e)),
                 Ok(()) => {}
             }
             tokio::time::sleep(INTERVAL).await;
@@ -142,7 +142,7 @@ impl ReminderWatcher {
         match self.0.session.client.dismiss_reminder(id).await {
             Ok(changed) => diagnostics::log("Reminder dismissed", if changed { "Exchange updated the item" } else { "Exchange reported no change" }),
             // The reminder stays in Exchange; it is not shown here again either way.
-            Err(e) => diagnostics::log("Reminder action", kind(&e)),
+            Err(e) => diagnostics::log("Reminder action", &kind(&e)),
         }
     }
 
@@ -158,7 +158,7 @@ impl ReminderWatcher {
                 &format!("{} min, {}", delay.as_secs() / 60, if changed { "Exchange updated the item" } else { "Exchange reported no change" }),
             ),
             // The reminder stays in Exchange and comes back here when the delay is over.
-            Err(e) => diagnostics::log("Reminder action", kind(&e)),
+            Err(e) => diagnostics::log("Reminder action", &kind(&e)),
         }
     }
 

@@ -175,7 +175,7 @@ impl NotificationCenter {
                 Some(busy)
             }
             Err(e) => {
-                diagnostics::log("Quiet hours: calendar", kind(&e));
+                diagnostics::log("Quiet hours: calendar", &kind(&e));
                 None
             }
         }

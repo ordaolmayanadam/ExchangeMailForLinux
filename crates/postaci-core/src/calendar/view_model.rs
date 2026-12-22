@@ -477,7 +477,7 @@ impl CalendarViewModel {
                 self.work().months.remove(&(year, month));
                 match e {
                     EwsError::PasswordRefused => self.password_refused(),
-                    _ => diagnostics::log("Reading the small month's busy days", kind(&e)),
+                    _ => diagnostics::log("Reading the small month's busy days", &kind(&e)),
                 }
             }
         }
@@ -536,7 +536,7 @@ impl CalendarViewModel {
         let events = match self.inner.session.client.find_appointments(from, to).await {
             Ok(events) => events,
             Err(EwsError::PasswordRefused) => return self.password_refused(),
-            Err(e) => return diagnostics::log("Calendar background refresh", kind(&e)),
+            Err(e) => return diagnostics::log("Calendar background refresh", &kind(&e)),
         };
         // The user moved on (another week, a reload) or started dragging meanwhile: theirs wins.
         let moved_on = {
@@ -572,7 +572,7 @@ impl CalendarViewModel {
                     id
                 }
                 Err(e) => {
-                    diagnostics::log("Calendar folder id", kind(&e));
+                    diagnostics::log("Calendar folder id", &kind(&e));
                     return true;
                 }
             },
@@ -670,7 +670,7 @@ impl CalendarViewModel {
             }
         };
         if let Err(e) = result {
-            diagnostics::log("calendar.delete", kind(&e));
+            diagnostics::log("calendar.delete", &kind(&e));
             match e {
                 EwsError::PasswordRefused => self.password_refused(),
                 _ => self.show_error(fmt(S::Common_DeleteFailed, &[&describe(&e)])),
@@ -726,7 +726,7 @@ impl CalendarViewModel {
         self.dismiss_undo();
         let Some(undo) = undo else { return };
         if let Err(e) = self.inner.session.client.move_items_to(std::slice::from_ref(&undo.deleted_id), "calendar").await {
-            diagnostics::log("calendar.undo", kind(&e));
+            diagnostics::log("calendar.undo", &kind(&e));
             match e {
                 EwsError::PasswordRefused => self.password_refused(),
                 _ => self.show_error(describe(&e)), // as the mail list's Undo
@@ -758,7 +758,7 @@ impl CalendarViewModel {
                 self.show_status(text(sent).to_owned());
             }
             Err(e) => {
-                diagnostics::log("calendar.respond", kind(&e));
+                diagnostics::log("calendar.respond", &kind(&e));
                 match e {
                     EwsError::PasswordRefused => self.password_refused(),
                     // The buttons show the answer that still holds.
@@ -899,7 +899,7 @@ impl CalendarViewModel {
     /// A write failed: the password question, or the error bar.
     /// The error shown for a failed write, if one is (a refused password asks for it again instead).
     fn write_failed(&self, operation: &str, e: EwsError, message: S) -> Option<String> {
-        diagnostics::log(operation, kind(&e));
+        diagnostics::log(operation, &kind(&e));
         match e {
             EwsError::PasswordRefused => {
                 self.password_refused();
@@ -926,7 +926,7 @@ impl CalendarViewModel {
         let zone = self.zone();
         let (start, end) = (day_start(day, zone), day_start(day + Days::new(1), zone));
         self.inner.session.client.get_availability(&addresses, start, end).await.map_err(|e| {
-            diagnostics::log("calendar.availability", kind(&e));
+            diagnostics::log("calendar.availability", &kind(&e));
             if matches!(e, EwsError::PasswordRefused) {
                 self.password_refused();
             }

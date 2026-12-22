@@ -235,7 +235,7 @@ impl MainViewModel {
                 let name = person.map(|p| p.display_name.trim().to_owned()).filter(|n| !n.is_empty() && !n.eq_ignore_ascii_case(&email));
                 self.inner.state.update(|s| s.account_name = name);
             }
-            Err(e) => diagnostics::log("Reading the account's name", kind(&e)),
+            Err(e) => diagnostics::log("Reading the account's name", &kind(&e)),
         }
     }
 
@@ -918,7 +918,7 @@ impl MainViewModel {
         match read.await {
             Ok(band) => band,
             Err(e) => {
-                diagnostics::log("Reading a meeting invitation's meeting", kind(&e));
+                diagnostics::log("Reading a meeting invitation's meeting", &kind(&e));
                 None
             }
         }
@@ -982,7 +982,7 @@ impl MainViewModel {
                 }
                 Ok(_) => {}
                 // Only a head start: opening the message asks for itself and shows what goes wrong.
-                Err(e) => diagnostics::log("Reading the next message ahead", kind(&e)),
+                Err(e) => diagnostics::log("Reading the next message ahead", &kind(&e)),
             }
             let mut w = me.work();
             if w.reading_coming.get(&key).is_some_and(|(i, _)| *i == id) {

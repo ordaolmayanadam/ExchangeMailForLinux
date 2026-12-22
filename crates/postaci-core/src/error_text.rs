@@ -6,7 +6,16 @@ use postaci_ews::{InputProblem, Unreachable};
 
 /// The text for an error, in the interface language.
 /// The error's kind for the diagnostics log ("Unreachable", "Server"): never its text, which may name mail.
-pub fn kind(e: &EwsError) -> &'static str {
+/// A server error also names the EWS response code ("Server ErrorInvalidAttachmentId"), a fixed name; a code that is
+/// not one (anything but letters and digits) is left out.
+pub fn kind(e: &EwsError) -> String {
+    match e.response_code().filter(|c| !c.is_empty() && c.len() <= 64 && c.chars().all(|ch| ch.is_ascii_alphanumeric())) {
+        Some(code) => format!("Server {code}"),
+        None => simple_kind(e).to_owned(),
+    }
+}
+
+fn simple_kind(e: &EwsError) -> &'static str {
     match e {
         EwsError::Server { .. } => "Server",
         EwsError::PasswordRefused => "PasswordRefused",
@@ -85,6 +94,16 @@ fn reason(status: u16) -> &'static str {
 mod tests {
     use super::*;
     use postaci_ews::{InputProblem, Unreachable};
+
+    #[test]
+    fn the_log_names_the_servers_code_but_nothing_else_it_said() {
+        let server = |code: Option<&str>| EwsError::Server { code: code.map(str::to_owned), message: "Ayşe'nin eki geçersiz".into() };
+        assert_eq!(kind(&server(Some("ErrorInvalidAttachmentId"))), "Server ErrorInvalidAttachmentId");
+        assert_eq!(kind(&server(None)), "Server");
+        assert_eq!(kind(&server(Some("Ayşe <a@b> eki"))), "Server", "only a code's letters and digits");
+        assert_eq!(kind(&server(Some(&"E".repeat(65)))), "Server");
+        assert_eq!(kind(&EwsError::PasswordRefused), "PasswordRefused");
+    }
 
     #[test]
     fn refused_password_text_matches_windows() {
