@@ -106,6 +106,7 @@ pub fn App() -> Element {
     use_context_provider(|| SystemDark(system_dark));
     let own_title_bar = !startup.preferences.system_title_bar;
     let maximized = crate::titlebar::use_maximized();
+    crate::titlebar::use_window_shadow(own_title_bar && !maximized());
     let mut screen = use_signal(|| match first_screen(&startup.args) {
         FirstScreen::Login(vm) => Screen::Login(Shared(Arc::new(vm))),
         FirstScreen::Signed(session) => Screen::Signed(Shared(Arc::new(session))),
@@ -287,8 +288,8 @@ async fn quit(saver: &PreferenceSaver) {
     if let Err(e) = saver.flush() {
         postaci_core::diagnostics::log("Quit", &format!("{:?}", e.kind()));
     }
+    // A compose window whose draft could not be saved stays, in front with its error (not the main window over it).
     if !crate::compose::window::close_all(true).await {
-        crate::window::bring_to_front(None);
         return;
     }
     crate::tray::remove().await;

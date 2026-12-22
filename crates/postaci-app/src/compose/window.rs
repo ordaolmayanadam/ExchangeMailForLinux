@@ -165,6 +165,7 @@ pub fn ComposeApp(compose: Shared<ComposeViewModel>) -> Element {
     // As the window was made: its decorations do not change while it is open.
     let own_title_bar = use_hook(|| !prefs.system_title_bar);
     let maximized = crate::titlebar::use_maximized();
+    crate::titlebar::use_window_shadow(own_title_bar && !maximized());
     let layout = Startup::try_get().map(|s| s.layout.clone()).unwrap_or_default();
     // The interface font and size as the app started; they change after a restart.
     let start = use_hook(|| Startup::try_get().map(|s| s.preferences.clone()).unwrap_or_else(|| (*prefs).clone()));
@@ -227,7 +228,13 @@ pub fn ComposeApp(compose: Shared<ComposeViewModel>) -> Element {
                     compose.0.discard().await;
                 };
                 match close_for_all(settled, changed, compose.0.save_draft(), request.save_draft, discard, request.done).await {
-                    ForcedClose::Stays => continue,
+                    // Its draft could not be saved: the window comes forward with the error, as the close stops for it.
+                    ForcedClose::Stays => {
+                        window().set_visible(true);
+                        window().set_minimized(false);
+                        window().set_focus();
+                        continue;
+                    }
                     // It closes itself (on_sent).
                     ForcedClose::Sent => break,
                     ForcedClose::Saved | ForcedClose::Closed => {}

@@ -583,3 +583,7 @@ Kullanıcının kendi makinesinde (Fedora 45 KDE). Paketler sürüm sayfasından
 ## Ertelenen bulgular (1.0.0 sonrası)
 
 Aşama 4b, 5 ve 6'nın son incelemelerinde ertelenen küçük bulgular kapatıldı (`docs/kararlar.md`). Başsız KWin'de art arda üç koşuda `calendar_probe` 23/23 (yanlış tarihte Enter ve iptal edilen sürükleme denetimleriyle), `settings_probe` 13/13 (sayfa bırakılınca toplantı adresleri). Aynı ağaçta `contacts_probe` 12/12, `compose_probe` 14/14, `editor_probe` 5/5, `desktop_probe` 18/18.
+
+## Kullanıcının bulduğu hatalar (1.0.2)
+
+İletmede `ErrorInvalidAttachmentId` (kullanıcı gerçek sunucuda denedi: geçti), Çıkış'ı durduran yazma penceresinin arkada kalması ve kendi başlık çubuğuyla açılan pencerelere gölge (`docs/kararlar.md`, "1.0.1 sonrası"). Gölgenin ilk sürümü pencereyi titretiyordu; kullanıcının ekranında düzeldiği görüldü. Başsız KWin'de art arda üç koşuda `desktop_probe` 19/19 (pencere istenen boyutta kalır); aynı ağaçta `calendar_probe` 23/23, `contacts_probe` 12/12, `compose_probe` 14/14, `editor_probe` 5/5, `settings_probe` 13/13. Takvim, yazma, kişiler ve düzenleyici sınamaları artık kendi geçici ayar klasörlerini kullanır.

@@ -8,6 +8,11 @@ use postaci_app::compose::editor::{self, EditorCommand, EditorEvent, BRIDGE_JS, 
 use std::time::Duration;
 
 fn main() {
+    // A settings folder of its own: the user's settings and log are never touched.
+    let home = std::env::temp_dir().join(format!("postaci-editor-probe-{}", std::process::id()));
+    std::fs::create_dir_all(&home).expect("a settings folder for the probe");
+    // SAFETY: before any other thread runs; every path the app uses is read from here on.
+    unsafe { std::env::set_var("POSTACI_HOME", &home) };
     postaci_app::window::tune_web_view();
     let config = postaci_app::window::web_config()
         .with_window(WindowBuilder::new().with_title("editor probe").with_inner_size(LogicalSize::new(800.0, 600.0)))
@@ -19,6 +24,7 @@ fn main() {
 fn App() -> Element {
     use_future(|| async {
         let ok = run().await;
+        let _ = std::fs::remove_dir_all(std::env::var("POSTACI_HOME").unwrap_or_default());
         std::process::exit(if ok { 0 } else { 1 });
     });
     rsx! {

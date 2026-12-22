@@ -22,6 +22,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 fn main() {
+    // A settings folder of its own: the user's settings and log are never touched.
+    let home = std::env::temp_dir().join(format!("postaci-compose-probe-{}", std::process::id()));
+    std::fs::create_dir_all(&home).expect("a settings folder for the probe");
+    // SAFETY: before any other thread runs; every path the app uses is read from here on.
+    unsafe { std::env::set_var("POSTACI_HOME", &home) };
     postaci_app::window::tune_web_view();
     let (language, culture) = postaci_app::session::interface_locale("", Some("tr_TR.UTF-8"), None);
     postaci_core::strings::set_language(language);
@@ -120,6 +125,7 @@ fn Opener(setup: Setup) -> Element {
                 }
             }
             report("second_window_opens_and_runs", ok, "");
+            let _ = std::fs::remove_dir_all(std::env::var("POSTACI_HOME").unwrap_or_default());
             std::process::exit(if ok { 0 } else { 1 });
         });
     });
@@ -255,6 +261,7 @@ fn Driver(setup: Setup) -> Element {
         let setup = setup.clone();
         async move {
             let ok = run(setup).await;
+            let _ = std::fs::remove_dir_all(std::env::var("POSTACI_HOME").unwrap_or_default());
             std::process::exit(if ok { 0 } else { 1 });
         }
     });

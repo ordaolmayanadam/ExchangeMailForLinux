@@ -155,7 +155,7 @@ impl PersonCardViewModel {
         let person = match self.inner.session.client.get_directory_person(&key).await {
             Ok(person) => person,
             Err(e) => {
-                diagnostics::log("Person card", kind(&e));
+                diagnostics::log("Person card", &kind(&e));
                 self.update(generation, |s| {
                     s.is_loading = false;
                     s.error_message = Some(fmt(S::Person_LoadFailed, &[&describe(&e)]));
@@ -190,7 +190,7 @@ impl PersonCardViewModel {
     async fn load_members(&self, generation: u64, list: &str) {
         let result = self.inner.session.client.expand_distribution_list(list).await;
         if let Err(e) = &result {
-            diagnostics::log("Distribution list members", kind(e)); // the card still shows the list itself
+            diagnostics::log("Distribution list members", &kind(e)); // the card still shows the list itself
         }
         self.update(generation, |s| {
             s.is_loading_members = false;
@@ -213,7 +213,7 @@ impl PersonCardViewModel {
                 }
                 Ok(_) => break,
                 Err(e) => {
-                    diagnostics::log("Person card managers", kind(&e));
+                    diagnostics::log("Person card managers", &kind(&e));
                     break;
                 }
             }
@@ -245,7 +245,7 @@ impl PersonCardViewModel {
                 None => None,
             },
             Err(e) => {
-                diagnostics::log("Person card free/busy", kind(&e));
+                diagnostics::log("Person card free/busy", &kind(&e));
                 None
             }
         };
@@ -270,7 +270,7 @@ impl PersonCardViewModel {
                     s.automatic_reply_until = until;
                 });
             }
-            Err(e) => diagnostics::log("Person card automatic reply", kind(&e)),
+            Err(e) => diagnostics::log("Person card automatic reply", &kind(&e)),
         }
     }
 }

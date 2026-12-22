@@ -28,12 +28,12 @@ impl MainViewModel {
             if !row.is_read
                 && let Err(e) = self.set_read(&[row.key()], true).await
             {
-                diagnostics::log("Mark as read from a notification", kind(&e));
+                diagnostics::log("Mark as read from a notification", &kind(&e));
             }
             return;
         }
         if let Err(e) = self.client().set_read_state(&[ItemId { id: item_id.to_owned(), change_key: None }], true).await {
-            diagnostics::log("Mark as read from a notification", kind(&e));
+            diagnostics::log("Mark as read from a notification", &kind(&e));
             return;
         }
         let _ = self.inner.events.send(MailEvent::MessagesRead(vec![item_id.to_owned()]));
@@ -54,7 +54,7 @@ impl MainViewModel {
                 return;
             }
         } else if let Err(e) = delete.await {
-            diagnostics::log("Delete from a notification", kind(&e));
+            diagnostics::log("Delete from a notification", &kind(&e));
             return;
         }
         self.inner.state.update(|s| {
@@ -79,7 +79,7 @@ impl MainViewModel {
                 return;
             }
         } else if let Err(e) = answer.await {
-            diagnostics::log("Answering an invitation from its notification", kind(&e));
+            diagnostics::log("Answering an invitation from its notification", &kind(&e));
             return;
         }
         let sent = match response {

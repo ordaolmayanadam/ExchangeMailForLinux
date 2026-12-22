@@ -6,7 +6,6 @@
 //! `dbus-run-session -- cargo run -q -p postaci-app --example desktop_probe`
 //! Prints one line per check and exits with 0 when all pass.
 
-use dioxus::desktop::LogicalSize;
 use dioxus::prelude::*;
 use postaci_app::args::Args;
 use postaci_app::mail::protocol;
@@ -177,7 +176,7 @@ fn main() {
     Startup::set(Startup::new(args, preferences, postaci_app::window::button_layout()).with_tray_host(tray));
     let config = postaci_app::window::web_config()
         // The app's own window, as `main` makes it (hidden until the app shows it).
-        .with_window(postaci_app::window::main_window(false).with_title("desktop probe").with_inner_size(LogicalSize::new(1280.0, 860.0)))
+        .with_window(postaci_app::window::main_window(false).with_title("desktop probe"))
         .with_menu(None)
         .with_custom_head(format!("<style>{}{}</style>", postaci_app::font::font_face_css(), postaci_app::APP_CSS))
         .with_asynchronous_custom_protocol("postaci", |_id, request, responder| protocol::handle(request, responder))
@@ -300,6 +299,18 @@ async fn run() -> bool {
     if !report("the_mail_page_opens", wait_js("return !!document.querySelector('.mail-page .it');", Duration::from_secs(15)).await, "") {
         return false;
     }
+
+    // The window keeps its size: telling the desktop of the shadow must not set the window resizing itself. The
+    // window is made as the main window is (1440 x 900, as large as the probe's screen), which the desktop fits.
+    let mut sizes = Vec::new();
+    for _ in 0..10 {
+        let size = dioxus::desktop::window().inner_size();
+        sizes.push((size.width, size.height));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    sizes.dedup();
+    let made = dioxus::desktop::LogicalSize::new(1440.0, 900.0).to_physical::<u32>(dioxus::desktop::window().scale_factor());
+    all &= report("the_window_keeps_its_size", sizes == [(made.width, made.height)], &format!("{sizes:?}"));
 
     // New mail: the sender as the title, the subject first in the body, "Okundu yap" and "Sil".
     let mail = notice(0, Duration::from_secs(15), |s| s.actions.iter().any(|a| a == "read")).await;
