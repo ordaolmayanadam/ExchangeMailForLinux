@@ -318,6 +318,23 @@ mod tests {
             rsx! { AvailabilityView { rows, band } }
         }
 
+        #[component]
+        fn StaleHost() -> Element {
+            let rows = vec![row("ben@x.com", "Siz", Vec::new(), None)];
+            let band = Some(Band { left: 23.0, width: 4.0, label: "10:00–10:30".into() });
+            rsx! { AvailabilityView { rows, band, stale: true } }
+        }
+
+        #[test]
+        fn rows_left_from_a_read_that_failed_are_faint_and_without_the_band() {
+            // The hint says the read failed; the rows are another day's or attendees', so the band is not put on them.
+            let mut dom = VirtualDom::new(StaleHost);
+            dom.rebuild_in_place();
+            let html = dioxus_ssr::render(&dom);
+            assert!(html.contains(r#"class="avl-rows stale""#), "{html}");
+            assert!(!html.contains("avl-band"));
+        }
+
         #[test]
         fn the_availability_rows_draw_their_blocks_and_band() {
             let mut dom = VirtualDom::new(Host);
