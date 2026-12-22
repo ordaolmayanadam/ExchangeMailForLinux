@@ -290,6 +290,21 @@ async fn writing(series_block: &str) -> bool {
     let closed = wait_js(dialog_gone, Duration::from_secs(3)).await;
     all &= report("editing_a_series_asks_the_scope", found && asked && locked && closed, &format!("found {found}, asked {asked}, locked {locked}"));
 
+    // Enter on a date that is no date does not save: the box goes back to its date and the dialog stays.
+    press(".ag-tools .btn", "n", true).await;
+    wait_js("return !!document.getElementById('appt-subject');", Duration::from_secs(5)).await;
+    type_into("#appt-subject", "Yanlış tarih").await;
+    let date = js("const i = document.querySelector('#appt .appt-times .datebox-input'); return i ? i.value : '';").await;
+    type_into("#appt .appt-times .datebox-input", "31.31.31").await;
+    press("#appt .appt-times .datebox-input", "Enter", false).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let stayed = js("return !!document.getElementById('appt');").await == serde_json::Value::Bool(true);
+    let back = js("const i = document.querySelector('#appt .appt-times .datebox-input'); return i ? i.value : '';").await;
+    click_button("#appt .dialog-buttons", text(S::Common_Cancel)).await;
+    wait_js(dialog_gone, Duration::from_secs(3)).await;
+    let saved = js(&format!("return !!{};", block_of("Yanlış tarih"))).await == serde_json::Value::Bool(true);
+    all &= report("enter_on_a_mistyped_date_does_not_save", stayed && back == date && !saved, &format!("stayed {stayed}, {date} → {back}, saved {saved}"));
+
     // The availability with an attendee: the user first, with the event just made.
     press(".ag-tools .btn", "n", true).await;
     wait_js("return !!document.getElementById('appt-subject');", Duration::from_secs(5)).await;
