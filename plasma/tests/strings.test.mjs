@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { strings } from "../package/contents/code/strings.mjs";
 
 test("both languages have every text", () => {
-    const tr = strings("tr_TR"), en = strings("en_US");
+    const tr = strings("Ocak"), en = strings("January");
     assert.notEqual(tr, en);
-    assert.equal(strings("de_DE"), en);
+    assert.equal(strings("Januar"), en);
     assert.deepEqual(Object.keys(tr), Object.keys(en));
     for (const texts of [tr, en])
         for (const [key, value] of Object.entries(texts)) {

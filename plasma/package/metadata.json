@@ -1,0 +1,18 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "ordaolmayanadam" }],
+        "Category": "Date and Time",
+        "Description": "Clock and calendar with the events of Postacı",
+        "Description[tr]": "Postacı'daki etkinliklerle saat ve takvim",
+        "Icon": "office-calendar",
+        "Id": "io.github.ordaolmayanadam.Postaci.Calendar",
+        "License": "MIT",
+        "Name": "Postacı Calendar",
+        "Name[tr]": "Postacı Takvimi",
+        "Version": "1.1.1",
+        "Website": "https://github.com/ordaolmayanadam/ExchangeMailForLinux"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": ["org.kde.plasma.time", "org.kde.plasma.date"]
+}

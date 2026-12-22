@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name=""/>
+  <group name="Appearance">
+    <!-- 0 the system's, 1 12-hour, 2 24-hour -->
+    <entry name="hours" type="Int"><default>0</default></entry>
+    <entry name="showSeconds" type="Bool"><default>false</default></entry>
+    <entry name="showDate" type="Bool"><default>true</default></entry>
+    <!-- 0 beside the time, 1 below it -->
+    <entry name="datePosition" type="Int"><default>0</default></entry>
+    <!-- 0 short, 1 long, 2 ISO, 3 custom -->
+    <entry name="dateFormat" type="Int"><default>1</default></entry>
+    <entry name="customDate" type="String"><default></default></entry>
+    <entry name="autoFont" type="Bool"><default>true</default></entry>
+    <entry name="fontFamily" type="String"><default></default></entry>
+    <entry name="fontSize" type="Int"><default>10</default></entry>
+    <entry name="fontWeight" type="Int"><default>400</default></entry>
+  </group>
+  <group name="Calendar">
+    <!-- -1 the system's, 0 Sunday -->
+    <entry name="firstDayOfWeek" type="Int"><default>-1</default></entry>
+    <entry name="weekNumbers" type="Bool"><default>false</default></entry>
+    <entry name="holidays" type="Bool"><default>true</default></entry>
+    <!-- 0 with its title, 1 only its time, 2 not shown -->
+    <entry name="nextMeeting" type="Int"><default>0</default></entry>
+    <entry name="nextMinutes" type="Int"><default>30</default></entry>
+    <!-- Not in the settings window: the demo's name (….Postaci.Demo) for trying the widget. -->
+    <entry name="busName" type="String"><default>io.github.ordaolmayanadam.Postaci</default></entry>
+  </group>
+</kcfg>

@@ -1,4 +1,5 @@
-// The widget's texts. Turkish for a Turkish desktop, English for any other.
+// The widget's texts, in the language its dates are written in: a desktop in English with Turkish dates would otherwise
+// show both at once. Turkish or English.
 
 const tr = {
     today: "Bugün", previousMonth: "Önceki ay", nextMonth: "Sonraki ay", allDay: "Tüm gün", nothing: "Etkinlik yok",
@@ -13,7 +14,7 @@ const tr = {
     dateFormat: "Tarih biçimi:", dateFormats: ["Kısa", "Uzun", "ISO (2026-12-22)", "Özel"], customHint: "ör. ddd d MMM",
     font: "Yazı tipi:", autoFont: "Kendiliğinden", bold: "Kalınlık:", weights: ["Normal", "Orta", "Yarı kalın", "Kalın"], size: "Boyut:",
     firstDay: "Haftanın ilk günü:", systemDay: "Sistemin", weekNumbers: "Hafta numaralarını göster",
-    holidays: "Resmî tatilleri göster", holidaysHint: "Bölgeler, Plasma'nın dijital saatinde seçilenlerdir.",
+    holidays: "Tatilleri ve özel günleri göster", holidaysHint: "Bölgeler, Plasma'nın dijital saatinde seçilenlerdir.",
     next: "Sıradaki toplantı:", nextModes: ["Başlığıyla", "Yalnız saatiyle", "Gösterme"],
     nextHint: "Başlık, ekran paylaşırken de panelde görünür.", nextMinutes: "Ne kadar önce:", minutes: "%1 dakika",
 };
@@ -31,12 +32,12 @@ const en = {
     dateFormat: "Date format:", dateFormats: ["Short", "Long", "ISO (2026-12-22)", "Custom"], customHint: "e.g. ddd d MMM",
     font: "Font:", autoFont: "Automatic", bold: "Weight:", weights: ["Normal", "Medium", "Semibold", "Bold"], size: "Size:",
     firstDay: "First day of the week:", systemDay: "The system's", weekNumbers: "Show week numbers",
-    holidays: "Show holidays", holidaysHint: "The regions are those chosen in Plasma's digital clock.",
+    holidays: "Show holidays and special days", holidaysHint: "The regions are those chosen in Plasma's digital clock.",
     next: "Next meeting:", nextModes: ["With its title", "Only its time", "Do not show"],
     nextHint: "The title is also seen in the panel while you share your screen.", nextMinutes: "How long before:", minutes: "%1 minutes",
 };
 
-/** The texts for a locale's name ("tr_TR"). */
-export function strings(locale) {
-    return /^tr/i.test(locale) ? tr : en;
+/** The texts beside dates that call the first month `january`. */
+export function strings(january) {
+    return january === "Ocak" ? tr : en;
 }
