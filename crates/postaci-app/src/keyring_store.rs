@@ -59,10 +59,14 @@ impl CredentialStore for SecretServiceStore {
         })
     }
 
-    fn remove_password(&self, user: &str) {
-        if self.available && !user.is_empty() {
-            off_runtime(|| keyring::Entry::new(app_info::NAME, user).and_then(|e| e.delete_credential()).ok());
+    fn remove_password(&self, user: &str) -> Result<(), String> {
+        if !self.available || user.is_empty() {
+            return Ok(());
         }
+        off_runtime(|| match keyring::Entry::new(app_info::NAME, user).and_then(|e| e.delete_credential()) {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(e) => Err(error_kind(&e)),
+        })
     }
 
     fn is_available(&self) -> bool {

@@ -15,12 +15,15 @@ fn across(percent: f64) -> String {
     format!("calc(var(--avl-name) + (100% - var(--avl-name)) * {percent} / 100)")
 }
 
+/// `stale`: the rows are left from an earlier read and the latest one failed (the hint says so): they are drawn faint,
+/// without the band, which would put the new times on another day's or other attendees' rows.
 #[component]
-pub fn AvailabilityView(rows: Vec<AvailabilityRow>, band: Option<Band>) -> Element {
+pub fn AvailabilityView(rows: Vec<AvailabilityRow>, band: Option<Band>, #[props(default)] stale: bool) -> Element {
     let lines = hour_lines();
+    let band = band.filter(|_| !stale);
     rsx! {
         div { id: "appt-av", class: "avl",
-            div { class: "avl-rows",
+            div { class: if stale { "avl-rows stale" } else { "avl-rows" },
                 div { class: "avl-hours", "aria-hidden": "true",
                     for (label, x) in hour_labels() {
                         span { key: "{label}", class: "avl-hour", style: "left:{x}%", "{label}" }

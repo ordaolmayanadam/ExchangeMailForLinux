@@ -229,6 +229,8 @@ struct Work {
     new_pictures: Vec<NewPicture>,
     /// A send is under way: from reading the body until the server answers.
     sending: bool,
+    /// The send waits for the user's answer (no subject, a forgotten attachment).
+    asking: bool,
     sent: bool,
     password_told: bool,
 }
@@ -424,6 +426,16 @@ impl ComposeViewModel {
         let _ = self.inner.events.send(event);
     }
 
+    /// Whether a send waits for the user's answer to one of its questions.
+    pub fn is_asking(&self) -> bool {
+        self.work().asking
+    }
+
+    /// Whether the message went (the window then closes).
+    pub fn is_sent(&self) -> bool {
+        self.work().sent
+    }
+
     /// The window may close: nothing is being saved or sent. Closing then would leave the message half done. While
     /// the quoted original loads it may: [`discard`](Self::discard) waits for that draft and removes it.
     pub fn can_close(&self) -> bool {
@@ -543,7 +555,10 @@ impl ComposeViewModel {
                 question: text(S::Compose_NoSubjectQuestion).to_owned(),
                 confirm: text(S::Compose_SendAnyway).to_owned(),
             };
-            if !confirm(question).await {
+            self.work().asking = true;
+            let yes = confirm(question).await;
+            self.work().asking = false;
+            if !yes {
                 return false;
             }
         }
@@ -553,7 +568,10 @@ impl ComposeViewModel {
             && !self.inner.state.read(ComposeState::has_any_attachments)
             && let Some(word) = reminder::find(&message.subject, &message.html_body, &signature)
         {
-            match ask(word).await {
+            self.work().asking = true;
+            let choice = ask(word).await;
+            self.work().asking = false;
+            match choice {
                 AttachmentChoice::AddAttachment => {
                     self.emit(ComposeEvent::AttachRequested);
                     return false;
@@ -1910,6 +1928,25 @@ mod send_tests {
         vm.send().await;
         assert!(vm.state().read(|s| s.error_message.clone()).unwrap().contains("ayse"));
         assert!(ops(&server).is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_send_says_while_it_waits_for_an_answer() {
+        // Closing every window waits for a send; one waiting for the user's answer is brought forward instead.
+        let server = FakeEwsServer::new();
+        server.on("CreateItem", &ok_body("CreateItem", ""));
+        let vm = ComposeViewModel::new(session(&server), ComposeTarget::New);
+        vm.set_to("ayse@sirket.com");
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let (s, v) = (seen.clone(), vm.clone());
+        vm.set_confirm(Arc::new(move |_| {
+            s.lock().unwrap().push(v.is_asking());
+            Box::pin(async { true })
+        }));
+        assert!(!vm.is_asking());
+        vm.send().await;
+        assert_eq!(*seen.lock().unwrap(), [true]);
+        assert!(!vm.is_asking() && vm.is_sent());
     }
 
     #[tokio::test]

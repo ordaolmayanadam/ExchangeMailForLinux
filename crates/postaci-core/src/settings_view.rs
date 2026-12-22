@@ -493,12 +493,19 @@ impl SettingsViewModel {
         text(if self.has_saved_password() { S::Settings_PasswordSavedHint } else { S::Settings_PasswordNotSaved })
     }
 
+    /// Deletes the saved password; when the keyring refuses, says so and the password stays saved.
     pub fn forget_password(&self) {
-        self.0.credentials.remove_password(&self.0.session.account.effective_user_name());
-        self.0.state.update(|s| {
-            s.has_saved_password = false;
-            s.info_message = Some(text(S::Settings_PasswordForgotten).to_owned());
-        });
+        match self.0.credentials.remove_password(&self.0.session.account.effective_user_name()) {
+            Ok(()) => self.0.state.update(|s| {
+                s.has_saved_password = false;
+                s.error_message = None;
+                s.info_message = Some(text(S::Settings_PasswordForgotten).to_owned());
+            }),
+            Err(kind) => self.0.state.update(|s| {
+                s.info_message = None;
+                s.error_message = Some(fmt(S::Credentials_DeleteFailed, &[&kind]));
+            }),
+        }
     }
 
     pub fn dismiss_info(&self) {
@@ -515,7 +522,7 @@ impl SettingsViewModel {
 
     /// Forgets the saved password, so the next start shows the sign-in page, and asks the app to go there now.
     pub fn sign_out(&self) {
-        self.0.credentials.remove_password(&self.0.session.account.effective_user_name());
+        let _ = self.0.credentials.remove_password(&self.0.session.account.effective_user_name());
         self.0.state.update(|s| s.has_saved_password = false);
         let _ = self.0.notices.send(SettingsNotice::SignedOut);
     }

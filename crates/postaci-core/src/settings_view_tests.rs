@@ -109,10 +109,41 @@ fn the_password_row_says_where_it_is_or_that_there_is_none() {
     assert!(vm.has_saved_password());
     assert_eq!(vm.password_description(), text(S::Settings_PasswordSavedHint));
     assert!(vm.password_description().contains("Secret Service"));
+    vm.show_error("Parola sistem anahtarlığından silinemedi (keyring locked or not reachable).".into());
     vm.forget_password();
     assert!(!vm.has_saved_password());
+    assert_eq!(vm.state().read(|s| s.error_message.clone()), None, "an earlier refusal's error goes");
     assert_eq!(vm.password_description(), text(S::Settings_PasswordNotSaved));
     assert_eq!(vm.state().read(|s| s.info_message.clone()).as_deref(), Some(text(S::Settings_PasswordForgotten)));
+}
+
+/// A keyring that keeps the password and refuses to delete it (locked, or the service gone).
+struct RefusingStore;
+
+impl CredentialStore for RefusingStore {
+    fn get_password(&self, _user: &str) -> Option<SecretString> {
+        Some(SecretString::from("parola"))
+    }
+    fn save_password(&self, _user: &str, _password: &SecretString) -> Result<(), String> {
+        Ok(())
+    }
+    fn remove_password(&self, _user: &str) -> Result<(), String> {
+        Err("keyring locked or not reachable".into())
+    }
+    fn is_available(&self) -> bool {
+        true
+    }
+}
+
+#[test]
+fn a_password_the_keyring_will_not_delete_is_not_said_to_be_deleted() {
+    let vm = settings_with(deniz(), Arc::new(RefusingStore), Vec::new());
+    vm.forget_password();
+    assert!(vm.has_saved_password());
+    vm.state().read(|s| {
+        assert_eq!(s.info_message, None);
+        assert_eq!(s.error_message.as_deref(), Some(fmt(S::Credentials_DeleteFailed, &[&"keyring locked or not reachable"]).as_str()));
+    });
 }
 
 #[test]

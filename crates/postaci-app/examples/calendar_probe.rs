@@ -218,6 +218,11 @@ async fn drag(block: &str, dy: f64) {
 
 /// Drags the block `dx` (a JS expression, read at the press) across and `dy` down.
 async fn drag_by(block: &str, dx: &str, dy: f64) {
+    drag_ending(block, dx, dy, None).await;
+}
+
+/// [`drag_by`], ended by `end` instead of the release: "pointercancel", or "blur" (the window lost the focus).
+async fn drag_ending(block: &str, dx: &str, dy: f64, end: Option<&str>) {
     js(&format!(
         "const b = {block}; if (!b) return false; const r = b.getBoundingClientRect(); window.__drag = {{ x: r.left + r.width / 2, y: r.top + 8, dx: ({dx}) }};
          b.dispatchEvent(new PointerEvent('pointerdown', {{ pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, buttons: 1, clientX: __drag.x, clientY: __drag.y, bubbles: true, cancelable: true }}));
@@ -232,10 +237,14 @@ async fn drag_by(block: &str, dx: &str, dy: f64) {
         .await;
         tokio::time::sleep(Duration::from_millis(150)).await;
     }
-    js(&format!(
-        "const b = {block}; if (b) {{ b.dispatchEvent(new PointerEvent('pointerup', {{ pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, buttons: 0, clientX: __drag.x + __drag.dx, clientY: __drag.y + {dy}, bubbles: true }})); b.click(); }} return true;"
-    ))
-    .await;
+    match end {
+        Some("blur") => js(&format!("const b = {block}; if (b) b.dispatchEvent(new FocusEvent('blur')); return true;")).await,
+        Some(event) => js(&format!("const b = {block}; if (b) b.dispatchEvent(new PointerEvent('{event}', {{ pointerId: 1, pointerType: 'mouse', isPrimary: true, bubbles: true }})); return true;")).await,
+        None => js(&format!(
+            "const b = {block}; if (b) {{ b.dispatchEvent(new PointerEvent('pointerup', {{ pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, buttons: 0, clientX: __drag.x + __drag.dx, clientY: __drag.y + {dy}, bubbles: true }})); b.click(); }} return true;"
+        ))
+        .await,
+    };
     tokio::time::sleep(Duration::from_millis(200)).await;
 }
 
@@ -290,6 +299,21 @@ async fn writing(series_block: &str) -> bool {
     let closed = wait_js(dialog_gone, Duration::from_secs(3)).await;
     all &= report("editing_a_series_asks_the_scope", found && asked && locked && closed, &format!("found {found}, asked {asked}, locked {locked}"));
 
+    // Enter on a date that is no date does not save: the box goes back to its date and the dialog stays.
+    press(".ag-tools .btn", "n", true).await;
+    wait_js("return !!document.getElementById('appt-subject');", Duration::from_secs(5)).await;
+    type_into("#appt-subject", "Yanlış tarih").await;
+    let date = js("const i = document.querySelector('#appt .appt-times .datebox-input'); return i ? i.value : '';").await;
+    type_into("#appt .appt-times .datebox-input", "31.31.31").await;
+    press("#appt .appt-times .datebox-input", "Enter", false).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let stayed = js("return !!document.getElementById('appt');").await == serde_json::Value::Bool(true);
+    let back = js("const i = document.querySelector('#appt .appt-times .datebox-input'); return i ? i.value : '';").await;
+    click_button("#appt .dialog-buttons", text(S::Common_Cancel)).await;
+    wait_js(dialog_gone, Duration::from_secs(3)).await;
+    let saved = js(&format!("return !!{};", block_of("Yanlış tarih"))).await == serde_json::Value::Bool(true);
+    all &= report("enter_on_a_mistyped_date_does_not_save", stayed && back == date && !saved, &format!("stayed {stayed}, {date} → {back}, saved {saved}"));
+
     // The availability with an attendee: the user first, with the event just made.
     press(".ag-tools .btn", "n", true).await;
     wait_js("return !!document.getElementById('appt-subject');", Duration::from_secs(5)).await;
@@ -306,6 +330,17 @@ async fn writing(series_block: &str) -> bool {
     click_button("#appt .dialog-buttons", text(S::Common_Cancel)).await;
     wait_js(dialog_gone, Duration::from_secs(3)).await;
     all &= report("availability_opens_with_you_first", rows, &format!("rows {count}"));
+
+    // A drag the system cancels, or the window losing the focus mid-drag, puts the block back and moves nothing.
+    let start = top_of(&renamed).await;
+    let mut back = Vec::new();
+    for end in ["pointercancel", "blur"] {
+        drag_ending(&renamed, "0", 48.0, Some(end)).await;
+        back.push(wait_js(&format!("const b = {renamed}; return !!b && b.offsetTop === {start} && getComputedStyle(b).transform === 'none';"), Duration::from_secs(3)).await);
+    }
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let still = top_of(&renamed).await;
+    all &= report("a_cancelled_drag_goes_back", back.iter().all(|b| *b) && still == start, &format!("{back:?}, {start} → {still}"));
 
     // Dragged an hour down, by its own write.
     let before = top_of(&renamed).await;

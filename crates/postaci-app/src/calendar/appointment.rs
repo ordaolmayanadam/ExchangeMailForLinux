@@ -127,6 +127,8 @@ struct Availability {
     rows: Option<Vec<AvailabilityRow>>,
     /// "{day} · 07:00–20:00" once read, or why it could not be.
     hint: Option<String>,
+    /// The latest read failed: the rows are an earlier one's.
+    stale: bool,
 }
 
 /// The free/busy choice's name (C# `ShowAsChoice`).
@@ -208,11 +210,11 @@ pub fn AppointmentDialog(
                     }
                 };
                 in_flight.set(false);
-                if saved {
-                    on_close.call(());
-                } else if let Some(error) = c.state().read(|s| s.error_message.clone()) {
-                    // Also on the page behind; said here, where the work is.
-                    form.write().error = Some(error);
+                match saved {
+                    Ok(()) => on_close.call(()),
+                    // Its own error, also on the page behind; said here, where the work is (not one the page had).
+                    Err(Some(error)) => form.write().error = Some(error),
+                    Err(None) => {}
                 }
             });
         }
@@ -265,12 +267,16 @@ pub fn AppointmentDialog(
                         a.rows = Some(availability::rows(&people, day, zone, &me, &names));
                         a.day = Some(day);
                         a.hint = Some(availability::hint(day));
+                        a.stale = false;
                         if into_view {
                             // It opens at the bottom of the form.
                             document::eval("setTimeout(() => document.getElementById('appt-av')?.scrollIntoView({block: 'nearest', behavior: 'smooth'}), 0);");
                         }
                     }
-                    Err(error) => a.hint = Some(fmt(S::Appointment_AvailabilityFailed, &[&error])),
+                    Err(error) => {
+                        a.hint = Some(fmt(S::Appointment_AvailabilityFailed, &[&error]));
+                        a.stale = true;
+                    }
                 }
             });
         }
@@ -368,7 +374,7 @@ pub fn AppointmentDialog(
                                 {a.hint.clone().unwrap_or_else(|| text(S::Appointment_AvailabilityHint).to_owned())} }
                         }
                         if let Some(rows) = a.rows.clone() {
-                            AvailabilityView { rows, band: band.clone() }
+                            AvailabilityView { rows, band: band.clone(), stale: a.stale }
                         }
                     }
 

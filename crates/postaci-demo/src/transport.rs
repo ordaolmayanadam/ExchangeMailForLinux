@@ -569,17 +569,18 @@ impl Server<'_> {
         if let Some(at) = self.mailbox.events.iter().position(|e| e.id == item) {
             self.mailbox.events[at] = self.changed(&self.mailbox.events[at], change);
         } else if let Some(master) = self.series_master(&item) {
-            // The series' new start and end move every occurrence by the same time and give it the new length.
+            // Every occurrence takes the change as a whole; the series' new start and end move each by the same time and
+            // give it the new length.
             let updated = self.changed(&master, change);
             let (shift, length) = (updated.start - master.start, updated.end - updated.start);
             let times = has_times(change);
-            for e in self.mailbox.events.iter_mut().filter(|e| e.series_id == master.series_id) {
-                e.subject = updated.subject.clone();
-                e.location = updated.location.clone();
-                if times {
-                    e.start += shift;
-                    e.end = e.start + length;
-                }
+            let occurrences: Vec<usize> = (0..self.mailbox.events.len()).filter(|&i| self.mailbox.events[i].series_id == master.series_id).collect();
+            for at in occurrences {
+                let e = &self.mailbox.events[at];
+                let (start, end) = (e.start, e.end);
+                let mut next = self.changed(e, change);
+                (next.start, next.end) = if times { (start + shift, start + shift + length) } else { (start, end) };
+                self.mailbox.events[at] = next;
             }
         }
         success("UpdateItem").child(m("Items").child(t("Message").child(item_id(&item))))

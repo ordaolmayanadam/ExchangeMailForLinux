@@ -202,7 +202,7 @@ impl LoginViewModel {
         let mut login = LoginViewModel::new(store, credentials, transports, clock);
         login.can_auto_connect = false;
         if !user.is_empty() {
-            login.credentials.remove_password(&user);
+            let _ = login.credentials.remove_password(&user);
         }
         login.state.update(|s| {
             s.password = SecretString::from("");
@@ -350,7 +350,7 @@ impl LoginViewModel {
                 crate::diagnostics::log("save_password", &e);
             }
         } else {
-            self.credentials.remove_password(&user);
+            let _ = self.credentials.remove_password(&user);
         }
         let preferences = self.preferences.clone().unwrap_or_else(|| Model::new(self.store.load_preferences()));
         let session = MailSession::with_preferences(client, account, preferences, self.clock.clone());
@@ -364,7 +364,7 @@ impl LoginViewModel {
     /// start. A mistyped one leaves the remembered one alone.
     fn forget_if_remembered(&self, user: &str, refused: &SecretString) {
         if self.credentials.get_password(user).is_some_and(|p| p.expose_secret() == refused.expose_secret()) {
-            self.credentials.remove_password(user);
+            let _ = self.credentials.remove_password(user);
         }
     }
 
@@ -417,7 +417,9 @@ mod tests {
         fn save_password(&self, _user: &str, _password: &SecretString) -> Result<(), String> {
             Err("no keyring".into())
         }
-        fn remove_password(&self, _user: &str) {}
+        fn remove_password(&self, _user: &str) -> Result<(), String> {
+            Ok(())
+        }
         fn is_available(&self) -> bool {
             false
         }

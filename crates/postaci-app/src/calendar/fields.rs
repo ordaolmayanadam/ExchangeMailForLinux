@@ -10,7 +10,8 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 /// A date: typed ("14.12.2026", "14 Aralık 2026") or picked from the month under the box, which a click opens and
-/// Esc or a click elsewhere closes. A typed text that is no date goes back to the date it had; an emptied box has none.
+/// Esc or a click elsewhere closes. A typed text that is no date goes back to the date it had (Enter on it does not
+/// reach the dialog's Save); an emptied box has none.
 #[component]
 pub fn DateBox(value: Option<NaiveDate>, label: String, disabled: bool, placeholder: Option<String>, on_change: EventHandler<Option<NaiveDate>>) -> Element {
     let today = Local::now().date_naive();
@@ -19,13 +20,17 @@ pub fn DateBox(value: Option<NaiveDate>, label: String, disabled: bool, placehol
     let mut typed = use_signal(|| Option::<String>::None);
     let start = value.unwrap_or(today);
     let mut shown = use_signal(|| (start.year(), start.month()));
+    // Whether the typed text was taken: one that is no date is dropped, and the box shows its date again.
     let mut commit = move || {
-        let Some(t) = typed.take() else { return };
+        let Some(t) = typed.take() else { return true };
         if t.trim().is_empty() {
             on_change.call(None);
         } else if let Some(day) = parse_day(&t) {
             on_change.call(Some(day));
+        } else {
+            return false;
         }
+        true
     };
     let mut show = move |on: bool| {
         if on {
@@ -44,11 +49,16 @@ pub fn DateBox(value: Option<NaiveDate>, label: String, disabled: bool, placehol
                 spellcheck: "false", autocomplete: "off",
                 oninput: move |e| typed.set(Some(e.value())),
                 onclick: move |_| if !disabled { show(true) },
-                onblur: move |_| commit(),
+                onblur: move |_| {
+                    commit();
+                },
                 onkeydown: move |e: KeyboardEvent| match e.key() {
                     Key::Enter => {
                         e.prevent_default();
-                        commit();
+                        // A text that is no date goes back to the date, and the dialog does not save the old one.
+                        if !commit() {
+                            e.stop_propagation();
+                        }
                         show(false);
                     }
                     Key::Escape if open() => {

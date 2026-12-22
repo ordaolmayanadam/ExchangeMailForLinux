@@ -768,22 +768,19 @@ impl CalendarViewModel {
         }
     }
 
-    /// Creates an event or meeting from the editor (C# `CreateAsync`) and shows its day. False when it failed or
-    /// another write is under way.
-    pub async fn create(&self, appointment: NewAppointment) -> bool {
-        let Some(_acting) = self.begin_action() else { return false };
+    /// Creates an event or meeting from the editor (C# `CreateAsync`) and shows its day. When it did not, the error
+    /// it showed, for the editor to say too; none when another write is under way or the password was refused.
+    pub async fn create(&self, appointment: NewAppointment) -> Result<(), Option<String>> {
+        let Some(_acting) = self.begin_action() else { return Err(None) };
         match self.inner.session.client.create_appointment(&appointment).await {
             Ok(_) => {
                 self.move_to(local(&appointment.start, self.zone()).date()).await;
                 // After reloading, which shows the event count there.
                 let invited = !appointment.required_attendees.is_empty() || !appointment.optional_attendees.is_empty();
                 self.show_status(text(if invited { S::Calendar_MeetingCreated } else { S::Calendar_EventCreated }).to_owned());
-                true
+                Ok(())
             }
-            Err(e) => {
-                self.write_failed("calendar.create", e, S::Calendar_CreateFailed);
-                false
-            }
+            Err(e) => Err(self.write_failed("calendar.create", e, S::Calendar_CreateFailed)),
         }
     }
 
@@ -812,8 +809,9 @@ impl CalendarViewModel {
 
     /// Saves the editor's changes (C# `UpdateAsync`), to the series when `original` is one. Attendees of a meeting
     /// receive the update; what did not change is not written, so the changed occurrences of a series keep their times.
-    pub async fn update(&self, original: &CalendarDetail, changes: NewAppointment, body_changed: bool, attendees_changed: bool, times_changed: bool) -> bool {
-        let Some(_acting) = self.begin_action() else { return false };
+    /// The error as for [`Self::create`].
+    pub async fn update(&self, original: &CalendarDetail, changes: NewAppointment, body_changed: bool, attendees_changed: bool, times_changed: bool) -> Result<(), Option<String>> {
+        let Some(_acting) = self.begin_action() else { return Err(None) };
         let notify = original.event().is_meeting || !changes.required_attendees.is_empty();
         let client = &self.inner.session.client;
         match client.update_appointment(&original.event().item_id, &changes, body_changed, attendees_changed, times_changed, notify).await {
@@ -829,12 +827,9 @@ impl CalendarViewModel {
                     self.load_detail(&id).await;
                 }
                 self.show_status(text(if notify { S::Calendar_MeetingUpdated } else { S::Calendar_EventUpdated }).to_owned());
-                true
+                Ok(())
             }
-            Err(e) => {
-                self.write_failed("calendar.update", e, S::Calendar_UpdateFailed);
-                false
-            }
+            Err(e) => Err(self.write_failed("calendar.update", e, S::Calendar_UpdateFailed)),
         }
     }
 
@@ -902,11 +897,19 @@ impl CalendarViewModel {
     }
 
     /// A write failed: the password question, or the error bar.
-    fn write_failed(&self, operation: &str, e: EwsError, message: S) {
+    /// The error shown for a failed write, if one is (a refused password asks for it again instead).
+    fn write_failed(&self, operation: &str, e: EwsError, message: S) -> Option<String> {
         diagnostics::log(operation, kind(&e));
         match e {
-            EwsError::PasswordRefused => self.password_refused(),
-            _ => self.show_error(fmt(message, &[&describe(&e)])),
+            EwsError::PasswordRefused => {
+                self.password_refused();
+                None
+            }
+            _ => {
+                let error = fmt(message, &[&describe(&e)]);
+                self.show_error(error.clone());
+                Some(error)
+            }
         }
     }
 
@@ -1595,7 +1598,7 @@ mod tests {
             ..NewAppointment::default()
         };
 
-        assert!(vm.update(&original, changes, false, false, false).await);
+        assert_eq!(vm.update(&original, changes, false, false, false).await, Ok(()));
 
         let names = names_in(&server.request("UpdateItem"));
         assert!(names.iter().any(|n| n == "Subject"));
@@ -1615,8 +1618,27 @@ mod tests {
 
         let (first, second) = tokio::join!(vm.create(new.clone()), vm.create(new));
 
-        assert!(first != second);
+        assert!(first.is_ok() != second.is_ok());
         assert_eq!(count(&server, "CreateItem"), 1);
+    }
+
+    #[tokio::test]
+    async fn a_save_gives_only_its_own_error() {
+        let server = FakeEwsServer::new();
+        let vm = opened(&server, &[planning()]).await;
+        let new = NewAppointment { subject: "Kahve".into(), start: at(2026, 12, 17, 9, 0), end: at(2026, 12, 17, 9, 30), ..NewAppointment::default() };
+        // A failed save says its error, the one the page shows.
+        server.on_reply("CreateItem", FakeReply::Status(500, String::new()));
+        let failed = vm.create(new.clone()).await;
+        let shown = vm.state().read(|s| s.error_message.clone());
+        assert!(shown.is_some() && failed == Err(shown.clone()), "{failed:?}");
+
+        // One that cannot start (another write under way) has none of its own: not the page's earlier one.
+        server.on_reply("CreateItem", FakeReply::After(Duration::from_millis(100), Box::new(FakeReply::Status(200, envelope(CREATED)))));
+        server.on("FindItem", &calendar_view(&[planning()]));
+        let (first, second) = tokio::join!(vm.create(new.clone()), vm.create(new));
+        assert_eq!(first, Ok(()));
+        assert_eq!(second, Err(None));
     }
 
     #[tokio::test]

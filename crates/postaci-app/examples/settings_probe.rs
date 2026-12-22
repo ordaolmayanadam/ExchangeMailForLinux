@@ -196,6 +196,17 @@ async fn run() -> bool {
     let said = wait_js(&format!("const s = document.querySelector('#card-Signature .saved'); return !!s && s.textContent.includes({});", q(text(S::Settings_Saved))), Duration::from_secs(5)).await;
     all &= report("the_signature_says_saved", ready && said, "");
 
+    // The meeting hosts typed, then the page left at once (a shortcut, a rail click) without the box losing the focus:
+    // what was typed is kept.
+    section(1, text(S::Nav_Calendar)).await;
+    type_into("#meeting-hosts", "toplanti.example").await;
+    let left = click(&format!(".rail-item[title={}]", q(text(S::Nav_Mail)))).await && wait_js("return !document.querySelector('.settings-page');", Duration::from_secs(5)).await;
+    click(&rail).await;
+    wait_js("return !!document.querySelector('.settings-page');", Duration::from_secs(5)).await;
+    section(1, text(S::Nav_Calendar)).await;
+    let kept = js("const i = document.getElementById('meeting-hosts'); return i ? i.value : '';").await;
+    all &= report("meeting_hosts_are_kept_when_the_page_is_left", left && kept == "toplanti.example", &format!("left {left}, {kept}"));
+
     section(5, text(S::Settings_Application)).await;
     let shortcuts = click("#card-Shortcuts").await && wait_js("return document.querySelectorAll('.shortcut-row').length > 20;", Duration::from_secs(3)).await;
     all &= report("the_shortcut_list_opens", shortcuts, "");
