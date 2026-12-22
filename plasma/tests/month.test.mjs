@@ -42,7 +42,10 @@ test("a week starts where it is told", () => {
     assert.equal(dayKey(weekStart(new Date(2026, 11, 22), 6)), "2026-12-19");
 });
 
-test("a key reads back as its local midnight", () => {
-    assert.equal(fromKey("2026-12-22").getTime(), new Date(2026, 11, 22).getTime());
+test("a day is its noon, which every day has", () => {
+    // Where the clock change skips midnight, Qt puts a day's midnight on the day before (Node does not).
+    assert.equal(fromKey("2026-12-22").getTime(), new Date(2026, 11, 22, 12).getTime());
+    assert.equal(addDays(new Date(2026, 11, 22, 23, 59), 1).getHours(), 12);
+    assert.equal(addMonths(new Date(2026, 11, 22), 1).getHours(), 12);
     assert.equal(key(2026, 1, 5), "2026-01-05");
 });

@@ -129,6 +129,66 @@ test("another month shows what is known of it until it is read again", () => {
     assert.deepEqual(ids(), []);
 });
 
+test("the widget is told that the events are being read", () => {
+    const { source, asked, answer, changes } = setup(false);
+    const absent = changes();
+    source.setPresent(true);
+    assert.ok(changes() > absent, "the app is there");
+    assert.equal(source.state, State.Loading);
+    answer(false);
+    source.refresh();
+    assert.equal(source.state, State.Off, "still, until the app says otherwise");
+    const before = changes();
+    answer(true);
+    assert.deepEqual([source.state, changes() > before], [State.Loading, true]);
+    answer(list("a"));
+    source.refresh(); answer(true);
+    assert.equal(source.state, State.Ready, "read again behind what is shown");
+    assert.equal(asked.length, 1);
+});
+
+test("a day within a month that is known needs no answer of its own", () => {
+    const { source, answer, ids } = setup();
+    answer(true); answer(list("bugün"));
+    source.want([JAN, NOW]);
+    assert.deepEqual(ids(), ["bugün"], "from December's answer");
+    answer(true); answer(null, E + "Offline");
+    assert.deepEqual([source.state, ids()], [State.Offline, ["bugün"]]);
+    source.want([JAN, ["2026-12-23", "2026-12-25"]]);
+    assert.deepEqual(ids(), [], "not of that day");
+});
+
+test("without word of changes the permission is asked often and the events seldom", () => {
+    const { source, asked, answer, ids } = setup();
+    answer(true); answer(list("a"));
+    for (let i = 1; i < 5; i++) {
+        source.poll();
+        assert.equal(asked[0].what, "PanelAllowed");
+        answer(true);
+        assert.equal(asked.length, 0, `poll ${i}`);
+        assert.equal(source.state, State.Ready);
+    }
+    source.poll();
+    answer(true);
+    assert.equal(asked[0].what, "ListEvents", "the fifth");
+    answer(list("b"));
+    source.poll(); answer(false);
+    assert.deepEqual([source.state, ids()], [State.Off, []]);
+    source.poll(); answer(true);
+    assert.equal(asked[0].what, "ListEvents", "allowed again: at once");
+});
+
+test("a poll does not drop the events on their way", () => {
+    const { source, answer, ids } = setup();
+    answer(true); answer(list("a"));
+    source.want([JAN]);
+    source.poll();
+    answer(true);
+    source.poll();
+    answer(list("ocak"));
+    assert.deepEqual([source.state, ids()], [State.Ready, ["ocak"]]);
+});
+
 test("the widget is told of every change", () => {
     const { source, answer, changes } = setup();
     const before = changes();

@@ -148,7 +148,7 @@ panel:   09:41  22 Aralık 2026 Salı  ·  14:00 Planlama
 | Yer | Gösterilen |
 |---|---|
 | Panel | Saat; istenirse saniye ve tarih (yanında ya da altında). Sıradaki toplantı, başlamasına az kala |
-| Açılan pencere, solda | Ay ızgarası: bugün, seçili gün, etkinliği olan günlerde nokta, resmî tatiller, istenirse hafta numaraları; ay ve yıl gezinmesi, "Bugün" |
+| Açılan pencere, solda | Ay ızgarası: bugün, seçili gün, etkinliği olan günlerde nokta, tatiller ve özel günler (Plasma ikisini ayırmaz), istenirse hafta numaraları; ay ve yıl gezinmesi, "Bugün" |
 | Açılan pencere, sağda | Seçili günün etkinlikleri: saat, başlık, yer, durum. Tatiller üstte |
 | Tıklama | Etkinliğe: Postacı o etkinlikte açılır. Güne çift tıklama: Postacı o günde açılır |
 

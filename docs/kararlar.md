@@ -301,5 +301,8 @@ Aşama 4b, 5 ve 6'nın son incelemelerinde ertelenen küçük bulgular, 1.0.0'da
 - **Holidays are not marked as days off:** Plasma's plugin gives world days and days off alike (`isMinor` is false for all in `tr_tr`).
 - **The widget's language is that of its dates:** on a desktop in English with Turkish formats it would show both otherwise.
 - **The widget is in the main RPM and deb**, as a few text files without dependencies, and apart as a `.plasmoid` for the AppImage.
-- **Plasma 6.3 (Debian 13) has no `SignalWatcher`:** there the widget asks again every minute, which the app's own memory of a minute answers.
+- **Plasma 6.3 (Debian 13) has no `SignalWatcher`:** there the widget asks every minute whether the events may still be shown, and reads them every fifth time.
+- **A day is its noon, not its midnight:** where the clock change skips midnight (Cairo), Qt's JavaScript puts that midnight on the day before, and a loop over an event's days never ended, in plasmashell's own thread. Node does it otherwise, so this is tested in Qt; the loop has a bound too.
+- **The main window is told from those for writing by its title:** they share the app's id.
+- **Months passed quickly are not asked for:** the widget waits a quarter of a second on a month before asking.
 - **The values from the bus are read through `String()`:** Plasma's QML wraps them in types of its own.

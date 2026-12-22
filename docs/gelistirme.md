@@ -653,11 +653,12 @@ Tasarım: `docs/superpowers/specs/2026-12-22-asama-9-takvim-paylasimi-design.md`
 
 | Adım | Sonuç |
 |---|---|
-| Mantık (Node), Europe/Istanbul ve America/New_York | geçti, 26/26 |
-| `window.sh` üç koşu: etkinlikler, düz metin, `Changed`, fare ve klavye, izin kapalı, oturum yok, Exchange'e ulaşılamıyor, bozuk yanıt, Postacı kapanıp açılıyor, ayar sayfaları | geçti, 18/18 |
-| `window.sh` demo'ya karşı üç koşu: etkinlikler gelir, özel etkinliğin başlığı yok, tıklama pencereyi öne getirir | geçti, 5/5 |
+| Mantık (Node), Europe/Istanbul ve America/New_York | geçti, 31/31 |
+| `window.sh` üç koşu: etkinlikler, düz metin, `Changed`, fare ve klavye, izin kapalı, oturum yok, Exchange'e ulaşılamıyor, bozuk yanıt, Postacı kapanıp açılıyor, ayar sayfaları; ayrıca Africa/Cairo'da (saat değişimi gece yarısını atlar) ve yerel saat 23.53'te | geçti, 24/24 |
+| `window.sh` demo'ya karşı üç koşu: etkinlikler gelir, özel etkinliğin başlığı yok, tıklama, açık bir yazma penceresi varken de ana pencereyi öne getirir | geçti, 6/6 |
 | `desktop_probe` üç koşu: `a_click_in_the_panel_opens_the_event` | geçti, 24/24 |
-| Actions: Plasma'da Fedora 44, 45 ve Debian 13 | bekliyor |
+| Actions (2026-12-22, incelemeden önceki ağaç): kurulu paketle gerçek Plasma'da Fedora 44, 45 ve Debian 13 | geçti |
+| Actions: incelemeden sonraki ağaç | bekliyor |
 
 ### Aşama 9b kullanıcı denetimi
 

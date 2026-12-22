@@ -129,7 +129,8 @@ FocusScope {
                             view.forceActiveFocus();
                             view.go(day.date);
                         }
-                        onDoubleClicked: root.showDay(day.key)
+                        // The first click may have turned the month: this cell then stands for another day.
+                        onDoubleClicked: root.showDay(Month.dayKey(root.selected))
                     }
                 }
             }

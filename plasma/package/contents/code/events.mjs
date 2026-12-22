@@ -1,6 +1,6 @@
 // The app's answer (ListEvents) as the widget shows it. Titles and places were written by other people: they are only
 // ever drawn as plain text.
-import { addDays, dayKey } from "./month.mjs";
+import { addDays, dayKey, fromKey } from "./month.mjs";
 
 /** The events of an answer, without the cancelled and declined ones; null when it is no answer. */
 export function parse(text) {
@@ -27,17 +27,33 @@ function read(e) {
     };
 }
 
-const midnight = date => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+/** The most days an event is put on, for one without bounds. */
+const MOST = 400;
 
-/** The events of each day, by its key; with `from` and `to`, only of the days from the one up to the other. */
+/** The last day an event is on. Its end is not part of it: one that ends at midnight is not on the next day. */
+function lastKey(e) {
+    return dayKey(e.end > e.start ? new Date(e.end.getTime() - 1) : e.start);
+}
+
+/** Whether an event is on a day of `[from, to)`. */
+export function within(e, from, to) {
+    return dayKey(e.start) < to && lastKey(e) >= from;
+}
+
+/** Whether an event began before a day it is on, and goes on after it. */
+export function part(e, key) {
+    return { before: dayKey(e.start) < key, after: lastKey(e) > key };
+}
+
+/** The events of each day, by its key; with `from` and `to` (keys), only of the days from the one up to the other. */
 export function byDay(events, from, to) {
     const days = {};
     for (const e of events) {
-        let day = midnight(e.start);
-        if (from && day < from) day = midnight(from);
-        // The end is not part of it, but one without a length still has its day.
-        for (; (day < e.end || dayKey(day) === dayKey(e.start)) && !(to && day >= to); day = addDays(day, 1)) {
+        const last = lastKey(e);
+        let day = from && dayKey(e.start) < from ? fromKey(from) : e.start;
+        for (let i = 0; i < MOST; i++, day = addDays(day, 1)) {
             const key = dayKey(day);
+            if (key > last || (to && key >= to)) break;
             if (!days[key]) days[key] = [];
             days[key].push(e);
         }

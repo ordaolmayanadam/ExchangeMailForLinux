@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { byDay, next, parse } from "../package/contents/code/events.mjs";
+import { byDay, next, parse, part } from "../package/contents/code/events.mjs";
 
 const iso = (y, m, d, h = 0, min = 0) => new Date(y, m - 1, d, h, min).toISOString();
 const event = (id, start, end, more = {}) => ({
@@ -50,8 +50,16 @@ test("a broken event is left out alone, a broken answer is none", () => {
 
 test("a years long event does not fill the memory", () => {
     const long = read(event("uzun", iso(1999, 1, 1), iso(2099, 1, 1)));
-    const shown = byDay(long, new Date(2026, 11, 1), new Date(2026, 11, 4));
+    const shown = byDay(long, "2026-12-01", "2026-12-04");
     assert.deepEqual(Object.keys(shown), ["2026-12-01", "2026-12-02", "2026-12-03"]);
+});
+
+test("an event over days says which part of it a day has", () => {
+    const [e] = read(event("g", iso(2026, 12, 22, 14), iso(2026, 12, 24, 10)));
+    assert.deepEqual(["2026-12-22", "2026-12-23", "2026-12-24"].map(k => part(e, k)), [
+        { before: false, after: true }, { before: true, after: true }, { before: true, after: false }]);
+    const [night] = read(event("gece", iso(2026, 12, 22, 22), iso(2026, 12, 23)));
+    assert.deepEqual(part(night, "2026-12-22"), { before: false, after: false }, "it ends with the day");
 });
 
 test("the next meeting is the first that starts within the time, not one that runs", () => {

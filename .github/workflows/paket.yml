@@ -191,13 +191,13 @@ jobs:
         include:
           - image: registry.fedoraproject.org/fedora:44
             paket: rpm-fc44
-            kur: dnf install -y --setopt=install_weak_deps=False ./paket/postaci-*.rpm plasma-workspace python3-gobject xorg-x11-server-Xvfb dbus-daemon dejavu-sans-fonts
+            kur: dnf install -y --setopt=install_weak_deps=False ./paket/postaci-*.rpm plasma-workspace python3-gobject xorg-x11-server-Xvfb dbus-daemon dejavu-sans-fonts tzdata
           - image: registry.fedoraproject.org/fedora:45
             paket: rpm-fc45
-            kur: dnf install -y --setopt=install_weak_deps=False ./paket/postaci-*.rpm plasma-workspace python3-gobject xorg-x11-server-Xvfb dbus-daemon dejavu-sans-fonts
+            kur: dnf install -y --setopt=install_weak_deps=False ./paket/postaci-*.rpm plasma-workspace python3-gobject xorg-x11-server-Xvfb dbus-daemon dejavu-sans-fonts tzdata
           - image: debian:13
             paket: deb
-            kur: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ./paket/postaci_*.deb plasma-workspace python3-gi gir1.2-glib-2.0 qml6-module-qttest xvfb dbus fonts-dejavu-core
+            kur: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ./paket/postaci_*.deb plasma-workspace python3-gi gir1.2-glib-2.0 qml6-module-qttest xvfb dbus fonts-dejavu-core tzdata
     container: ${{ matrix.image }}
     steps:
       - uses: actions/checkout@v5

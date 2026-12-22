@@ -20,7 +20,7 @@ XML = f"""<node><interface name="{CALENDAR}">
 <interface name="io.github.ordaolmayanadam.Test1"><method name="Set"><arg type="s" direction="in"/></method><method name="Asked"><arg type="s" direction="out"/></method>
 <method name="Leave"/><method name="Return"/></interface></node>"""
 
-mode, asked, owner = "on", [], 0
+mode, asked, waiting, owner = "on", [], [], 0
 
 
 def events():
@@ -61,12 +61,15 @@ def call(connection, sender, path, interface, method, args, answer):
             owner = Gio.bus_own_name_on_connection(connection, name, Gio.BusNameOwnerFlags.NONE, None, None)
         else:
             mode = args[0]
+            waiting.clear()
             connection.emit_signal(None, PATH, CALENDAR, "Changed", None)
         answer.return_value(None)
         return
     asked.append([method, *args])
     if method != "ListEvents":
         answer.return_value(None)
+    elif mode == "slow":
+        waiting.append(answer)  # until the next Set
     elif mode in ("SignedOut", "Offline", "Disabled"):
         answer.return_dbus_error(f"io.github.ordaolmayanadam.Postaci.Error.{mode}", mode)
     else:

@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.components as PlasmaComponents
 import org.kde.plasma.extras as PlasmaExtras
+import "../code/events.mjs" as Events
 import "../code/month.mjs" as Month
 import "../code/source.mjs" as Source
 
@@ -21,9 +22,9 @@ ColumnLayout {
     /** The hours of an event on this day. */
     function hours(e) {
         if (e.allDay) return root.t.allDay;
-        const day = Month.fromKey(key), tomorrow = Month.addDays(day, 1);
-        if (e.start < day && e.end >= tomorrow) return root.t.continues;
-        return (e.start < day ? "…" : root.time(e.start)) + " – " + (e.end > tomorrow ? "…" : root.time(e.end));
+        const part = Events.part(e, key);
+        if (part.before && part.after) return root.t.continues;
+        return (part.before ? "…" : root.time(e.start)) + " – " + (part.after ? "…" : root.time(e.end));
     }
 
     spacing: Kirigami.Units.smallSpacing

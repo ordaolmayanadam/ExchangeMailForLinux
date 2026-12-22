@@ -28,7 +28,7 @@ PlasmoidItem {
     property var source: null
     property string sourceState: Source.State.Absent
     property var events: []
-    readonly property var eventsByDay: Events.byDay(events, days[0].date, Month.addDays(days[41].date, 1))
+    readonly property var eventsByDay: Events.byDay(events, days[0].key, Month.dayKey(Month.addDays(days[41].date, 1)))
     readonly property var nextMeeting: cfg.nextMeeting === 2 ? null : Events.next(events, now, cfg.nextMinutes)
 
     readonly property string timeFormat: Clock.timeFormat(cfg.hours, false, Qt.locale().timeFormat(Locale.ShortFormat))
@@ -60,20 +60,25 @@ PlasmoidItem {
     ]
 
     onExpandedChanged: isExpanded => {
-        if (!isExpanded || !source) return;
-        selected = Month.fromKey(todayKey);
-        source.refresh();
+        selected = Month.fromKey(todayKey); // closed too: the clock looks at this month
+        if (isExpanded && source) source.refresh();
     }
     onTodayKeyChanged: selected = Month.fromKey(todayKey)
-    onDaysChanged: want()
+    onDaysChanged: passing.restart()
+
+    /** Months passed quickly are not asked for one by one. */
+    Timer {
+        id: passing
+        interval: 250
+        onTriggered: root.want()
+    }
 
     /** Today and tomorrow are always wanted, for the next meeting, also while another month is looked at. */
     function want() {
         if (!source) return;
-        const today = Month.fromKey(todayKey);
-        const ranges = [[days[0].key, Month.dayKey(Month.addDays(days[41].date, 1))]];
-        if (today < days[0].date || Month.addDays(today, 2) > Month.addDays(days[41].date, 1))
-            ranges.push([todayKey, Month.dayKey(Month.addDays(today, 2))]);
+        const month = [days[0].key, Month.dayKey(Month.addDays(days[41].date, 1))];
+        const near = [todayKey, Month.dayKey(Month.addDays(Month.fromKey(todayKey), 2))];
+        const ranges = near[0] >= month[0] && near[1] <= month[1] ? [month] : [month, near];
         source.want(ranges);
     }
 
@@ -128,13 +133,14 @@ PlasmoidItem {
         onRegisteredChanged: if (root.source) root.source.setPresent(registered)
     }
 
-    // Plasma 6.3 has no type for a signal: there the app is asked again every minute.
+    // Plasma 6.3 has no type for a signal: there the source asks by itself (`poll`).
     property QtObject changes: null
     Timer {
+        id: poller
         interval: 60000
         repeat: true
         running: watcher.registered && root.changes === null
-        onTriggered: root.source.refresh()
+        onTriggered: root.source.poll()
     }
     Item {
         id: holder

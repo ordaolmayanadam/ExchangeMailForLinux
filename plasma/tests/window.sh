@@ -21,14 +21,23 @@ sed "s#@SHOTS@#$shots#; s#@APP@#${POSTACI:+app}#" "$here/Probe.qml" > "$ui/ui/Pr
 sed -i '$ s/^}$/    Loader { source: "Probe.qml" }\n}/' "$ui/ui/main.qml"
 
 cp "$here/Windows.qml" "$ui/ui/"
-if [ -n "${POSTACI:-}" ]; then
-    "$POSTACI" --demo > "$work/app.out" 2>&1 & fake=$!
-    sleep 3
-else
-    python3 "$here/fake.py" "$name" & fake=$!
-fi
-trap 'kill $fake 2>/dev/null || true' EXIT
+trap 'kill ${fake:-} ${other:-} 2>/dev/null || true' EXIT
+[ -n "${POSTACI:-}" ] || { python3 "$here/fake.py" "$name" & fake=$!; }
 timeout 45 plasmawindowed "$id" > "$work/out" 2>&1 & window=$!
+if [ -n "${POSTACI:-}" ]; then
+    # As in a panel, the widget is there first. A window for writing comes before the main one, with the same id.
+    timeout 60 python3 -c '
+import sys
+sys.argv[0] = "io.github.ordaolmayanadam.Postaci"
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk
+Gtk.Window(title="Yeni ileti", default_width=300, default_height=200).show_all()
+Gtk.main()' > "$work/other.out" 2>&1 & other=$!
+    sleep 2
+    kill -0 $other || { echo "the other window did not open" >&2; cat "$work/other.out" >&2; exit 1; }
+    "$POSTACI" --demo > "$work/app.out" 2>&1 & fake=$!
+fi
 for _ in $(seq 400); do
     grep -q 'SINAMA bitti' "$work/out" 2>/dev/null && break
     kill -0 $window 2>/dev/null || break
