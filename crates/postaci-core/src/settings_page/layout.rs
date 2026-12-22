@@ -1,5 +1,5 @@
 //! The page's sections and their cards, in the order of the Windows `SettingsPage.xaml`, with the Linux cards where
-//! the design puts them (Görünüm: Saydam paneller and Pencere başlığı after Renk seti; Uygulama: Oturum açılışında
+//! the design puts them (Görünüm: Saydam paneller and Pencere başlığı after Renk seti; Takvim: the local agents' access last; Uygulama: Oturum açılışında
 //! başlat only with a start-at-login service).
 
 use crate::strings::{text, S};
@@ -82,6 +82,8 @@ pub enum CardId {
     Signature,
     Reminders,
     MeetingHosts,
+    Agents,
+    AgentCommand,
     SendAutoReplies,
     OnlyDuringRange,
     AutoReplyRange,
@@ -212,6 +214,7 @@ pub fn section(s: Section, linux: LinuxCards) -> Vec<Entry> {
         Section::Calendar => vec![
             K(card(C::Reminders, S::Settings_Reminders, Some(S::Settings_RemindersHint), "clock")),
             K(kind(card(C::MeetingHosts, S::Settings_MeetingHosts, Some(S::Settings_MeetingHostsHint), "video"), CardKind::Vertical)),
+            K(expander(C::Agents, S::Settings_LinuxAgents, Some(S::Settings_LinuxAgentsHint), "plug", vec![inner(C::AgentCommand, None, None)])),
         ],
         Section::AutoReplies => vec![
             K(card(C::SendAutoReplies, S::Settings_SendAutoReplies, None, "reply")),

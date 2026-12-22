@@ -1433,6 +1433,21 @@ mod tests {
         }
 
         #[tokio::test]
+        async fn agents_are_off_until_turned_on_and_the_command_shows_with_the_switch() {
+            // The page is drawn with the demo's preferences, where it is on.
+            let with = |on: bool| render_with(props_with(None, Arc::new(MemoryCredentialStore::default()), move |p| p.share_calendar_agents = on), Some(Section::Calendar));
+            let html = with(false);
+            let agents = card(&html, CardId::Agents);
+            assert!(agents.contains(text(S::Settings_LinuxAgents)) && agents.contains("aria-checked=\"false\""), "{agents}");
+            assert!(agents.contains(text(S::Settings_LinuxAgentsHint)), "where what they read goes is said before turning it on");
+            assert!(!html.contains("claude mcp add"));
+            let on = with(true);
+            assert!(card(&on, CardId::Agents).contains("aria-checked=\"true\""));
+            let command = card(&on, CardId::AgentCommand);
+            assert!(command.contains("claude mcp add --scope user postaci -- ") && command.contains(text(S::Common_LinuxCopy)), "{command}");
+        }
+
+        #[tokio::test]
         async fn start_at_login_shows_with_a_service_and_not_in_the_demo() {
             // The demo has no service: no card.
             let html = render(Some(Section::Application));

@@ -100,7 +100,7 @@ fn every_card_of_the_xaml_is_in_its_section() {
             t(S::Settings_Signature),
         ]
     );
-    assert_eq!(headers(Section::Calendar), vec![t(S::Settings_Reminders), t(S::Settings_MeetingHosts)]);
+    assert_eq!(headers(Section::Calendar), vec![t(S::Settings_Reminders), t(S::Settings_MeetingHosts), t(S::Settings_LinuxAgents), "  [AgentCommand]".into()]);
     assert_eq!(
         headers(Section::AutoReplies),
         vec![
@@ -235,4 +235,15 @@ fn the_shortcut_list_is_the_windows_one() {
     let conversation = &groups[1].items[11];
     assert_eq!(conversation.separator, Some("/"));
     assert_eq!(groups[0].items[0].separator, None);
+}
+
+#[test]
+fn the_agents_card_is_found_and_the_privacy_note_does_not_contradict_it() {
+    use crate::strings::{text_in, Lang};
+    let found = search("ajan", LINUX, ACCOUNT);
+    assert_eq!((found[0].card, found[0].path.as_str()), (CardId::Agents, "Takvim"));
+    for lang in [Lang::Tr, Lang::En] {
+        let note = text_in(S::Settings_PrivacyNote, lang);
+        assert!(note.contains(if lang == Lang::Tr { "ajanlar" } else { "agents" }), "{note}");
+    }
 }

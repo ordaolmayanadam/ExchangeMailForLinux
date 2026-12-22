@@ -10,6 +10,7 @@ pub fn control(id: CardId, label: &str, ctx: &Ctx) -> Option<Element> {
         CardId::QuietRange => super::mail::quiet_range(label, ctx),
         CardId::Signature => rsx! { super::mail::SignatureEditor { settings: ctx.settings.clone() } },
         CardId::MeetingHosts => super::calendar::meeting_hosts(ctx),
+        CardId::AgentCommand => rsx! { super::calendar::AgentCommand {} },
         CardId::Password => return super::account::password(ctx),
         CardId::Server => super::account::server(ctx),
         CardId::SendAutoReplies | CardId::OnlyDuringRange | CardId::ReplyExternal => return super::auto_replies::switch(id, label, ctx),
@@ -77,5 +78,8 @@ pub fn section_bottom(section: Section, ctx: &Ctx) -> Element {
 
 /// An expander that opens with its switch; None: opened by a click.
 pub fn opened_by_switch(id: CardId, ctx: &Ctx) -> Option<bool> {
+    if id == CardId::Agents {
+        return Some(ctx.prefs.share_calendar_agents);
+    }
     super::auto_replies::opened_by_switch(id, ctx)
 }
