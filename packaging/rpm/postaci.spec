@@ -48,6 +48,10 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xm
 %{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
 
 %changelog
+* Tue Dec 22 2026 ordaolmayanadam - 1.1.0-1
+- Local AI agents can read the calendar through "postaci mcp" when it is allowed
+  in Settings (off by default, read only, private events only as busy time).
+
 * Tue Dec 22 2026 ordaolmayanadam - 1.0.4-1
 - A meeting server alone in an event's location brings the Join button; snoozing
   and dismissing a reminder are sent to Exchange with the event's current version;

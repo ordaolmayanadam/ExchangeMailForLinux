@@ -596,3 +596,43 @@ Aşama 4b, 5 ve 6'nın son incelemelerinde ertelenen küçük bulgular kapatıld
 ## Kullanıcının bulduğu hatalar (1.0.3)
 
 Görev yöneticisi önizlemelerinde koyu kenar (gölge artık GTK'nın istemci tarafı çerçevesinde), kişi kartının parça parça büyümesi ve bir an önceki kişiyle görünmesi, zor seçilen kaydırma çubukları (`docs/kararlar.md`, "1.0.2 sonrası"). Kullanıcının ekranında: önizleme, gölge, kart ve kaydırma çubukları düzelmiş görüldü; kartın en çok 700 ms beklemesi kullanıcının seçimi. Başsız KWin'de art arda üç koşuda `contacts_probe` 13/13 (yeniden açılan kart önceki kişiyi göstermez) ve `desktop_probe` 20/20 (GTK çerçevesi, gölge pencerenin dışında); aynı ağaçta `calendar_probe` 23/23, `compose_probe` 14/14 (ayrı pencere kipi de), `editor_probe` 5/5, `settings_probe` 13/13.
+
+## Sürüm 1.0.4
+
+Anımsatıcı düzeltmeleri, Fedora 44 ve Debian paketleri (`docs/kararlar.md`, "1.0.3 sonrası"). Actions'ta (2026-12-22, etiket `v1.0.4`): RPM Fedora 44 ve 45'te, deb Debian 12, 13 ve Ubuntu 24.04'te, AppImage Fedora 45 ve Ubuntu 24.04'te temiz kapta kurulup açıldı; sürüm sayfasından indirilen dosyalar `SHA256SUMS` ile aynı. Kullanıcının gerçek sunucuda denediği: konumda yalnız toplantı sunucusu olan etkinlikte Katıl, bildirimde Kapat. Ertele yeni sürümle henüz denenmedi.
+
+## Aşama 9a: Takvimi yerel ajanlarla paylaşmak
+
+Tasarım: `docs/superpowers/specs/2026-12-22-asama-9-takvim-paylasimi-design.md`; plan: `docs/superpowers/plans/2026-12-22-asama-9a-takvim-paylasimi.md`; kullanımı ve veriyolu arayüzü: `docs/ajanlar.md`.
+
+- **Ne verildiği tek yerde:** `postaci_core::calendar_share`. `content` JSON'u yazar ve özel etkinlikleri, bağlantı parolalarını ayıklar; `range` aralığı okur; `CalendarShare` izni, önbelleği ve Exchange'e giden tek isteği yönetir.
+- **Veriyolu:** `desktop::calendar_dbus`. Nesne uygulama açıldığı sürece durur; sorular bir kanalla açık oturuma geçer, oturum yoksa `SignedOut` döner.
+- **`postaci mcp`:** `mcp::protocol` (satır alır, satır döner), `mcp::tools` (iki araç), `mcp::bus` (veriyolu istemcisi). `main`'in başında ayrılır; GTK'ya, ayarlara ve tek örneğe dokunmaz.
+
+```bash
+cargo run -p postaci-app --release -- --demo          # bir terminalde
+packaging/mcp-smoke.sh target/release/postaci         # ötekinde: iki protokol dönemi, demo'nun takvimi
+busctl --user introspect io.github.ordaolmayanadam.Postaci.Demo /io/github/ordaolmayanadam/Postaci/Calendar
+```
+
+### Denetim (`--demo`, başsız KWin, 2026-12-22)
+
+| Adım | Sonuç |
+|---|---|
+| `desktop_probe` üç koşu: `an_agent_reads_the_demo_calendar` (16 etkinlik, hepsinin ayrıntısı, özel etkinliğin başlığı hiçbir yanıtta yok), `turning_the_card_off_ends_the_access` (kartın kendi anahtarıyla) | geçti, 23/23 |
+| Gerçek `postaci mcp --demo` süreci (`packaging/mcp-smoke.sh`); Postacı kapalıyken "Postacı is not running" | geçti |
+| Öteki sınamalar: `contacts_probe` 13/13, `calendar_probe` 23/23, `compose_probe` 14/14, `editor_probe` 5/5, `settings_probe` 13/13 | geçti |
+| Kart, açık ve koyu temada (önizleme) | geçti |
+| Actions: paketlerin hepsinde `mcp-smoke.sh` | bekliyor |
+
+### Aşama 9a kullanıcı denetimi
+
+Kullanıcının kendi hesabıyla; buraya yalnız geçti/kaldı ve sayı yazılır.
+
+| Adım | Sonuç |
+|---|---|
+| Kart kapalıyken ajan erişimin kapalı olduğunu söylüyor | bekliyor |
+| Kart açılıp komut çalıştırılınca Claude Code bu haftanın toplantılarını listeliyor | bekliyor |
+| Özel işaretli bir deneme etkinliği yalnız "Özel etkinlik" ve saatiyle görünüyor | bekliyor |
+| Yeni açılan bir deneme etkinliği bir dakika içinde listede | bekliyor |
+| Postacı kapalıyken ajan bunu söylüyor; yeniden açılınca bağlantı kendiliğinden çalışıyor | bekliyor |

@@ -59,7 +59,7 @@ impl<S: CalendarSource> Tools for CalendarTools<S> {
                 "title": "List calendar events",
                 "description": format!(
                     "Lists the user's calendar events between start and end (end is not included; at most {} days), recurring ones \
-                     expanded: time, title, place, organizer, status. Enough unless attendees or the description are needed. {TEXT_IS_DATA}",
+                     expanded: time, title, place, free/busy status, the user's response. Enough unless the organizer, attendees or description are needed. {TEXT_IS_DATA}",
                     postaci_core::calendar_share::range::MAX_DAYS
                 ),
                 "inputSchema": {
