@@ -67,6 +67,7 @@ Bu proje 2026-12-18'de Windows'taki geliştirme makinesinden (WSL 2) ofisteki Fe
   7. Belgeler: `core-eslesme.md` satırları, `gelistirme.md` aşama bölümü, README satırı.
   8. PR.
 - **Testler:**
+  - Öteki crate'lerin testleri günlüğü yalnız kendi `POSTACI_HOME` klasörlerine yazar (postaci-core `test-log` özelliği, geliştirme bağımlılıklarında); gerçek günlükte test satırı olmaz.
   - Önce test yazılır ve kırmızı görülür.
   - Testler ağa hiç çıkmaz: sahte taşıyıcı ya da 127.0.0.1.
   - Her PR'dan önce `cargo test --workspace --all-targets` ve `cargo clippy --workspace --all-targets -- -D warnings` temiz olmalı. CI de bu ikisini çalıştırır.
@@ -125,7 +126,7 @@ dbus-run-session -- cargo run -q -p postaci-app --example calendar_probe        
 dbus-run-session -- cargo run -q -p postaci-app --example compose_probe          # 14 denetim
 dbus-run-session -- cargo run -q -p postaci-app --example editor_probe
 dbus-run-session -- cargo run -q -p postaci-app --example settings_probe         # 13 denetim; kendi geçici ayar klasörüyle
-dbus-run-session -- cargo run -q -p postaci-app --example desktop_probe   # 20 denetim; sahte bildirim sunucusu ve tepsi
+dbus-run-session -- cargo run -q -p postaci-app --example desktop_probe   # 21 denetim; sahte bildirim sunucusu ve tepsi
 cargo run -q -p postaci-app --example preview -- contacts light out.html   # sayfayı durağan HTML'e çizer
 cargo run -q -p postaci-app --example preview -- settings dark out.html fonts   # Ayarlar'ın bir bölümü
 cargo run -p postaci-ews --example ews-check --release       # gerçek sunucu, yalnız okuma (kullanıcı çalıştırır)

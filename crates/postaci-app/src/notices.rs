@@ -89,6 +89,11 @@ pub struct NoticeSession {
 /// them) can take their notices off the screen.
 static OPEN: std::sync::Mutex<Vec<(u64, NotificationCenter)>> = std::sync::Mutex::new(Vec::new());
 
+/// How many sessions' notifications run now: one while signed in.
+pub fn open_sessions() -> usize {
+    OPEN.lock().unwrap_or_else(|e| e.into_inner()).len()
+}
+
 /// Takes every session's notices off the screen (before the process ends: a reminder left there would come back
 /// from the next start a second time).
 pub async fn close_open_notices() {
@@ -159,7 +164,13 @@ impl NoticeSession {
         }));
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let number = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        OPEN.lock().unwrap_or_else(|e| e.into_inner()).push((number, center.clone()));
+        let open = {
+            let mut open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
+            open.push((number, center.clone()));
+            open.len()
+        };
+        // How many run now: one while signed in (each would ask Exchange the same and tell the same new mail).
+        postaci_core::diagnostics::log("Notice session started", &format!("{open} open"));
         (NoticeSession { center, reminders, tasks, number }, received)
     }
 
@@ -175,7 +186,12 @@ impl NoticeSession {
 
 impl Drop for NoticeSession {
     fn drop(&mut self) {
-        OPEN.lock().unwrap_or_else(|e| e.into_inner()).retain(|(n, _)| *n != self.number);
+        let open = {
+            let mut open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
+            open.retain(|(n, _)| *n != self.number);
+            open.len()
+        };
+        postaci_core::diagnostics::log("Notice session stopped", &format!("{open} open"));
         for task in &self.tasks {
             task.abort();
         }

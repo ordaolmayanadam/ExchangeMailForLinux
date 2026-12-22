@@ -472,5 +472,9 @@ async fn run() -> bool {
     let again = desk().sent.lock().unwrap().iter().skip(before).any(|s| s.title.starts_with(&title));
     all &= report("the_tray_notice_comes_once", !again, "");
 
+    // One session's notifications, however the window was closed, shown and clicked: more would each ask Exchange
+    // the same, and each tell the same new mail.
+    let sessions = postaci_app::notices::open_sessions();
+    all &= report("one_notice_session_runs", sessions == 1, &format!("{sessions}"));
     all
 }

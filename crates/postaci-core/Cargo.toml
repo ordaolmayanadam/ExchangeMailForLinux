@@ -22,3 +22,8 @@ url = "2.5.9"
 [dev-dependencies]
 postaci-ews = { path = "../postaci-ews", features = ["fake"] }
 tokio = { version = "1.54.1", features = ["sync", "time", "rt", "macros", "test-util"] }
+
+[features]
+# For the other crates' tests (their dev-dependencies): the diagnostics log is written only into a folder of their own
+# (POSTACI_HOME, as the window probes set), never into the user's.
+test-log = []

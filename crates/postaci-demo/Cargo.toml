@@ -18,4 +18,5 @@ tokio = { version = "1.54.1", features = ["sync", "time", "rt", "macros"] }
 url = "2.5.9"
 
 [dev-dependencies]
+postaci-core = { path = "../postaci-core", features = ["test-log"] }
 tokio = { version = "1.54.1", features = ["sync", "time", "rt", "macros", "test-util"] }

@@ -7,11 +7,14 @@ use postaci_ews::{InputProblem, Unreachable};
 /// The text for an error, in the interface language.
 /// The error's kind for the diagnostics log ("Unreachable", "Server"): never its text, which may name mail.
 /// A server error also names the EWS response code ("Server ErrorInvalidAttachmentId"), a fixed name; a code that is
-/// not one (anything but letters and digits) is left out.
+/// not one (anything but letters and digits) is left out. An answer that was not EWS's names its HTTP status.
 pub fn kind(e: &EwsError) -> String {
     match e.response_code().filter(|c| !c.is_empty() && c.len() <= 64 && c.chars().all(|ch| ch.is_ascii_alphanumeric())) {
         Some(code) => format!("Server {code}"),
-        None => simple_kind(e).to_owned(),
+        None => match e {
+            EwsError::UnexpectedResponse { status } => format!("UnexpectedResponse({status})"),
+            _ => simple_kind(e).to_owned(),
+        },
     }
 }
 
@@ -103,6 +106,11 @@ mod tests {
         assert_eq!(kind(&server(Some("Ayşe <a@b> eki"))), "Server", "only a code's letters and digits");
         assert_eq!(kind(&server(Some(&"E".repeat(65)))), "Server");
         assert_eq!(kind(&EwsError::PasswordRefused), "PasswordRefused");
+    }
+
+    #[test]
+    fn the_log_names_an_unexpected_answers_http_status() {
+        assert_eq!(kind(&EwsError::UnexpectedResponse { status: 401 }), "UnexpectedResponse(401)");
     }
 
     #[test]
