@@ -37,13 +37,13 @@ crates/postaci-app/   Dioxus masaüstü arayüzü; `postaci` programı
 spike/                Aşama 0 denemesi (atılabilir, ayrı çalışma alanı)
 docs/                 Geliştirme ortamı, C#–Rust eşleşme tablosu, tasarım ve planlar
 mockups/              Buzul görünüm taslakları
-packaging/            Masaüstü kaydı, AppStream kaydı, RPM tarifi, AppImage betikleri
+packaging/            Masaüstü kaydı, AppStream kaydı, RPM ve deb tarifleri, AppImage betikleri
 tools/                Fedora kurulumu, metin ve simge üreteçleri
 ```
 
 ## Kurulum
 
-Fedora için RPM, diğer dağıtımlar için AppImage; ikisi de GitHub'daki sürüm sayfasında. Kurulum, doğrulama ve kaynaktan derleme: [docs/kurulum.md](docs/kurulum.md).
+Fedora 44 ve 45 için RPM, Debian 12, 13 ve Ubuntu 24.04 için deb, diğer dağıtımlar için AppImage; hepsi GitHub'daki sürüm sayfasında. Kurulum, doğrulama ve kaynaktan derleme: [docs/kurulum.md](docs/kurulum.md).
 
 ## Geliştirme
 

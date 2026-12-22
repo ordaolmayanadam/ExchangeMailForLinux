@@ -523,7 +523,7 @@ Kullanıcı uygulamayı kendi parolasıyla açar (`cargo run -p postaci-app --re
 
 ## Aşama 8: Paketleme
 
-Postacı'nın iki paketi var; ikisini de GitHub Actions derler (`.github/workflows/paket.yml`). Ayrıntılı kurulum `docs/kurulum.md`'de.
+Postacı'nın üç tür paketi var (RPM, deb, AppImage); hepsini GitHub Actions derler (`.github/workflows/paket.yml`). Ayrıntılı kurulum `docs/kurulum.md`'de.
 
 - **Sürüm ve kimlik:** sürüm 1.0.0, çalışma alanının `[workspace.package]` alanında; `postaci --version` yazar. Uygulama kimliği `io.github.ordaolmayanadam.Postaci` (`postaci_core::app_info::APP_ID`).
   - Bu kimlik her yerde aynı: Wayland app_id, D-Bus adı, masaüstü kaydının adı, bildirimlerin `desktop-entry` ipucu, rozetin `application://` adresi, oturum açılışı dosyası.
@@ -537,7 +537,12 @@ Postacı'nın iki paketi var; ikisini de GitHub Actions derler (`.github/workflo
   - Programı derler, `postaci.spec` ile önceden derlenmiş ikiliyi paketler.
   - `%check` masaüstü ve AppStream kayıtlarını doğrular.
   - Bağımlılıklar ikiliden çıkar (WebKitGTK 4.1, GTK3, libsoup3, OpenSSL, libxdo).
-  - Fedora 45 kabında derlenir; temiz bir Fedora 45 kabında `dnf install` ile kurulup `postaci --version` denenir.
+  - Fedora 44 ve 45'in her biri için kendi kabında derlenir: ikili, derlendiği Fedora'nın kütüphane sürümlerine bağlanır (ör. OpenSSL).
+  - Aynı Fedora'nın temiz kabında `dnf install` ile kurulur ve `packaging/smoke.sh` ile denenir.
+- **deb:** `packaging/deb/build.sh`, `debian:12` kabında (1.0.4'ten beri).
+  - Programı derler, dosyaları RPM'dekiyle aynı yerlere koyar, `dpkg-deb` ile paketler. Bağımlılıkları `dpkg-shlibdeps` ikiliden çıkarır.
+  - En eski desteklenen dağıtımda derlendiği için aynı paket Debian 13 ve Ubuntu 24.04'e de kurulur; üçünün temiz kabında `apt-get install` ile kurulup `packaging/smoke.sh` ile denenir.
+- **Kurulu paketin sınaması:** `packaging/smoke.sh`. `--version`, menü kaydı, simge ve AppStream kaydı; `--demo` Xvfb'de açılıyor, `WebKitWebProcess` başlıyor ve pencere ayakta kalıyor.
 - **AppImage:** `packaging/appimage/build.sh`, `ubuntu:22.04` kabında.
   - linuxdeploy ve GTK eklentisi sabit sürümle indirilir ve SHA-256'ları denetlenir. GTK eklentisi Tauri'nin kopyası: `GDK_BACKEND=x11` koymaz, GIO modüllerini de alır.
   - WebKitGTK'nın yardımcı süreçleri (`WebKitWebProcess`, `WebKitNetworkProcess`, enjekte edilen paket) AppImage'a kopyalanır.
@@ -547,7 +552,7 @@ Postacı'nın iki paketi var; ikisini de GitHub Actions derler (`.github/workflo
   - Yeniden başlatma ve oturum açılışı, geçici bağlama klasörünü değil `APPIMAGE` yolunu başlatır. Bir kez çıkarılmış AppImage'da (`--appimage-extract`) `squashfs-root/AppRun`'ı başlatır.
   - İlk açılışta kullanıcının klasörüne kendi menü kaydını ve simgesini yazar. Kayıt işaretlidir (`X-Postaci-AppImage=true`); RPM'in ya da `tools/fedora-kur.sh`'ın kaydına dokunulmaz. AppImage'ın kendi `usr/share` klasörü kurulu sayılmaz. RPM kurulduktan sonra eski AppImage kaydı silinir.
   - `--remove-desktop-entry` yazdığını siler.
-- **Sürüm sayfası:** `v*` etiketinde iş akışı etiketin `Cargo.toml` sürümüyle aynı olduğunu denetler. Ardından iki paketi ve `SHA256SUMS`'ı sürüme ekler.
+- **Sürüm sayfası:** `v*` etiketinde iş akışı etiketin `Cargo.toml` sürümüyle aynı olduğunu denetler. Ardından bütün paketleri ve `SHA256SUMS`'ı sürüme ekler.
 
 ```bash
 packaging/rpm/build.sh                       # RPM: target/paket/

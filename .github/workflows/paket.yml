@@ -1,4 +1,5 @@
-# Paketler: RPM (Fedora 45) ve AppImage (Ubuntu 22.04'te derlenir; glibc'si en az onunki olan her dağıtımda çalışır).
+# Paketler: RPM (Fedora 44 ve 45, her biri kendi kabında), deb (Debian 12'de derlenir; Debian 13 ve Ubuntu 24.04'te de
+# kurulur) ve AppImage (Ubuntu 22.04'te derlenir; glibc'si en az onunki olan her dağıtımda çalışır).
 # Her biri derlendikten sonra temiz bir kapta kurulup denenir. v* etiketinde paketler ve SHA256SUMS sürüme eklenir.
 name: Paket
 
@@ -27,9 +28,13 @@ env:
 
 jobs:
   rpm:
-    name: RPM derle (Fedora 45)
+    name: RPM derle (Fedora ${{ matrix.fedora }})
     runs-on: ubuntu-24.04
-    container: registry.fedoraproject.org/fedora:45
+    strategy:
+      fail-fast: false
+      matrix:
+        fedora: [44, 45]
+    container: registry.fedoraproject.org/fedora:${{ matrix.fedora }}
     steps:
       - name: Derleme paketleri
         run: dnf install -y --setopt=install_weak_deps=False gcc git pkgconf-pkg-config openssl-devel webkit2gtk4.1-devel libxdo-devel rust cargo rpm-build desktop-file-utils appstream
@@ -42,27 +47,85 @@ jobs:
           rpm -qp --requires target/paket/*.rpm | grep -v '^rpmlib'
       - uses: actions/upload-artifact@v4
         with:
-          name: rpm
-          path: target/paket/*.rpm
+          name: rpm-fc${{ matrix.fedora }}
+          path: target/paket/*.fc${{ matrix.fedora }}.x86_64.rpm
           if-no-files-found: error
 
   rpm-dene:
-    name: RPM kur ve dene (temiz Fedora 45)
+    name: RPM kur ve dene (temiz Fedora ${{ matrix.fedora }})
     needs: rpm
     runs-on: ubuntu-24.04
-    container: registry.fedoraproject.org/fedora:45
+    strategy:
+      fail-fast: false
+      matrix:
+        fedora: [44, 45]
+    container: registry.fedoraproject.org/fedora:${{ matrix.fedora }}
     steps:
+      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
-          name: rpm
+          name: rpm-fc${{ matrix.fedora }}
+          path: paket
       - name: Kur
-        run: dnf install -y ./postaci-*.rpm
+        run: dnf install -y ./paket/postaci-*.rpm
+      - name: Paket bütün
+        run: rpm -V postaci
+      - name: Sınama için ekran, D-Bus ve yazı tipi
+        run: dnf install -y --setopt=install_weak_deps=False xorg-x11-server-Xvfb dbus-daemon procps-ng dejavu-sans-fonts
       - name: Dene
+        run: packaging/smoke.sh
+
+  deb:
+    name: deb derle (Debian 12)
+    runs-on: ubuntu-24.04
+    container: debian:12
+    steps:
+      - name: Derleme paketleri
+        env:
+          DEBIAN_FRONTEND: noninteractive
         run: |
-          postaci --version
-          rpm -V postaci
-          test -f /usr/share/applications/io.github.ordaolmayanadam.Postaci.desktop
-          test -f /usr/share/icons/hicolor/scalable/apps/io.github.ordaolmayanadam.Postaci.svg
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libxdo-dev libssl-dev libsoup-3.0-dev
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Derle ve paketle
+        run: packaging/deb/build.sh
+      - name: Paketin içi
+        run: |
+          dpkg-deb --info target/paket/*.deb
+          dpkg-deb --contents target/paket/*.deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb
+          path: target/paket/*.deb
+          if-no-files-found: error
+
+  deb-dene:
+    name: deb kur ve dene (temiz ${{ matrix.image }})
+    needs: deb
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['debian:12', 'debian:13', 'ubuntu:24.04']
+    container: ${{ matrix.image }}
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: deb
+          path: paket
+      - name: Kur
+        run: apt-get update && apt-get install -y --no-install-recommends ./paket/postaci_*.deb
+      - name: Paket bütün
+        run: dpkg --verify postaci
+      - name: Sınama için ekran, D-Bus ve yazı tipi
+        run: apt-get install -y --no-install-recommends xvfb dbus procps fonts-dejavu-core
+      - name: Dene
+        run: packaging/smoke.sh
 
   appimage:
     name: AppImage derle (Ubuntu 22.04)
@@ -117,7 +180,7 @@ jobs:
   surum:
     name: Sürüme ekle
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [rpm-dene, appimage-dene]
+    needs: [rpm-dene, deb-dene, appimage-dene]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

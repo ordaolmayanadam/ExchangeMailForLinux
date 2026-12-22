@@ -1,16 +1,17 @@
 # Kurulum
 
-Postacı iki paketle gelir. İkisini de GitHub Actions derler (`.github/workflows/paket.yml`), temiz bir kapta kurup dener ve sürüm sayfasına koyar. Depo özel olduğu için indirmeden önce GitHub'da oturum açılır: `sudo dnf install gh`, ardından `gh auth login`.
+Postacı üç tür paketle gelir. Hepsini GitHub Actions derler (`.github/workflows/paket.yml`), temiz kaplarda kurup dener ve [sürüm sayfasına](https://github.com/ordaolmayanadam/ExchangeMailForLinux/releases) koyar. Paketler oradan tarayıcıyla da indirilebilir.
 
 | Paket | Nerede | Kurulduğu yer |
 |---|---|---|
-| RPM | Fedora 45 (KDE Plasma ya da GNOME) | `/usr/bin/postaci`, menü kaydı ve simge sistem genelinde |
+| RPM | Fedora 44 (`.fc44`) ve Fedora 45 (`.fc45`); her sürümün kendi paketi | `/usr/bin/postaci`, menü kaydı ve simge sistem genelinde |
+| deb | Debian 12 ve 13, Ubuntu 24.04 (amd64) | `/usr/bin/postaci`, menü kaydı ve simge sistem genelinde |
 | AppImage | glibc'si en az Ubuntu 22.04'ünkü olan her x86_64 dağıtım | kurulmaz; dosya nerede duruyorsa oradan çalışır |
 
-Paketleri indirmek ve doğrulamak için (`1.0.0` yerine sürüm):
+Paketleri indirmek ve doğrulamak için (`1.0.4` yerine sürüm):
 
 ```bash
-gh release download v1.0.0 -R ordaolmayanadam/ExchangeMailForLinux -D ~/Downloads/postaci
+gh release download v1.0.4 -R ordaolmayanadam/ExchangeMailForLinux -D ~/Downloads/postaci
 cd ~/Downloads/postaci
 sha256sum -c SHA256SUMS
 ```
@@ -18,8 +19,10 @@ sha256sum -c SHA256SUMS
 ## RPM (Fedora)
 
 ```bash
-sudo dnf install ./postaci-1.0.0-1.fc45.x86_64.rpm
+sudo dnf install ./postaci-1.0.4-1.fc45.x86_64.rpm   # Fedora 44'te: ./postaci-1.0.4-1.fc44.x86_64.rpm
 ```
+
+Fedora sürümünün kendi paketi kurulur; öteki sürümün paketi başka kütüphane sürümleri ister ve kurulmaz.
 
 dnf, WebKitGTK gibi gerekenleri kendisi kurar. Daha önce `tools/fedora-kur.sh` ile kurulduysa, menüde iki Postacı görünmesin diye önce o kurulumun dosyaları silinir. 1.0.0'dan önceki kurulumlarda bunlar eski adlarıyla da durur:
 
@@ -31,19 +34,27 @@ rm -f ~/.local/bin/postaci \
 
 Postacı uygulama menüsünde görünür. Güncellemek için yeni RPM aynı komutla kurulur. Kaldırmak için `sudo dnf remove postaci` kullanılır.
 
+## deb (Debian, Ubuntu)
+
+```bash
+sudo apt install ./postaci_1.0.4-1_amd64.deb
+```
+
+apt gerekenleri kendisi kurar. Güncellemek için yeni deb aynı komutla kurulur. Kaldırmak için `sudo apt remove postaci` kullanılır.
+
 ## AppImage
 
 ```bash
-chmod +x Postaci-1.0.0-x86_64.AppImage
-./Postaci-1.0.0-x86_64.AppImage
+chmod +x Postaci-1.0.4-x86_64.AppImage
+./Postaci-1.0.4-x86_64.AppImage
 ```
 
 - **Menü kaydı:** ilk açılışta uygulama kendi menü kaydını ve simgesini kullanıcının klasörüne koyar: `~/.local/share/applications/io.github.ordaolmayanadam.Postaci.desktop` ve `~/.local/share/icons/hicolor/scalable/apps/`. Kayıt AppImage'ın bulunduğu yeri gösterir. Dosya taşınınca bir sonraki açılışta kayıt da güncellenir.
-- **Kayıt yazılmayan durumlar:** RPM kuruluysa ya da `tools/fedora-kur.sh` ile kurulmuşsa kayıt yazılmaz; onların kaydına dokunulmaz. AppImage denendikten sonra RPM kurulursa, AppImage'ın eski kaydı bir sonraki AppImage açılışında silinir; hemen silmek için `--remove-desktop-entry` kullanılır.
-- **Kaldırmak:** önce `./Postaci-1.0.0-x86_64.AppImage --remove-desktop-entry` çalıştırılır; menü kaydını ve simgeyi siler. Ardından dosyanın kendisi silinir.
+- **Kayıt yazılmayan durumlar:** RPM ya da deb kuruluysa ya da `tools/fedora-kur.sh` ile kurulmuşsa kayıt yazılmaz; onların kaydına dokunulmaz. AppImage denendikten sonra RPM kurulursa, AppImage'ın eski kaydı bir sonraki AppImage açılışında silinir; hemen silmek için `--remove-desktop-entry` kullanılır.
+- **Kaldırmak:** önce `./Postaci-1.0.4-x86_64.AppImage --remove-desktop-entry` çalıştırılır; menü kaydını ve simgeyi siler. Ardından dosyanın kendisi silinir.
 - **Güncellemek:** eski dosya yenisiyle değiştirilir.
 - **FUSE:** AppImage kendini FUSE ile bağlar; masaüstü dağıtımlarında bu genelde kuruludur. FUSE yoksa:
-  - Bir kez çıkarılır: `./Postaci-1.0.0-x86_64.AppImage --appimage-extract`, ardından `squashfs-root/AppRun` ile açılır. Yeniden başlatma da `AppRun` ile yapılır. Menü kaydı bu durumda yazılmaz.
+  - Bir kez çıkarılır: `./Postaci-1.0.4-x86_64.AppImage --appimage-extract`, ardından `squashfs-root/AppRun` ile açılır. Yeniden başlatma da `AppRun` ile yapılır. Menü kaydı bu durumda yazılmaz.
   - `--appimage-extract-and-run` yalnız bir kerelik deneme içindir. Bu kipte yeniden başlatma, oturum açılışında başlatma ve ikinci açılış çalışmayabilir: çıkarılan klasör ilk süreç kapanınca silinir.
 
 ## Kaynaktan (geliştirici kurulumu)
@@ -70,7 +81,7 @@ Betik şunları yapar:
 
 Güncellemek için depoda `git pull` yapılır ve betik yeniden çalıştırılır. Kaldırmak için yukarıdaki üç dosya silinir.
 
-Paketleri bu makinede derlemek de mümkün: `packaging/rpm/build.sh` RPM'i `target/paket/` altına koyar. AppImage betiği (`packaging/appimage/build.sh`) Ubuntu 22.04 içindir ve Actions'ta çalışır.
+Paketleri bu makinede derlemek de mümkün: `packaging/rpm/build.sh` RPM'i `target/paket/` altına koyar. deb betiği (`packaging/deb/build.sh`) Debian 12, AppImage betiği (`packaging/appimage/build.sh`) Ubuntu 22.04 içindir; ikisi Actions'ta çalışır.
 
 ## Her kurulumda
 
@@ -91,4 +102,5 @@ Paketleri bu makinede derlemek de mümkün: `packaging/rpm/build.sh` RPM'i `targ
 
 - **Derleyici:** Fedora'nın Rust paketi projeyi derlemeye yetmezse (hata `rustc` sürümünü söyler), `rustup` kurulur ve betik yeniden çalıştırılır. rustup varsa betik onu kullanır.
 - **GNOME:** paketler GNOME'da denenmedi; denetimler KDE Plasma'da yapıldı.
+- **Fedora 44, Debian ve Ubuntu:** paketler yalnız Actions'ta, temiz kaplarda örnek posta kutusuyla açılarak denendi; bu sistemlerin gerçek masaüstünde denenmedi.
 - **Denenmemiş:** gerçek sunucu denetimleri Aşama 2–7 için hâlâ bekliyor (`docs/gelistirme.md`).

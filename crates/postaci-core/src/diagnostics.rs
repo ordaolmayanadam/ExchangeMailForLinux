@@ -21,6 +21,12 @@ pub fn log(operation: &str, detail: &str) {
         TEST_LINES.with(|lines| lines.borrow_mut().push(format!("{operation}: {detail}")));
         return;
     }
+    // Another crate's tests write only into a folder of their own: their fake servers' failures in the user's log
+    // read as the app's (a reminder check failing five times at once, every test run).
+    #[cfg(all(feature = "test-log", not(test)))]
+    if std::env::var_os("POSTACI_HOME").is_none() {
+        return;
+    }
     #[allow(unreachable_code)]
     write_to(&crate::paths::state_dir(), chrono::Local::now().naive_local(), &format!("{operation}: {detail}"));
 }
