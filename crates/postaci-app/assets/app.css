@@ -223,6 +223,8 @@ button:disabled{opacity:.45}
 .empty .link{align-self:center;margin-top:6px}
 .list-foot{display:flex;flex-direction:column}
 .undo{margin:8px 12px 0;display:flex;align-items:center;gap:10px;padding:6px 6px 6px 12px;border-radius:8px;background:var(--panel-solid);border:1px solid var(--line);font-size:calc(13px*var(--ui-scale,1))}
+.undo:last-child{margin-bottom:12px}
+.list-pane:focus{outline:none}
 .undo-ok{color:var(--success);display:grid}
 .undo button{font-weight:600;height:30px;padding:0 12px;border-radius:6px;border:1px solid var(--line);background:var(--field)}
 .undo button:hover{background:var(--hover)}

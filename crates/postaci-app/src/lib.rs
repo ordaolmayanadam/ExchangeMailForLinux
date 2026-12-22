@@ -57,6 +57,13 @@ mod tests {
     }
 
     #[test]
+    fn the_undo_bar_keeps_its_gap_at_the_bottom_of_a_pane() {
+        // Without the status line under it (a loaded list, a search) nothing else would hold it off the edge.
+        assert!(rule(".undo").contains("margin:8px 12px 0"));
+        assert!(rule(".undo:last-child").contains("margin-bottom:12px"));
+    }
+
+    #[test]
     fn a_round_window_is_rounded_as_gtks_frame_around_it() {
         assert_eq!(px(".win", "--wr:"), f64::from(crate::window::CORNER_RADIUS));
         let round = rule(".win.round");

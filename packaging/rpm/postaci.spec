@@ -48,6 +48,10 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xm
 %{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
 
 %changelog
+* Tue Dec 22 2026 ordaolmayanadam - 1.1.1-1
+- After a message is deleted or moved the keyboard goes on to the next one, so
+  Delete works again without a click; the Undo bar keeps an even gap at the bottom.
+
 * Tue Dec 22 2026 ordaolmayanadam - 1.1.0-1
 - Local AI agents can read the calendar through "postaci mcp" when it is allowed
   in Settings (off by default, read only, private events only as busy time).

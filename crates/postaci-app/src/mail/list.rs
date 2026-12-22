@@ -144,6 +144,24 @@ pub fn ListPane(mail: Shared<MainViewModel>, photos: Option<Shared<DirectoryPhot
         }
     });
 
+    // A row that leaves the list (deleted, moved) takes the keyboard's focus with it, and then no key reaches the page:
+    // the focus goes on to the message selected next, as WinUI's list keeps it. Only a lost focus is taken, never the
+    // one of a text box, a dialog or another pane.
+    let selected = state.selected_message.clone();
+    let mut last_selected = use_signal(|| selected.clone());
+    use_effect(use_reactive!(|selected| {
+        if *last_selected.peek() == selected {
+            return;
+        }
+        last_selected.set(selected.clone());
+        let row = super::js_string(&selected.map(|k| format!("row-{k}")).unwrap_or_default());
+        document::eval(&format!(
+            "const a = document.activeElement; if (!a || a === document.body) {{
+               const r = document.getElementById({row}) || document.getElementById('mail-items') || document.querySelector('.list-pane');
+               if (r) r.focus({{preventScroll: true}}); }}"
+        ));
+    }));
+
     let pick = {
         let mail = mail.clone();
         move |(key, how): (String, Pick)| {
@@ -289,7 +307,7 @@ pub fn ListPane(mail: Shared<MainViewModel>, photos: Option<Shared<DirectoryPhot
     let all_folders = state.search_scope() == SearchScope::AllFolders;
 
     rsx! {
-        section { class: "pane list-pane", "data-pane": "list", "aria-label": text(S::Mail_ListPane),
+        section { class: "pane list-pane", "data-pane": "list", tabindex: "-1", "aria-label": text(S::Mail_ListPane),
             div { class: "lt",
                 div { class: "search", title: text(S::Mail_SearchTip),
                     input { id: "mail-search", r#type: "search", placeholder: text(S::Mail_SearchPlaceholder),

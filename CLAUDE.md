@@ -34,6 +34,7 @@ Bu proje 2026-12-18'de Windows'taki geliştirme makinesinden (WSL 2) ofisteki Fe
 - **1.0.3** (`kart-ve-cerceve`, 2026-12-22): kendi başlık çubuğuyla pencere GTK'nın istemci tarafı çerçevesinde; gölgeyi tema çizer (1.0.2'nin sayfada çizdiği gölge görev yöneticisi önizlemelerinde koyu kenar bırakıyordu). Kişi kartı parçaları gelince ya da en çok 700 ms sonra açılır, önceki kişiyi göstermez (kullanıcı 700 ms'de kalmasını seçti). Kaydırma çubukları kenardan içeride.
 - **1.0.4** (`animsaticilar`, 2026-12-22): konumda yalnız toplantı sunucusu da Katıl düğmesini getirir; ertele ve kapat Exchange'e ChangeKey'le gider; testler gerçek günlüğe yazmaz; Fedora 44 RPM'i ve deb (Debian 12'de derlenir, Debian 13 ve Ubuntu 24.04'te de denenir). Anımsatıcılar sistem bildirimi olarak kalıyor (kullanıcının kararı).
 - **Aşama 9a / 1.1.0** (`takvim-paylasimi`, 2026-12-22): yerel ajanlar takvimi okuyabilir: `postaci mcp` (MCP, stdio) → oturum veriyolu → açık Postacı. Kapalı gelir, salt okunur; ne verildiğine yalnız `postaci_core::calendar_share` karar verir (`docs/ajanlar.md`). Kullanıcı ajanların katılımcı ve açıklamaları da görmesini istedi. **9b / 1.2.0** sırada: Plasma panel takvimi eklentisi (`ShowEvent`, `share_calendar_panel`).
+- **1.1.1** (`silme-ve-bosluk`, 2026-12-22): geri bildirimden: silinen ya da taşınan iletiden sonra klavye odağı sıradaki iletiye geçer (Delete tıklamadan yine çalışır); Geri al çubuğunun alt boşluğu.
 - **Sürüm çıkarmak:** `[workspace.package]` sürümü, AppStream kaydına yeni `<release>` (en üste) ve RPM `%changelog`'a yeni satır (testler üçünün aynı olduğunu denetler); bir PR ile main'e, sonra `vX.Y.Z` etiketi.
 - **Sırada:** paketlerin kullanıcı denetimi (`docs/gelistirme.md`, Aşama 8) ve kullanıcının bulduğu hatalar (1.0.x). GNOME'da denetim yapılmaz (kullanıcının kararı).
 - **Gerçek masaüstü ve sunucu denetimi:** Aşama 7'nin iki kontrol listesi `docs/gelistirme.md`'de "bekliyor"; tepsi, bildirim ve yazdırma pencereleri kullanıcının ekranında denenir.
@@ -124,7 +125,7 @@ cargo test --workspace --all-targets
 cargo clippy --workspace --all-targets -- -D warnings
 cargo run -p postaci-app --release -- --demo                 # örnek posta kutusu
 cargo run -p postaci-app --release                           # gerçek hesap (kullanıcı açar)
-dbus-run-session -- cargo run -q -p postaci-app --example contacts_probe         # 13 denetim
+dbus-run-session -- cargo run -q -p postaci-app --example contacts_probe         # 15 denetim
 dbus-run-session -- cargo run -q -p postaci-app --example calendar_probe         # 23 denetim
 dbus-run-session -- cargo run -q -p postaci-app --example compose_probe          # 14 denetim
 dbus-run-session -- cargo run -q -p postaci-app --example editor_probe
