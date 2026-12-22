@@ -1,6 +1,6 @@
 # Aşama 9: Takvimi masaüstüyle ve yerel ajanlarla paylaşma — tasarım
 
-Tarih: 2026-12-22. Durum: onaylandı (2026-12-22); 9b bölümü aynı gün değişti ve yeniden onay bekliyor.
+Tarih: 2026-12-22. Durum: onaylandı (2026-12-22); 9b bölümü aynı gün değişti ve yeniden onaylandı.
 
 Windows sürümünde karşılığı yoktur. "İşlevler Windows'la aynı" kararına kullanıcının isteğiyle yapılan bir ektir ve Linux'a özgüdür.
 
@@ -102,7 +102,7 @@ Takvim bölümüne iki kart eklenir. İkisi de **kapalı** gelir ve birbirinden 
 - Aynı aralık 60 saniye içinde yeniden sorulursa bellekten yanıtlanır. Aynı anda gelen aynı istekler tek Exchange isteği olur.
 - Exchange'e aynı anda en çok bir paylaşım isteği gider; sürekli soran bir ajan uygulamayı yavaşlatmaz.
 - Uygulamada bir etkinlik eklenir, değişir ya da silinirse önbellek boşalır ve `Changed` gider.
-- Panel paylaşımı açıkken uygulamanın kendi yoklaması da önbelleği boşaltır ve `Changed` gönderir (anlık bildirim bağlantısı kopuksa diye). Ajanlar için zamanlanmış okuma yoktur.
+- Panel paylaşımı açıkken uygulamanın kendi yoklaması da en çok beş dakikada bir önbelleği boşaltır ve `Changed` gönderir (anlık bildirim bağlantısı kopuksa diye). Ajanlar için zamanlanmış okuma yoktur.
 - Oturum kapanınca ya da parola reddedilince önbellek silinir ve sonraki çağrılar `SignedOut` döner. Reddedilen parola yeniden denenmez.
 
 ### Günlük
@@ -155,8 +155,8 @@ panel:   09:41  22 Aralık 2026 Salı  ·  14:00 Planlama
 - **Gösterilmeyenler:** iptal edilen ve reddedilen toplantılar. Özel etkinlik yalnız "Özel etkinlik" ve saatiyle.
 - **Durum satırı:** Postacı kapalıysa "Postacı'yı aç" düğmesi; izin kapalıysa nereden açılacağı; oturum yoksa ya da Exchange'e ulaşılamıyorsa bunu söyler.
 - **Veri yolu:** D-Bus, doğrudan QML'den (`org.kde.plasma.workspace.dbus`), eşzamansız. Araç diske ve günlüğe yazmaz, ağa çıkmaz.
-- **D-Bus'a eklenenler:** `PanelAllowed` özelliği, `ShowEvent(s id, s token)`, `ShowDay(s date)`. Araç her sorudan önce `PanelAllowed` okur: `ListEvents` yalnız ajan kartı açıkken de yanıt verir, araç o zaman hiçbir şey göstermemelidir.
-- **Güncelleme:** `Changed` gelince, Postacı açılınca ve pencere açılınca. Anlık bildirim bağlantısı koparsa uygulamanın kendi yoklaması `Changed` gönderir.
+- **D-Bus'a eklenenler:** `PanelAllowed` özelliği, `ShowEvent(s id, s token)`, `ShowDay(s date, s token)`. Araç her sorudan önce `PanelAllowed` okur: `ListEvents` yalnız ajan kartı açıkken de yanıt verir, araç o zaman hiçbir şey göstermemelidir.
+- **Güncelleme:** `Changed` gelince, Postacı açılınca ve pencere açılınca. Anlık bildirim bağlantısı koparsa uygulamanın kendi yoklaması en çok beş dakikada bir `Changed` gönderir.
 - **Metinler güvenilmezdir:** başlığı ve yeri dışarıdan biri yazmış olabilir; hepsi düz metin olarak çizilir.
 - **Ekran paylaşımı:** sıradaki toplantı panelde sürekli görünür. Ayarı üç seçeneklidir: başlığıyla, yalnız saatiyle, kapalı.
 - **Nerede çalışır:** Plasma 6 (Fedora 44 ve 45, Debian 13). Ubuntu 24.04 ve Debian 12'de Plasma 5 vardır, araç orada çalışmaz.

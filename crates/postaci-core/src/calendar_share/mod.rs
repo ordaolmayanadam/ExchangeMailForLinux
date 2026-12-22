@@ -6,7 +6,7 @@ pub mod content;
 pub mod range;
 mod service;
 
-pub use service::CalendarShare;
+pub use service::{CalendarShare, Shown};
 
 /// Why the calendar was not given.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

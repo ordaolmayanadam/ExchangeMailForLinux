@@ -654,6 +654,8 @@ pub enum S {
     Settings_LinuxColorGroupText,
     Settings_LinuxColorOpacity,
     Settings_LinuxColorSamplePanel,
+    Settings_LinuxPanel,
+    Settings_LinuxPanelHint,
     Settings_LinuxRestartDraftFailed,
     Settings_LinuxRestartFailed,
     Settings_LinuxTitleBar,
@@ -781,7 +783,7 @@ pub enum S {
     Tray_UnreadTooltip_One,
 }
 
-pub(crate) const COUNT: usize = 775;
+pub(crate) const COUNT: usize = 777;
 
 pub(crate) static ALL: [S; COUNT] = [
     S::A11y_Collapsed,
@@ -1434,6 +1436,8 @@ pub(crate) static ALL: [S; COUNT] = [
     S::Settings_LinuxColorGroupText,
     S::Settings_LinuxColorOpacity,
     S::Settings_LinuxColorSamplePanel,
+    S::Settings_LinuxPanel,
+    S::Settings_LinuxPanelHint,
     S::Settings_LinuxRestartDraftFailed,
     S::Settings_LinuxRestartFailed,
     S::Settings_LinuxTitleBar,
@@ -2212,6 +2216,8 @@ pub(crate) static TR: [&str; COUNT] = [
     r#"Yazı ve çizgiler"#,
     r#"Opaklık"#,
     r#"Örnek panel"#,
+    r#"Panelde göster"#,
+    r#"Postacı Takvimi adlı panel aracı saatin yanında etkinliklerinizin başlığını, saatini ve yerini gösterir; tıklayınca burada açılır (Plasma 6). Eklemek için paneldeki saate sağ tıklayıp Alternatifleri Göster'i seçin. Özel etkinliklerin yalnız saati ve durumu görünür. Açıkken, bu oturumda çalışan başka programlar da okuyabilir."#,
     r#"Açık bir iletinin taslağı kaydedilemedi; penceresi açık kaldı."#,
     r#"Uygulama yeniden başlatılamadı: {0}"#,
     r#"Pencere başlığı"#,
@@ -2990,6 +2996,8 @@ pub(crate) static EN: [&str; COUNT] = [
     r#"Text and lines"#,
     r#"Opacity"#,
     r#"Sample panel"#,
+    r#"Show in the panel"#,
+    r#"The panel widget Postacı Calendar shows the title, time and place of your events beside the clock; a click opens them here (Plasma 6). To add it, right-click the clock in the panel and choose Show Alternatives. Private events show only their time and status. While this is on, other programs in this session can read them too."#,
     r#"A draft of an open message could not be saved; its window stays open."#,
     r#"The app could not be restarted: {0}"#,
     r#"Window title bar"#,

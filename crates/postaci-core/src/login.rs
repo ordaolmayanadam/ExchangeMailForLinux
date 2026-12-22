@@ -341,9 +341,9 @@ impl LoginViewModel {
         client.get_well_known_folder_ids().await.map_err(Failure::Mailbox)?;
 
         let preferences = self.preferences.clone().unwrap_or_else(|| Model::new(self.store.load_preferences()));
-        // The agents' access was allowed for the last account's calendar, not for another one's.
-        if self.store.load().email.trim().to_lowercase() != account.email.to_lowercase() && preferences.read(|p| p.share_calendar_agents) {
-            preferences.update(|p| p.share_calendar_agents = false);
+        // The access of agents and the panel was allowed for the last account's calendar, not for another one's.
+        if self.store.load().email.trim().to_lowercase() != account.email.to_lowercase() && preferences.read(UserPreferences::shares_calendar) {
+            preferences.update(UserPreferences::stop_sharing_calendar);
         }
         if self.store.save(&account).is_err() {
             crate::diagnostics::log("save_settings", "failed");
@@ -521,19 +521,19 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn another_account_does_not_inherit_the_agents_access() {
+    async fn another_account_does_not_inherit_the_calendars_sharing() {
         for (saved, allowed) in [(ADDRESS, true), ("Deniz@Sirket.com", true), ("baska@sirket.com", false), ("", false)] {
             let s = setup();
             s.server.on("GetFolder", &folders_answer());
             s.store.save(&AccountSettings { email: saved.into(), ..Default::default() }).unwrap();
-            let shared = Model::new(UserPreferences { share_calendar_agents: true, ..UserPreferences::default() });
+            let shared = Model::new(UserPreferences { share_calendar_agents: true, share_calendar_panel: true, ..UserPreferences::default() });
             let login = s.login().with_preferences(shared.clone());
             fill(&login, ADDRESS, "parola");
             login.set_ews_url(EWS_URL);
             login.show_server();
             login.connect().await;
             assert!(login.state().read(|l| l.is_connected));
-            assert_eq!(shared.read(|p| p.share_calendar_agents), allowed, "the last account: {saved:?}");
+            assert_eq!(shared.read(|p| (p.share_calendar_agents, p.share_calendar_panel)), (allowed, allowed), "the last account: {saved:?}");
         }
     }
 

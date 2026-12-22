@@ -24,6 +24,7 @@ fn switch(id: CardId) -> Option<(Get, Set)> {
         CardId::NotifyHighImportance => (|p| p.notify_high_importance, |p, v| p.notify_high_importance = v),
         CardId::AttachmentReminder => (|p| p.attachment_reminder, |p, v| p.attachment_reminder = v),
         CardId::Reminders => (|p| p.show_reminders, |p, v| p.show_reminders = v),
+        CardId::Panel => (|p| p.share_calendar_panel, |p, v| p.share_calendar_panel = v),
         CardId::Agents => (|p| p.share_calendar_agents, |p, v| p.share_calendar_agents = v),
         CardId::MinimizeToTray => (|p| p.minimize_to_tray, |p, v| p.minimize_to_tray = v),
         CardId::MonochromeTrayIcon => (|p| p.monochrome_tray_icon, |p, v| p.monochrome_tray_icon = v),

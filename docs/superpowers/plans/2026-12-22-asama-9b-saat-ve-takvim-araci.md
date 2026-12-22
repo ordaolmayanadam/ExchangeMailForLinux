@@ -1,6 +1,6 @@
 # Aşama 9b: Saat ve takvim aracı (1.2.0) — plan
 
-Tasarım: `docs/superpowers/specs/2026-12-22-asama-9-takvim-paylasimi-design.md`, "9b: Saat ve takvim aracı". Dal `plasma-takvimi`. Durum: tasarımın bu bölümü ve plan onay bekliyor (2026-12-22).
+Tasarım: `docs/superpowers/specs/2026-12-22-asama-9-takvim-paylasimi-design.md`, "9b: Saat ve takvim aracı". Dal `plasma-takvimi`. Durum: tasarımın bu bölümü ve plan onaylandı (2026-12-22).
 
 **Hedef:** Plasma'nın dijital saatinin yerine konabilen bir panel aracı: saat ve tarih, sıradaki toplantı, tıklayınca ay takvimi ve günün etkinlikleri. Etkinlikler açık olan Postacı'dan gelir, izin Ayarlar'dan açılana dek kapalıdır. Etkinliğe tıklamak Postacı'yı o etkinlikte açar.
 

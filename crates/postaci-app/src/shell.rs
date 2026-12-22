@@ -350,10 +350,12 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
     let actions = use_hook(|| card_actions(mail.clone(), calendar.clone(), editor));
     let (m, a, s, c, k) = (mail.clone(), auto_reply.clone(), session.clone(), calendar.clone(), contacts.clone());
     let (told_settings, saver_for_restart) = (settings.clone(), saver.clone());
-    // The calendar for other programs on this computer (local agents), as far as the preferences allow: on the bus
+    // The calendar for other programs on this computer (local agents, the panel), as far as the preferences allow: on the bus
     // while the shell is shown, only in the app (not in previews or tests).
     let share = use_hook(|| CalendarShare::new(session.0.clone()));
     let share_for_watcher = share.clone();
+    #[cfg(target_os = "linux")]
+    let shown_calendar = calendar.clone();
     #[cfg(target_os = "linux")]
     let _shared = use_hook(move || {
         let startup = Startup::try_get()?;
@@ -363,7 +365,13 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
                 tokio::spawn(crate::desktop::calendar_dbus::serve_demo());
             });
         }
-        Some(Rc::new(crate::desktop::calendar_dbus::hub().attach(share)))
+        let (shows, mut shown) = tokio::sync::mpsc::unbounded_channel();
+        spawn(async move {
+            while let Some(show) = shown.recv().await {
+                show_from_panel(show, &shown_calendar, page).await;
+            }
+        });
+        Some(Rc::new(crate::desktop::calendar_dbus::hub().attach(share, shows)))
     });
     // Kept for as long as the shell is shown; dropping it stops the streaming connection.
     let _watcher = use_hook(move || {
@@ -436,6 +444,8 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
         // The poll: also loads what could not be loaded while offline.
         let (polled, polled_calendar) = (mail.clone(), calendar.clone());
         let interval = poll_interval(&session.preferences.snapshot());
+        #[cfg(target_os = "linux")]
+        let shared = share_for_watcher.clone();
         spawn(async move {
             let mut ticks = tokio::time::interval_at(tokio::time::Instant::now() + interval, interval);
             loop {
@@ -443,6 +453,10 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
                 if polled.state().read(|s| s.is_offline) { polled.reconnect().await } else { polled.background_refresh().await; }
                 // Nothing until the calendar was opened (its view model checks that itself).
                 polled_calendar.background_refresh().await;
+                #[cfg(target_os = "linux")]
+                if shared.refresh_due() {
+                    crate::desktop::calendar_dbus::hub().changed();
+                }
             }
         });
         // Exchange's own notifications refresh at once; the poll above stays as the fallback.
@@ -672,6 +686,19 @@ async fn show_notice(activation: Activation, mail: &Shared<MainViewModel>, calen
             crate::desktop::open_uri(&url).await;
         }
         _ => {}
+    }
+}
+
+/// Shows the event or day clicked in the panel.
+#[cfg(target_os = "linux")]
+async fn show_from_panel(show: crate::desktop::calendar_dbus::Show, calendar: &Shared<CalendarViewModel>, mut page: Signal<Page>) {
+    use postaci_core::calendar_share::Shown;
+    crate::window::bring_to_front(show.token);
+    page.set(Page::Calendar);
+    calendar.initialize().await;
+    match show.what {
+        Shown::Event { id, start } => calendar.show_event(&id, start).await,
+        Shown::Day(day) => calendar.go_to_day(day).await,
     }
 }
 

@@ -82,6 +82,7 @@ pub enum CardId {
     Signature,
     Reminders,
     MeetingHosts,
+    Panel,
     Agents,
     AgentCommand,
     SendAutoReplies,
@@ -214,6 +215,7 @@ pub fn section(s: Section, linux: LinuxCards) -> Vec<Entry> {
         Section::Calendar => vec![
             K(card(C::Reminders, S::Settings_Reminders, Some(S::Settings_RemindersHint), "clock")),
             K(kind(card(C::MeetingHosts, S::Settings_MeetingHosts, Some(S::Settings_MeetingHostsHint), "video"), CardKind::Vertical)),
+            K(card(C::Panel, S::Settings_LinuxPanel, Some(S::Settings_LinuxPanelHint), "calendar-days")),
             K(expander(C::Agents, S::Settings_LinuxAgents, Some(S::Settings_LinuxAgentsHint), "plug", vec![inner(C::AgentCommand, None, None)])),
         ],
         Section::AutoReplies => vec![

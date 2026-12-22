@@ -37,6 +37,11 @@ fn time(text: &str, zone: Zone) -> Result<Time, ShareError> {
     time.filter(|t| in_reach(t.year())).ok_or(ShareError::InvalidRange)
 }
 
+/// One day ("2026-12-22").
+pub fn day(text: &str) -> Result<NaiveDate, ShareError> {
+    NaiveDate::parse_from_str(text.trim(), "%Y-%m-%d").ok().filter(|d| in_reach(d.year())).ok_or(ShareError::InvalidRange)
+}
+
 /// Years a calendar holds and Exchange takes.
 fn in_reach(year: i32) -> bool {
     (1900..=2200).contains(&year)
@@ -53,6 +58,14 @@ mod tests {
         assert_eq!(parse(" 2026-12-22T09:00:00Z ", "2026-12-22T14:30:00+03:00", zone()), Ok((at(2026, 12, 22, 12, 0), at(2026, 12, 22, 14, 30))));
         // Without an offset: the clock on the wall here.
         assert_eq!(parse("2026-12-22T09:00", "2026-12-22T10:00:00", zone()), Ok((at(2026, 12, 22, 9, 0), at(2026, 12, 22, 10, 0))));
+    }
+
+    #[test]
+    fn a_day_is_read_as_written() {
+        assert_eq!(day("2026-12-22"), Ok(NaiveDate::from_ymd_opt(2026, 12, 22).unwrap()));
+        for text in ["", "yarın", "2026-02-30", "99999-01-01", "2026-12-22T10:00:00Z"] {
+            assert_eq!(day(text), Err(ShareError::InvalidRange), "{text}");
+        }
     }
 
     #[test]
