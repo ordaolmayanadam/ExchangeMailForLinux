@@ -48,5 +48,10 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xm
 %{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
 
 %changelog
+* Tue Dec 22 2026 ordaolmayanadam - 1.0.1-1
+- Fixes: Enter on a mistyped date, a cancelled drag in the calendar, signing out
+  while a message is sent, a password the keyring would not delete, meeting hosts
+  left unsaved, and smaller ones.
+
 * Mon Dec 21 2026 ordaolmayanadam - 1.0.0-1
 - First release.
