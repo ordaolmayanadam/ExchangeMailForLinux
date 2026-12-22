@@ -4,6 +4,7 @@
 pub mod app_info;
 pub mod auto_reply;
 pub mod calendar;
+pub mod calendar_share;
 pub mod clock;
 pub mod compose;
 pub mod contacts;

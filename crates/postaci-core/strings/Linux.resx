@@ -67,4 +67,5 @@
   <data name="Settings_LinuxRestartDraftFailed" xml:space="preserve"><value>Açık bir iletinin taslağı kaydedilemedi; penceresi açık kaldı.</value></data>
   <data name="Settings_LinuxTrayUnavailable" xml:space="preserve"><value>Masaüstünüzde sistem tepsisi yok; pencereyi kapatmak Postacı'yı kapatır.</value></data>
   <data name="Notification_LinuxDemo" xml:space="preserve"><value>(demo)</value></data>
+  <data name="Calendar_LinuxPrivateEvent" xml:space="preserve"><value>Özel etkinlik</value></data>
 </root>

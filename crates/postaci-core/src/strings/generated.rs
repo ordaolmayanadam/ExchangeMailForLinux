@@ -84,6 +84,7 @@ pub enum S {
     Calendar_EventMoved,
     Calendar_EventResized,
     Calendar_EventUpdated,
+    Calendar_LinuxPrivateEvent,
     Calendar_LoadFailed,
     Calendar_MeetingCreated,
     Calendar_MeetingUpdated,
@@ -775,7 +776,7 @@ pub enum S {
     Tray_UnreadTooltip_One,
 }
 
-pub(crate) const COUNT: usize = 769;
+pub(crate) const COUNT: usize = 770;
 
 pub(crate) static ALL: [S; COUNT] = [
     S::A11y_Collapsed,
@@ -858,6 +859,7 @@ pub(crate) static ALL: [S; COUNT] = [
     S::Calendar_EventMoved,
     S::Calendar_EventResized,
     S::Calendar_EventUpdated,
+    S::Calendar_LinuxPrivateEvent,
     S::Calendar_LoadFailed,
     S::Calendar_MeetingCreated,
     S::Calendar_MeetingUpdated,
@@ -1630,6 +1632,7 @@ pub(crate) static TR: [&str; COUNT] = [
     r#"Etkinlik taşındı."#,
     r#"Etkinliğin süresi değiştirildi."#,
     r#"Etkinlik güncellendi."#,
+    r#"Özel etkinlik"#,
     r#"Takvim yüklenemedi: {0}"#,
     r#"Toplantı oluşturuldu ve davetler gönderildi."#,
     r#"Toplantı güncellendi; katılımcılara bildirildi."#,
@@ -2402,6 +2405,7 @@ pub(crate) static EN: [&str; COUNT] = [
     r#"Event moved."#,
     r#"Event duration changed."#,
     r#"Event updated."#,
+    r#"Private event"#,
     r#"Could not load the calendar: {0}"#,
     r#"Meeting created and invitations sent."#,
     r#"Meeting updated; attendees were notified."#,

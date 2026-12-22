@@ -66,4 +66,5 @@
   <data name="Settings_LinuxRestartDraftFailed" xml:space="preserve"><value>A draft of an open message could not be saved; its window stays open.</value></data>
   <data name="Settings_LinuxTrayUnavailable" xml:space="preserve"><value>Your desktop has no system tray; closing the window quits Postacı.</value></data>
   <data name="Notification_LinuxDemo" xml:space="preserve"><value>(demo)</value></data>
+  <data name="Calendar_LinuxPrivateEvent" xml:space="preserve"><value>Private event</value></data>
 </root>
