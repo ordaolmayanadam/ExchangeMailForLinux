@@ -533,7 +533,7 @@ async fn editing_the_series_of_an_occurrence_changes_every_occurrence() {
         end: later + (edited.event().end - edited.event().start),
         ..NewAppointment::default()
     };
-    assert!(vm.update(&edited, changes, false, false, true).await);
+    assert_eq!(vm.update(&edited, changes, false, false, true).await, Ok(()));
 
     let series = series_of(&demo, "Haftalık değerlendirme");
     assert_eq!(series.len(), 2);
@@ -621,7 +621,7 @@ async fn a_new_weekday_series_shows_its_occurrences_as_one_series() {
     let mut new = appointment("Günlük kısa toplantı", monday, 15);
     new.recurrence = Some(RecurrencePattern { kind: RecurrenceKind::Weekdays, until: Some(monday.date_naive() + Span::days(10)) });
 
-    assert!(vm.create(new).await);
+    assert_eq!(vm.create(new).await, Ok(()));
 
     // Two working weeks: Monday to Friday, then Monday to Thursday (the last day).
     assert_eq!(series_of(&demo, "Günlük kısa toplantı").len(), 9);
@@ -656,7 +656,7 @@ async fn creating_an_event_in_another_week_goes_to_it() {
     vm.initialize().await;
     let start = Local.with_ymd_and_hms(2026, 11, 20, 10, 0, 0).unwrap().fixed_offset();
 
-    assert!(vm.create(appointment("Yıl sonu planı", start, 60)).await);
+    assert_eq!(vm.create(appointment("Yıl sonu planı", start, 60)).await, Ok(()));
 
     vm.state().read(|s| {
         assert_eq!(s.anchor, start.date_naive());

@@ -208,11 +208,11 @@ pub fn AppointmentDialog(
                     }
                 };
                 in_flight.set(false);
-                if saved {
-                    on_close.call(());
-                } else if let Some(error) = c.state().read(|s| s.error_message.clone()) {
-                    // Also on the page behind; said here, where the work is.
-                    form.write().error = Some(error);
+                match saved {
+                    Ok(()) => on_close.call(()),
+                    // Its own error, also on the page behind; said here, where the work is (not one the page had).
+                    Err(Some(error)) => form.write().error = Some(error),
+                    Err(None) => {}
                 }
             });
         }
