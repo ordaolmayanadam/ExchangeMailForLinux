@@ -110,7 +110,8 @@ pub fn frame(builder: dioxus::desktop::WindowBuilder, system_title_bar: bool) ->
 }
 
 /// The transparent margin around a window with round corners, where the page draws its shadow (CSS `--sh`): a desktop
-/// draws none around a window without its title bar, so a window over another would run into it.
+/// draws none around a window without its title bar, so a window over another would run into it. The margin is part
+/// of the window's size.
 pub const SHADOW: i32 = 20;
 /// How far into the shadow the resize handles reach (CSS `.win.round .rz`).
 pub const GRAB: i32 = 8;
@@ -122,20 +123,27 @@ pub fn input_area(width: i32, height: i32, shadow: bool) -> (i32, i32, i32, i32)
     (inset, inset, (width - 2 * inset).max(0), (height - 2 * inset).max(0))
 }
 
-/// Tells the desktop about the window's shadow (GDK's shadow width: Wayland's window geometry, X11's frame extents),
-/// so it places, snaps and tiles the frame, and lets clicks on the shadow through.
+/// Lets clicks on the window's shadow through to what lies behind (the input region), as `input_area` says. The
+/// desktop is not told of the shadow (GDK's shadow width): GTK then grows the window by it, and the desktop fitting
+/// the larger window to the screen set the two resizing each other, the window flickering.
 pub fn apply_shadow(shadow: bool) {
     #[cfg(target_os = "linux")]
     {
         use dioxus::desktop::tao::platform::unix::WindowExtUnix;
         use gtk::cairo::{RectangleInt, Region};
         use gtk::prelude::WidgetExt;
+        thread_local! {
+            static LAST: std::cell::RefCell<std::collections::HashMap<dioxus::desktop::tao::window::WindowId, (i32, i32, i32, i32)>> =
+                Default::default();
+        }
         let window = dioxus::desktop::window();
         let Some(surface) = window.window.gtk_window().window() else { return };
         let size = window.inner_size().to_logical::<i32>(window.scale_factor());
-        let margin = if shadow { SHADOW } else { 0 };
-        surface.set_shadow_width(margin, margin, margin, margin);
-        let (x, y, width, height) = input_area(size.width, size.height, shadow);
+        let area = input_area(size.width, size.height, shadow);
+        if LAST.with(|last| last.borrow_mut().insert(window.id(), area)) == Some(area) {
+            return;
+        }
+        let (x, y, width, height) = area;
         surface.input_shape_combine_region(&Region::create_rectangle(&RectangleInt::new(x, y, width, height)), 0, 0);
     }
     #[cfg(not(target_os = "linux"))]

@@ -17,6 +17,11 @@ use std::time::Duration;
 const PROBE_NAME: (&str, &str) = ("Sınama", "Kişisi");
 
 fn main() {
+    // A settings folder of its own: the user's settings and log are never touched.
+    let home = std::env::temp_dir().join(format!("postaci-contacts-probe-{}", std::process::id()));
+    std::fs::create_dir_all(&home).expect("a settings folder for the probe");
+    // SAFETY: before any other thread runs; every path the app uses is read from here on.
+    unsafe { std::env::set_var("POSTACI_HOME", &home) };
     postaci_app::window::tune_web_view();
     // A server that takes a moment to answer, as a real one does.
     let args = Args { demo: true, demo_language: Some("tr".into()), demo_latency: Duration::from_millis(120), ..Args::default() };
@@ -41,6 +46,7 @@ fn Probe() -> Element {
     use_hook(|| {
         spawn(async {
             let ok = run().await;
+            let _ = std::fs::remove_dir_all(std::env::var("POSTACI_HOME").unwrap_or_default());
             std::process::exit(if ok { 0 } else { 1 });
         })
     });
