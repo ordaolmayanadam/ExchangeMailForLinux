@@ -11,8 +11,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:defa
   color:var(--text);font-family:var(--ui-font);font-size:calc(14px*var(--ui-scale,1))}
 .win.solid{--blur:none}
 /* kendi başlık çubuğuyla pencere saydam; köşeleri sayfa yuvarlar (büyütülünce köşeli) */
-.win.round{--sh:20px;border-radius:var(--wr);margin:var(--sh);width:calc(100vw - 2*var(--sh));height:calc(100vh - 2*var(--sh));
-  box-shadow:0 0 0 1px var(--panel-edge),0 4px 14px oklch(from var(--bg-base) calc(l*.25) c h / .55)}
+.win.round{border-radius:var(--wr)}
 .content{flex:1;min-height:0;display:flex;padding:0 var(--gap) var(--gap)}
 
 /* cam panel: the blur sits on a layer of its own, so a menu at the pointer (position:fixed) inside a pane is placed
@@ -39,8 +38,6 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:defa
 
 /* kenar tutamaçları: 6 px, sekiz yön */
 .rz{position:fixed;z-index:50;--o:0px;--t:6px}
-/* with a shadow (window.rs SHADOW, GRAB) the handles sit 8 px in the shadow and 4 px in the frame */
-.win.round .rz{--o:calc(var(--sh) - 8px);--t:12px}
 .rz.n{top:var(--o);left:calc(var(--o) + var(--t));right:calc(var(--o) + var(--t));height:var(--t);cursor:ns-resize}
 .rz.s{bottom:var(--o);left:calc(var(--o) + var(--t));right:calc(var(--o) + var(--t));height:var(--t);cursor:ns-resize}
 .rz.e{right:var(--o);top:calc(var(--o) + var(--t));bottom:calc(var(--o) + var(--t));width:var(--t);cursor:ew-resize}

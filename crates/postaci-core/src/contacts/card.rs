@@ -49,10 +49,18 @@ pub struct PersonCardState {
     /// Today's free/busy is on its way: the card keeps its status line's place meanwhile.
     pub is_loading_today: bool,
     pub is_loading_members: bool,
+    /// The automatic reply is on its way.
+    pub is_loading_reply: bool,
     pub error_message: Option<String>,
 }
 
 impl PersonCardState {
+    /// Every part is in (or failed): the window shows the card then, or after a moment at most, so it does not grow
+    /// and move as its parts come in one by one.
+    pub fn is_settled(&self) -> bool {
+        !(self.is_loading || self.is_loading_managers || self.is_loading_today || self.is_loading_reply || self.is_loading_members)
+    }
+
     pub fn is_in_directory(&self) -> bool {
         self.person.is_some()
     }
@@ -176,6 +184,7 @@ impl PersonCardViewModel {
             s.is_loading_members = list.is_some();
             s.is_loading_managers = !is_list;
             s.is_loading_today = !is_list && email.is_some();
+            s.is_loading_reply = !is_list && email.is_some();
             s.person = Some(person.clone());
         });
         if is_list {
@@ -259,6 +268,7 @@ impl PersonCardViewModel {
         let me = self.inner.session.account.email.trim().to_owned();
         let Some(email) = person.email.as_deref() else { return };
         if me.is_empty() {
+            self.update(generation, |s| s.is_loading_reply = false);
             return;
         }
         match self.inner.session.client.get_automatic_reply(&me, email).await {
@@ -268,9 +278,13 @@ impl PersonCardViewModel {
                 self.update(generation, |s| {
                     s.automatic_reply = reply;
                     s.automatic_reply_until = until;
+                    s.is_loading_reply = false;
                 });
             }
-            Err(e) => diagnostics::log("Person card automatic reply", &kind(&e)),
+            Err(e) => {
+                diagnostics::log("Person card automatic reply", &kind(&e));
+                self.update(generation, |s| s.is_loading_reply = false);
+            }
         }
     }
 }
@@ -470,6 +484,34 @@ mod tests {
             assert!(!s.is_loading_members);
         });
         assert_eq!(server.operations(), ["ResolveNames", "ExpandDL"]);
+    }
+
+    #[test]
+    fn the_card_is_settled_only_once_every_part_is_in() {
+        // The window shows the card once it is settled (or after a moment): parts coming in one by one moved it.
+        assert!(PersonCardState::default().is_settled());
+        for part in [
+            PersonCardState { is_loading: true, ..Default::default() },
+            PersonCardState { is_loading_managers: true, ..Default::default() },
+            PersonCardState { is_loading_today: true, ..Default::default() },
+            PersonCardState { is_loading_reply: true, ..Default::default() },
+            PersonCardState { is_loading_members: true, ..Default::default() },
+        ] {
+            assert!(!part.is_settled(), "{part:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_automatic_reply_is_waited_for_like_the_other_parts() {
+        let server = FakeEwsServer::new();
+        server
+            .on("ResolveNames", &person("Ayşe Kaya", "ayse@sirket.com", "Mailbox", None))
+            .on("GetUserAvailabilityRequest", NO_FREE_BUSY)
+            .on("GetMailTips", &mail_tips(""));
+        let card = view(&server);
+        card.load(mailbox("Ayşe Kaya", "ayse@sirket.com")).await;
+        assert!(!card.state().read(|s| s.is_loading_reply));
+        assert!(card.state().read(|s| s.is_settled()));
     }
 
     #[tokio::test]

@@ -302,15 +302,27 @@ async fn run() -> bool {
 
     // The window keeps its size: telling the desktop of the shadow must not set the window resizing itself. The
     // window is made as the main window is (1440 x 900, as large as the probe's screen), which the desktop fits.
+    // The window's own size (GTK's, without the frame's shadow), in logical pixels.
     let mut sizes = Vec::new();
     for _ in 0..10 {
-        let size = dioxus::desktop::window().inner_size();
-        sizes.push((size.width, size.height));
+        use dioxus::desktop::tao::platform::unix::WindowExtUnix;
+        use gtk::prelude::GtkWindowExt;
+        sizes.push(dioxus::desktop::window().window.gtk_window().size());
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     sizes.dedup();
-    let made = dioxus::desktop::LogicalSize::new(1440.0, 900.0).to_physical::<u32>(dioxus::desktop::window().scale_factor());
-    all &= report("the_window_keeps_its_size", sizes == [(made.width, made.height)], &format!("{sizes:?}"));
+    all &= report("the_window_keeps_its_size", sizes == [(1440, 900)], &format!("{sizes:?}"));
+
+    // The app's own title bar sits in GTK's client-side frame: its surface holds the theme's shadow around the window.
+    let frame = {
+        use dioxus::desktop::tao::platform::unix::WindowExtUnix;
+        use gtk::prelude::{GtkWindowExt, WidgetExt};
+        let gtk_window = dioxus::desktop::window().window.gtk_window().clone();
+        let surface = gtk_window.window().map(|w| (w.width(), w.height()));
+        (gtk_window.titlebar().is_some(), gtk_window.size(), surface)
+    };
+    let shadowed = frame.0 && frame.2.is_some_and(|(w, h)| w > frame.1.0 && h > frame.1.1);
+    all &= report("the_own_frame_is_gtks_with_its_shadow_outside", shadowed, &format!("{frame:?}"));
 
     // New mail: the sender as the title, the subject first in the body, "Okundu yap" and "Sil".
     let mail = notice(0, Duration::from_secs(15), |s| s.actions.iter().any(|a| a == "read")).await;

@@ -383,19 +383,27 @@ pub fn use_card_host() -> Option<CardHost> {
     try_use_context::<CardHost>()
 }
 
+/// How long a card waits, hidden, for its parts before it shows all the same.
+const CARD_WAIT_MS: u32 = 700;
+
 /// Puts the card under its name, left-aligned, kept inside the window (above the name when there is no room
-/// below), and again whenever its size changes as its parts come in.
+/// below), and again whenever its size changes as its parts come in. It shows once its parts are in (`data-ready`)
+/// or after [`CARD_WAIT_MS`]; the side of the name it takes is chosen once, so a card that grows does not jump.
 fn place_js(anchor_id: &str) -> String {
     format!(
         "const anchor = document.getElementById({anchor_id:?});
 const card = document.getElementById('person-card');
 if (card) {{
+  const until = Date.now() + {CARD_WAIT_MS};
+  card.__side = null;
   const place = () => {{
+    if (!card.isConnected) return;
+    if (card.style.visibility !== 'visible' && card.dataset.ready !== '1' && Date.now() < until) return;
     const r = anchor && anchor.isConnected ? anchor.getBoundingClientRect() : {{ left: 8, top: 8, bottom: 8 }};
     const w = card.offsetWidth, h = card.offsetHeight, gap = 4, edge = 8;
     const left = Math.max(edge, Math.min(r.left, innerWidth - w - edge));
-    let top = r.bottom + gap;
-    if (top + h > innerHeight - edge && r.top - gap - h >= edge) top = r.top - gap - h;
+    if (!card.__side) card.__side = r.bottom + gap + h > innerHeight - edge && r.top - gap - h >= edge ? 'above' : 'below';
+    let top = card.__side === 'above' ? r.top - gap - h : r.bottom + gap;
     top = Math.max(edge, Math.min(top, innerHeight - h - edge));
     card.style.left = left + 'px'; card.style.top = top + 'px'; card.style.visibility = 'visible';
   }};
@@ -403,6 +411,11 @@ if (card) {{
   if (card.__placer) card.__placer.disconnect();
   card.__placer = new ResizeObserver(place);
   card.__placer.observe(card);
+  if (card.__ready) card.__ready.disconnect();
+  card.__ready = new MutationObserver(place);
+  card.__ready.observe(card, {{ attributes: true, attributeFilter: ['data-ready'] }});
+  clearTimeout(card.__timer);
+  card.__timer = setTimeout(place, {CARD_WAIT_MS});
   card.focus();
 }}"
     )
@@ -422,6 +435,7 @@ pub fn CardLayer(session: Shared<MailSession>, photos: Option<Shared<DirectoryPh
             document::eval(&place_js(&request.anchor_id));
         }
     });
+    let settled = use_model(card.state()).is_settled();
     let Some(request) = host.0() else { return rsx! {} };
     // Each button closes the card first.
     let shown = actions.filter(|_| request.actions).map(|a| CardActions {
@@ -441,6 +455,7 @@ pub fn CardLayer(session: Shared<MailSession>, photos: Option<Shared<DirectoryPh
     rsx! {
         div { class: "card-scrim", onclick: move |_| host.close() }
         div { id: "person-card", class: "card-float", role: "dialog", tabindex: "-1", "aria-label": "{request.address.display()}",
+            "data-ready": if settled { "1" } else { "0" },
             onkeydown: move |e: KeyboardEvent| {
                 if e.key() == Key::Escape {
                     e.stop_propagation();
@@ -461,10 +476,19 @@ pub fn CardLayer(session: Shared<MailSession>, photos: Option<Shared<DirectoryPh
 
 #[cfg(test)]
 mod tests {
-    use super::place_js;
+    use super::{place_js, CARD_WAIT_MS};
 
     /// The card follows one name only: opening it from another name (focus tabbed out of the card, another name
     /// pressed) stops the size watcher that kept it under the first, else both move it as its parts load.
+    #[test]
+    fn the_card_shows_once_settled_or_after_a_moment_and_keeps_its_side() {
+        let js = place_js("card-from");
+        assert!(js.contains("card.dataset.ready !== '1'"), "it waits for the parts");
+        assert!(js.contains(&format!("Date.now() + {CARD_WAIT_MS}")) && js.contains(&format!("setTimeout(place, {CARD_WAIT_MS})")), "a moment at most");
+        assert!(js.contains("new MutationObserver(place)"), "shown when it settles");
+        assert!(js.contains("if (!card.__side)"), "above or below the name is chosen once");
+    }
+
     #[test]
     fn a_new_placement_stops_the_last_one() {
         let js = place_js("card-from");

@@ -103,51 +103,63 @@ fn activation_token(token: Option<String>) -> Option<String> {
     token.filter(|t| !t.trim().is_empty())
 }
 
-/// A window's frame: the desktop's title bar, or the app's own; then the window is transparent, so the page can
-/// round its corners (a desktop draws no frame, so no corners, around a window without its title bar).
+/// A window's frame: the desktop's title bar, or the app's own. With its own the window is transparent, so the page
+/// can round its corners, and [`own_frame`] makes GTK draw the frame's shadow. Made hidden: GTK takes a frame only
+/// before the window is first shown.
 pub fn frame(builder: dioxus::desktop::WindowBuilder, system_title_bar: bool) -> dioxus::desktop::WindowBuilder {
-    builder.with_decorations(system_title_bar).with_transparent(!system_title_bar)
+    builder.with_decorations(true).with_transparent(!system_title_bar).with_visible(false)
 }
 
-/// The transparent margin around a window with round corners, where the page draws its shadow (CSS `--sh`): a desktop
-/// draws none around a window without its title bar, so a window over another would run into it. The margin is part
-/// of the window's size.
-pub const SHADOW: i32 = 20;
-/// How far into the shadow the resize handles reach (CSS `.win.round .rz`).
-pub const GRAB: i32 = 8;
+/// The radius of a window's corners (CSS `--wr`), for GTK's frame around it.
+pub const CORNER_RADIUS: u32 = 8;
 
-/// Where the window takes the pointer, in its own logical pixels (x, y, width, height): the frame and its resize
-/// handles; the rest of the shadow lets clicks through to what lies behind. Without a shadow, the whole window.
-pub fn input_area(width: i32, height: i32, shadow: bool) -> (i32, i32, i32, i32) {
-    let inset = if shadow { SHADOW - GRAB } else { 0 };
-    (inset, inset, (width - 2 * inset).max(0), (height - 2 * inset).max(0))
+/// What GTK draws around a window with the app's title bar: the theme's shadow, as around every other window's frame
+/// (a desktop draws none around a window without its title bar), rounded as the page; the window itself transparent,
+/// so the page's corners show; a maximized or tiled window square. No colour of its own.
+pub fn frame_css() -> String {
+    format!(
+        "window.postaci-frame, window.postaci-frame > decoration {{ background-color: transparent; }}
+window.postaci-frame > decoration {{ border-radius: {CORNER_RADIUS}px; }}
+window.postaci-frame.maximized > decoration, window.postaci-frame.tiled > decoration, window.postaci-frame.tiled-top > decoration,
+window.postaci-frame.tiled-bottom > decoration, window.postaci-frame.tiled-left > decoration,
+window.postaci-frame.tiled-right > decoration {{ border-radius: 0; }}
+window.postaci-frame .titlebar {{ min-height: 0; padding: 0; margin: 0; border: none; background: none; box-shadow: none; }}"
+    )
 }
 
-/// Lets clicks on the window's shadow through to what lies behind (the input region), as `input_area` says. The
-/// desktop is not told of the shadow (GDK's shadow width): GTK then grows the window by it, and the desktop fitting
-/// the larger window to the screen set the two resizing each other, the window flickering.
-pub fn apply_shadow(shadow: bool) {
+/// Gives the window GTK's client-side frame without a title bar (the page draws its own): GTK then draws the shadow
+/// outside the frame, tells the desktop where the frame is, so it places, snaps and previews the frame alone, and
+/// lets the shadow resize the window. Before the window is first shown; false when it was too late.
+pub fn own_frame() -> bool {
     #[cfg(target_os = "linux")]
     {
         use dioxus::desktop::tao::platform::unix::WindowExtUnix;
-        use gtk::cairo::{RectangleInt, Region};
-        use gtk::prelude::WidgetExt;
-        thread_local! {
-            static LAST: std::cell::RefCell<std::collections::HashMap<dioxus::desktop::tao::window::WindowId, (i32, i32, i32, i32)>> =
-                Default::default();
-        }
+        use gtk::prelude::{CssProviderExt, GtkWindowExt, StyleContextExt, WidgetExt};
         let window = dioxus::desktop::window();
-        let Some(surface) = window.window.gtk_window().window() else { return };
-        let size = window.inner_size().to_logical::<i32>(window.scale_factor());
-        let area = input_area(size.width, size.height, shadow);
-        if LAST.with(|last| last.borrow_mut().insert(window.id(), area)) == Some(area) {
-            return;
+        let gtk_window = window.window.gtk_window();
+        if gtk_window.is_realized() {
+            return false;
         }
-        let (x, y, width, height) = area;
-        surface.input_shape_combine_region(&Region::create_rectangle(&RectangleInt::new(x, y, width, height)), 0, 0);
+        thread_local!(static CSS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+        if !CSS.with(|done| done.replace(true)) {
+            let provider = gtk::CssProvider::new();
+            if provider.load_from_data(frame_css().as_bytes()).is_ok()
+                && let Some(screen) = gtk::prelude::WidgetExt::screen(gtk_window)
+            {
+                gtk::StyleContext::add_provider_for_screen(&screen, &provider, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+            }
+        }
+        // An empty title bar, never shown: the frame is client-side, the title bar the page's.
+        let bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        bar.set_no_show_all(true);
+        gtk_window.set_titlebar(Some(&bar));
+        // tao makes a transparent window app-paintable, which keeps GTK from drawing the frame.
+        gtk_window.set_app_paintable(false);
+        gtk_window.style_context().add_class("postaci-frame");
+        true
     }
     #[cfg(not(target_os = "linux"))]
-    let _ = shadow;
+    false
 }
 
 /// The main window as it is made. Always hidden: Dioxus then applies the page's changes at once rather than on the
@@ -211,25 +223,26 @@ mod tests {
     #[test]
     fn the_apps_own_frame_is_transparent_around_its_round_corners() {
         let own = frame(dioxus::desktop::WindowBuilder::new(), false);
-        assert!(!own.window.decorations && own.window.transparent);
+        assert!(own.window.decorations && own.window.transparent, "GTK's client-side frame, without its title bar");
+        assert!(!own.window.visible, "the frame is set before the window is shown");
         let system = frame(dioxus::desktop::WindowBuilder::new(), true);
         assert!(system.window.decorations && !system.window.transparent, "the desktop draws the system title bar's corners");
         assert!(main_window(false).window.transparent);
     }
 
     #[test]
-    fn a_window_with_a_shadow_takes_the_pointer_only_on_its_frame_and_handles() {
-        // 20 px of shadow, of which the outer 12 let clicks through to the window behind.
-        assert_eq!(input_area(1000, 700, true), (SHADOW - GRAB, SHADOW - GRAB, 1000 - 2 * (SHADOW - GRAB), 700 - 2 * (SHADOW - GRAB)));
-        assert_eq!(input_area(1000, 700, false), (0, 0, 1000, 700), "maximized: no shadow, the whole window");
-        assert_eq!(input_area(10, 10, true), (SHADOW - GRAB, SHADOW - GRAB, 0, 0), "never a negative size");
+    fn gtk_draws_the_own_frame_rounded_as_the_page_and_without_a_colour() {
+        let css = frame_css();
+        assert!(css.contains(&format!("border-radius: {CORNER_RADIUS}px")));
+        assert!(css.contains("window.postaci-frame.maximized > decoration"), "a maximized window is square");
+        assert!(!css.contains("box-shadow:") || css.contains("box-shadow: none"), "the theme's shadow");
+        assert!(!css.contains('#') && !css.contains("rgb"), "no colour of its own");
     }
 
     #[test]
     fn the_main_window_is_made_hidden_so_hiding_it_later_does_not_stop_the_app() {
         let builder = main_window(false);
         assert!(!builder.window.visible);
-        assert!(!builder.window.decorations, "the app draws its own title bar");
         assert!(main_window(true).window.decorations);
     }
 

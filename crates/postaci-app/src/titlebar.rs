@@ -92,23 +92,7 @@ pub fn use_maximized() -> Signal<bool> {
     maximized
 }
 
-/// Keeps the desktop told of the window's shadow (`rounded`: the app's own title bar, not maximized) as it changes
-/// and as the window is resized.
-pub fn use_window_shadow(rounded: bool) {
-    let current = use_hook(|| std::rc::Rc::new(std::cell::Cell::new(rounded)));
-    current.set(rounded);
-    use_effect(use_reactive!(|rounded| crate::window::apply_shadow(rounded)));
-    use_wry_event_handler(move |event, _| {
-        if let Event::WindowEvent { window_id, event: WindowEvent::Resized(_) | WindowEvent::Focused(true), .. } = event
-            && *window_id == window().id()
-        {
-            crate::window::apply_shadow(current.get());
-        }
-    });
-}
-
-/// Invisible handles on the window's edges and corners: 6 px inside a window without a shadow, half in its shadow
-/// with one.
+/// Invisible 6 px handles on the window's edges and corners (GTK's frame adds its own in the shadow).
 #[component]
 pub fn ResizeEdges() -> Element {
     const EDGES: [(&str, ResizeDirection); 8] = [
