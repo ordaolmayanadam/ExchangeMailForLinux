@@ -228,7 +228,13 @@ pub fn ComposeApp(compose: Shared<ComposeViewModel>) -> Element {
                     compose.0.discard().await;
                 };
                 match close_for_all(settled, changed, compose.0.save_draft(), request.save_draft, discard, request.done).await {
-                    ForcedClose::Stays => continue,
+                    // Its draft could not be saved: the window comes forward with the error, as the close stops for it.
+                    ForcedClose::Stays => {
+                        window().set_visible(true);
+                        window().set_minimized(false);
+                        window().set_focus();
+                        continue;
+                    }
                     // It closes itself (on_sent).
                     ForcedClose::Sent => break,
                     ForcedClose::Saved | ForcedClose::Closed => {}

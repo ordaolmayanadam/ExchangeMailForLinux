@@ -288,8 +288,8 @@ async fn quit(saver: &PreferenceSaver) {
     if let Err(e) = saver.flush() {
         postaci_core::diagnostics::log("Quit", &format!("{:?}", e.kind()));
     }
+    // A compose window whose draft could not be saved stays, in front with its error (not the main window over it).
     if !crate::compose::window::close_all(true).await {
-        crate::window::bring_to_front(None);
         return;
     }
     crate::tray::remove().await;
