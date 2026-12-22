@@ -229,6 +229,7 @@ pub enum S {
     Contacts_Unnamed,
     Contacts_Updated,
     Contacts_UpdateFailed,
+    Credentials_DeleteFailed,
     Credentials_WriteFailed,
     Duration_Day_One,
     Duration_Days,
@@ -774,7 +775,7 @@ pub enum S {
     Tray_UnreadTooltip_One,
 }
 
-pub(crate) const COUNT: usize = 768;
+pub(crate) const COUNT: usize = 769;
 
 pub(crate) static ALL: [S; COUNT] = [
     S::A11y_Collapsed,
@@ -1002,6 +1003,7 @@ pub(crate) static ALL: [S; COUNT] = [
     S::Contacts_Unnamed,
     S::Contacts_Updated,
     S::Contacts_UpdateFailed,
+    S::Credentials_DeleteFailed,
     S::Credentials_WriteFailed,
     S::Duration_Day_One,
     S::Duration_Days,
@@ -1773,6 +1775,7 @@ pub(crate) static TR: [&str; COUNT] = [
     r#"(adsız)"#,
     r#"Kişi güncellendi."#,
     r#"Kişi güncellenemedi: {0}"#,
+    r#"Parola sistem anahtarlığından silinemedi ({0})."#,
     r#"Parola sistem anahtarlığına yazılamadı ({0})."#,
     r#"{0} gün"#,
     r#"{0} gün"#,
@@ -2544,6 +2547,7 @@ pub(crate) static EN: [&str; COUNT] = [
     r#"(no name)"#,
     r#"Contact updated."#,
     r#"Could not update the contact: {0}"#,
+    r#"Could not delete the password from the system keyring ({0})."#,
     r#"Could not write the password to the system keyring ({0})."#,
     r#"{0} day"#,
     r#"{0} days"#,

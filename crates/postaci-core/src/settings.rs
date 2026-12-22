@@ -41,7 +41,8 @@ impl AccountSettings {
 pub trait CredentialStore: Send + Sync {
     fn get_password(&self, user: &str) -> Option<SecretString>;
     fn save_password(&self, user: &str, password: &SecretString) -> Result<(), String>;
-    fn remove_password(&self, user: &str);
+    /// Deletes the saved password; none saved is no error. The error says what kind of failure, without the user.
+    fn remove_password(&self, user: &str) -> Result<(), String>;
     /// False when there is no keyring to keep the password in ("Remember password" is then off, with the reason).
     fn is_available(&self) -> bool;
 }
@@ -62,8 +63,9 @@ impl CredentialStore for MemoryCredentialStore {
         Ok(())
     }
 
-    fn remove_password(&self, user: &str) {
+    fn remove_password(&self, user: &str) -> Result<(), String> {
         self.passwords.lock().unwrap().remove(&user.to_lowercase());
+        Ok(())
     }
 
     fn is_available(&self) -> bool {
@@ -272,7 +274,7 @@ mod tests {
         assert!(store.get_password("ali").is_none());
         store.save_password("ali", &SecretString::from("gizli")).unwrap();
         assert_eq!(store.get_password("ALI").unwrap().expose_secret(), "gizli");
-        store.remove_password("Ali");
+        store.remove_password("Ali").unwrap();
         assert!(store.get_password("ali").is_none());
     }
 
