@@ -404,6 +404,7 @@ mod tests {
                 is_meeting: false,
                 is_cancelled: false,
                 is_recurring: false,
+                is_private: false,
                 free_busy: FreeBusyStatus::Busy,
             }
         }

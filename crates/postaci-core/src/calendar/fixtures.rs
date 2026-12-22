@@ -33,6 +33,7 @@ pub fn event(id: &str, subject: &str, start: Time, end: Time) -> CalendarEvent {
         is_meeting: false,
         is_cancelled: false,
         is_recurring: false,
+        is_private: false,
         free_busy: FreeBusyStatus::Busy,
     }
 }

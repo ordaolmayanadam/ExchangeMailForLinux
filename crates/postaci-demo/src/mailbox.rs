@@ -91,6 +91,8 @@ pub struct DemoEvent {
     /// The occurrences of one recurring series share it.
     pub series_id: Option<String>,
     pub is_cancelled: bool,
+    /// Marked Private in Exchange.
+    pub is_private: bool,
     /// Minutes before the start; none: no reminder.
     pub reminder_minutes: Option<i32>,
 }
@@ -501,6 +503,7 @@ impl DemoMailbox {
                 body_html: if body.0.is_empty() { String::new() } else { text::html(&this.t(body.0, body.1), None) },
                 series_id: series.map(str::to_owned),
                 is_cancelled: false,
+                is_private: false,
                 reminder_minutes: Some(15),
             };
             events.push(event);
@@ -537,6 +540,10 @@ impl DemoMailbox {
         if let Some(cancelled) = events.last_mut() {
             cancelled.is_cancelled = true;
         }
+        let private = self.t("Tedarikçi görüşmesi", "Supplier call");
+        for event in events.iter_mut().filter(|e| e.subject == private) {
+            event.is_private = true;
+        }
         let fair = at_time(3, 0);
         events.push(DemoEvent {
             id: self.new_id("event"),
@@ -552,6 +559,7 @@ impl DemoMailbox {
             body_html: String::new(),
             series_id: None,
             is_cancelled: false,
+            is_private: false,
             reminder_minutes: None,
         });
 
@@ -575,6 +583,7 @@ impl DemoMailbox {
             body_html: text::html(&body, None),
             series_id: None,
             is_cancelled: false,
+            is_private: false,
             // Half an hour before a start 10–25 minutes away: due at the first check, whenever the demo opens.
             reminder_minutes: Some(30),
         });

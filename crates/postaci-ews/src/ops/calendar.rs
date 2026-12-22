@@ -14,8 +14,9 @@ use crate::model::{
 use crate::ops::items::parse_attachments;
 use crate::xml::{m, ns, t, El};
 
-const CALENDAR_SUMMARY_FIELDS: [&str; 11] = [
+const CALENDAR_SUMMARY_FIELDS: [&str; 12] = [
     "item:Subject",
+    "item:Sensitivity",
     "calendar:Start",
     "calendar:End",
     "calendar:IsAllDayEvent",
@@ -89,6 +90,7 @@ fn parse_calendar_event(item: &El) -> Result<CalendarEvent, EwsError> {
         is_meeting: item.t_bool("IsMeeting").unwrap_or(false),
         is_cancelled: item.t_bool("IsCancelled").unwrap_or(false),
         is_recurring: item.t_bool("IsRecurring").unwrap_or(false),
+        is_private: item.t_str("Sensitivity").as_deref() != Some("Normal"),
         free_busy: parse_free_busy(item.t_str("LegacyFreeBusyStatus")).unwrap_or(FreeBusyStatus::Busy),
     })
 }
@@ -534,6 +536,39 @@ mod tests {
         assert_eq!(folders.len(), 1);
         assert_eq!(folders[0].attr_value("Id"), Some("calendar"));
         assert_eq!(tz_of(&server, 0).as_deref(), Some("Turkey Standard Time"));
+    }
+
+    /// What Exchange answers for one event, with `sensitivity` in it.
+    async fn private_when(sensitivity: &str) -> bool {
+        let server = FakeEwsServer::new();
+        server.on(
+            "FindItem",
+            &ok_body(
+                "FindItem",
+                &format!(
+                    r#"<m:RootFolder TotalItemsInView="1" IncludesLastItemInRange="true"><t:Items>
+                      <t:CalendarItem><t:ItemId Id="A" ChangeKey="c" /><t:Subject>Sprint</t:Subject>{sensitivity}
+                        <t:Start>2026-10-26T09:00:00Z</t:Start><t:End>2026-10-26T10:00:00Z</t:End></t:CalendarItem>
+                    </t:Items></m:RootFolder>"#
+                ),
+            ),
+        );
+        let events = server.client().find_appointments(at(2026, 10, 26, 0, 0, 3), at(2026, 11, 2, 0, 0, 3)).await.unwrap();
+        assert!(field_uris(&server.request("FindItem")).contains(&"item:Sensitivity".to_owned()));
+        events[0].is_private
+    }
+
+    #[tokio::test]
+    async fn the_calendar_asks_for_and_reads_the_sensitivity() {
+        assert!(!private_when("<t:Sensitivity>Normal</t:Sensitivity>").await);
+        for marked in ["Personal", "Private", "Confidential", "SomethingNew"] {
+            assert!(private_when(&format!("<t:Sensitivity>{marked}</t:Sensitivity>")).await, "{marked}");
+        }
+    }
+
+    #[tokio::test]
+    async fn an_event_without_a_sensitivity_counts_as_private() {
+        assert!(private_when("").await);
     }
 
     #[tokio::test]
