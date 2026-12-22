@@ -202,15 +202,25 @@ pub fn ComposeApp(compose: Shared<ComposeViewModel>) -> Element {
             while let Some(request) = requests.recv().await {
                 let (compose, handle) = shared.read().clone();
                 // A save or send under way is waited for: closing mid-send would drop it and remove the draft.
+                // A send waiting for the user's answer brings its window forward, where the question is.
                 let settled = async {
+                    let mut shown = false;
                     while !compose.0.can_close() {
+                        if compose.0.is_asking() && !std::mem::replace(&mut shown, true) {
+                            window().set_visible(true);
+                            window().set_focus();
+                        }
                         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
                     }
                     compose.0.is_sent()
                 };
                 let changed = async {
                     let html = handle.get_html().await;
-                    compose.0.has_field_changes() || compose.0.has_attachment_changes() || html != *saved_html.peek()
+                    // A send started meanwhile is waited for too; one that went leaves nothing to keep.
+                    while !compose.0.can_close() {
+                        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                    }
+                    !compose.0.is_sent() && (compose.0.has_field_changes() || compose.0.has_attachment_changes() || html != *saved_html.peek())
                 };
                 let discard = async {
                     window().set_visible(false);

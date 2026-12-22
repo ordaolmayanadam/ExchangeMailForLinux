@@ -28,7 +28,8 @@ rm -f ~/.local/bin/postaci \
   ~/.local/share/applications/io.github.ordaolmayanadam.Postaci.desktop ~/.local/share/applications/postaci.desktop \
   ~/.local/share/icons/hicolor/scalable/apps/io.github.ordaolmayanadam.Postaci.svg ~/.local/share/icons/hicolor/scalable/apps/postaci.svg
 ```
- Postacı uygulama menüsünde görünür. Güncellemek için yeni RPM aynı komutla kurulur. Kaldırmak için `sudo dnf remove postaci` kullanılır.
+
+Postacı uygulama menüsünde görünür. Güncellemek için yeni RPM aynı komutla kurulur. Kaldırmak için `sudo dnf remove postaci` kullanılır.
 
 ## AppImage
 

@@ -498,6 +498,7 @@ impl SettingsViewModel {
         match self.0.credentials.remove_password(&self.0.session.account.effective_user_name()) {
             Ok(()) => self.0.state.update(|s| {
                 s.has_saved_password = false;
+                s.error_message = None;
                 s.info_message = Some(text(S::Settings_PasswordForgotten).to_owned());
             }),
             Err(kind) => self.0.state.update(|s| {
