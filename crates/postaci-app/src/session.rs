@@ -146,11 +146,13 @@ pub(crate) mod demo {
 
     /// What the demo changes in the preferences, in memory only (the settings file stays as it is: the app's saver
     /// starts after the first screen): a sample signature, so new mail shows how one looks. Arriving mail
-    /// (`--demo-incoming`) is notified: that is what it is for.
+    /// (`--demo-incoming`) is notified: that is what it is for. Local agents may read the made-up calendar
+    /// (`postaci mcp --demo`).
     pub fn demo_preferences(p: &mut postaci_core::preferences::UserPreferences) {
         if p.signature_html.trim().is_empty() && p.signature.trim().is_empty() {
             p.signature_html = postaci_demo::signature_html(language());
         }
+        p.share_calendar_agents = true;
     }
 
     pub fn session(args: &Args, store: &SettingsStore) -> MailSession {
@@ -199,6 +201,7 @@ mod demo_tests {
         demo::demo_preferences(&mut p);
         assert!(p.show_notifications, "--demo-incoming is for trying the notifications");
         assert!(p.signature_html.contains("<p>"));
+        assert!(p.share_calendar_agents, "`postaci mcp --demo` is for trying the agents' access");
     }
 
     #[tokio::test]

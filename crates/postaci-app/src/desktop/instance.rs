@@ -2,6 +2,7 @@
 //! that one to show its window and leaves. The demo takes no name, so it opens beside the real app and the window
 //! tests.
 
+use super::calendar_dbus;
 use crate::args::Args;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -134,7 +135,12 @@ pub fn claim(name: &'static str, wake: Option<String>) -> Claim {
 async fn serve(name: &'static str, wake: Option<String>, answer: std::sync::mpsc::Sender<Claim>) {
     let (activations, received) = mpsc::unbounded_channel();
     let connected = async {
-        zbus::connection::Builder::session()?.serve_at(PATH, Activator(activations))?.build().await
+        zbus::connection::Builder::session()?
+            .serve_at(PATH, Activator(activations))?
+            // The calendar for other programs: there with the name, answering while a mailbox is open.
+            .serve_at(calendar_dbus::PATH, calendar_dbus::Calendar(calendar_dbus::hub().clone()))?
+            .build()
+            .await
     };
     let connection = match connected.await {
         Ok(connection) => connection,
@@ -150,6 +156,7 @@ async fn serve(name: &'static str, wake: Option<String>, answer: std::sync::mpsc
             if answer.send(Claim::First(instance)).is_err() {
                 return;
             }
+            tokio::spawn(calendar_dbus::tell_changes(connection.clone(), calendar_dbus::hub().clone()));
             // Held until a restart lets go of it, or the app ends; the connection stays, serving the activator.
             while let Some(command) = asked.recv().await {
                 match command {

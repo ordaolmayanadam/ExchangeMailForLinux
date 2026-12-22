@@ -8,6 +8,8 @@ pub mod autostart;
 #[cfg(target_os = "linux")]
 pub mod badge;
 #[cfg(target_os = "linux")]
+pub mod calendar_dbus;
+#[cfg(target_os = "linux")]
 pub mod instance;
 #[cfg(target_os = "linux")]
 pub mod notify_dbus;
