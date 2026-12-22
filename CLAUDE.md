@@ -28,8 +28,9 @@ Bu proje 2026-12-18'de Windows'taki geliştirme makinesinden (WSL 2) ofisteki Fe
 - **Aşama 0–5 bitti** (posta, yazma, takvim, kişiler) ve main'e birleşti (PR #10, #11).
 - **Aşama 6 (Ayarlar) bitti** ve main'e birleşti (PR #12).
 - **Aşama 7 (masaüstü uyumu) bitti** ve main'e birleşti (PR #13). Bildirimler, anımsatıcılar, tepsi, rozet, tek örnek, oturum açılışında başlatma, yazdırma.
-- **Aşama 8 (paketleme)** `asama-8` dalında: RPM ve AppImage GitHub Actions'ta derlenir (`.github/workflows/paket.yml`), sürüm 1.0.0, uygulama kimliği `io.github.ordaolmayanadam.Postaci`. Paket iş akışı PR'da çalışır; `v*` etiketi sürüm sayfasını oluşturur. Etiketi kullanıcının onayıyla Claude gönderir.
-- **Sırada:** paketlerin kullanıcı denetimi (`docs/gelistirme.md`, Aşama 8); ardından ilk sürüm. GNOME'da denetim yapılmaz (kullanıcının kararı).
+- **Aşama 8 (paketleme) bitti** ve main'e birleşti (PR #17). RPM ve AppImage GitHub Actions'ta derlenir (`.github/workflows/paket.yml`); uygulama kimliği `io.github.ordaolmayanadam.Postaci`. **v1.0.0** 2026-12-21'de yayımlandı (etiket `v1.0.0`, sürüm sayfasında RPM, AppImage, SHA256SUMS). Etiketi kullanıcının onayıyla Claude gönderir. Depo herkese açık.
+- **Küçük bulgular** (`kucuk-bulgular` dalı): son incelemelerde ertelenen bulgular kapatıldı (`docs/kararlar.md`, "Ertelenen bulgular").
+- **Sırada:** paketlerin kullanıcı denetimi (`docs/gelistirme.md`, Aşama 8) ve kullanıcının bulduğu hatalar (1.0.x). GNOME'da denetim yapılmaz (kullanıcının kararı).
 - **Gerçek masaüstü ve sunucu denetimi:** Aşama 7'nin iki kontrol listesi `docs/gelistirme.md`'de "bekliyor"; tepsi, bildirim ve yazdırma pencereleri kullanıcının ekranında denenir.
 - **Gerçek sunucu denetimi:** Aşama 2–7'nin kontrol listeleri `docs/gelistirme.md`'de "bekliyor" duruyor. Bunları kullanıcı kendi hesabıyla, kendi parolasıyla yapar; satırlara yalnız geçti/kaldı, süre, sayı ve sunucu sürümü yazılır.
 - **Gerçek masaüstü:** uygulama önce yalnız WSLg'de çalıştı. Bu makine ilk gerçek masaüstü (KDE Plasma, Wayland; derleyici rustup `stable`). 2026-12-18'de burada `--demo` penceresi açıldı ve gerçek hesapla oturum açılıp posta kutusu yüklendi; ayrıntılı deneme yapılmadı. Fareyle ve klavyeyle yapılan etkileşimler, sürükleyip bırakma, pencere düğmeleri, KWallet ve yazı tipleri burada ilk kez denenecek. Bulunan her hata önce kırmızı bir testle gösterilir.
@@ -117,10 +118,10 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo run -p postaci-app --release -- --demo                 # örnek posta kutusu
 cargo run -p postaci-app --release                           # gerçek hesap (kullanıcı açar)
 dbus-run-session -- cargo run -q -p postaci-app --example contacts_probe         # 12 denetim
-dbus-run-session -- cargo run -q -p postaci-app --example calendar_probe         # 21 denetim
+dbus-run-session -- cargo run -q -p postaci-app --example calendar_probe         # 23 denetim
 dbus-run-session -- cargo run -q -p postaci-app --example compose_probe          # 14 denetim
 dbus-run-session -- cargo run -q -p postaci-app --example editor_probe
-dbus-run-session -- cargo run -q -p postaci-app --example settings_probe         # 12 denetim; kendi geçici ayar klasörüyle
+dbus-run-session -- cargo run -q -p postaci-app --example settings_probe         # 13 denetim; kendi geçici ayar klasörüyle
 dbus-run-session -- cargo run -q -p postaci-app --example desktop_probe   # 18 denetim; sahte bildirim sunucusu ve tepsi
 cargo run -q -p postaci-app --example preview -- contacts light out.html   # sayfayı durağan HTML'e çizer
 cargo run -q -p postaci-app --example preview -- settings dark out.html fonts   # Ayarlar'ın bir bölümü

@@ -21,7 +21,14 @@ sha256sum -c SHA256SUMS
 sudo dnf install ./postaci-1.0.0-1.fc45.x86_64.rpm
 ```
 
-dnf, WebKitGTK gibi gerekenleri kendisi kurar. Postacı uygulama menüsünde görünür. Güncellemek için yeni RPM aynı komutla kurulur. Kaldırmak için `sudo dnf remove postaci` kullanılır.
+dnf, WebKitGTK gibi gerekenleri kendisi kurar. Daha önce `tools/fedora-kur.sh` ile kurulduysa, menüde iki Postacı görünmesin diye önce o kurulumun dosyaları silinir. 1.0.0'dan önceki kurulumlarda bunlar eski adlarıyla da durur:
+
+```bash
+rm -f ~/.local/bin/postaci \
+  ~/.local/share/applications/io.github.ordaolmayanadam.Postaci.desktop ~/.local/share/applications/postaci.desktop \
+  ~/.local/share/icons/hicolor/scalable/apps/io.github.ordaolmayanadam.Postaci.svg ~/.local/share/icons/hicolor/scalable/apps/postaci.svg
+```
+ Postacı uygulama menüsünde görünür. Güncellemek için yeni RPM aynı komutla kurulur. Kaldırmak için `sudo dnf remove postaci` kullanılır.
 
 ## AppImage
 
