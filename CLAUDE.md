@@ -29,7 +29,8 @@ Bu proje 2026-12-18'de Windows'taki geliştirme makinesinden (WSL 2) ofisteki Fe
 - **Aşama 6 (Ayarlar) bitti** ve main'e birleşti (PR #12).
 - **Aşama 7 (masaüstü uyumu) bitti** ve main'e birleşti (PR #13). Bildirimler, anımsatıcılar, tepsi, rozet, tek örnek, oturum açılışında başlatma, yazdırma.
 - **Aşama 8 (paketleme) bitti** ve main'e birleşti (PR #17). RPM ve AppImage GitHub Actions'ta derlenir (`.github/workflows/paket.yml`); uygulama kimliği `io.github.ordaolmayanadam.Postaci`. **v1.0.0** 2026-12-21'de yayımlandı (etiket `v1.0.0`, sürüm sayfasında RPM, AppImage, SHA256SUMS). Etiketi kullanıcının onayıyla Claude gönderir. Depo herkese açık.
-- **Küçük bulgular** (`kucuk-bulgular` dalı): son incelemelerde ertelenen bulgular kapatıldı (`docs/kararlar.md`, "Ertelenen bulgular").
+- **Küçük bulgular** bitti ve main'e birleşti (PR #18): son incelemelerde ertelenen bulgular kapatıldı (`docs/kararlar.md`, "Ertelenen bulgular"). **v1.0.1** 2026-12-22'de bunlarla yayımlandı.
+- **Sürüm çıkarmak:** `[workspace.package]` sürümü, AppStream kaydına yeni `<release>` (en üste) ve RPM `%changelog`'a yeni satır (testler üçünün aynı olduğunu denetler); bir PR ile main'e, sonra `vX.Y.Z` etiketi.
 - **Sırada:** paketlerin kullanıcı denetimi (`docs/gelistirme.md`, Aşama 8) ve kullanıcının bulduğu hatalar (1.0.x). GNOME'da denetim yapılmaz (kullanıcının kararı).
 - **Gerçek masaüstü ve sunucu denetimi:** Aşama 7'nin iki kontrol listesi `docs/gelistirme.md`'de "bekliyor"; tepsi, bildirim ve yazdırma pencereleri kullanıcının ekranında denenir.
 - **Gerçek sunucu denetimi:** Aşama 2–7'nin kontrol listeleri `docs/gelistirme.md`'de "bekliyor" duruyor. Bunları kullanıcı kendi hesabıyla, kendi parolasıyla yapar; satırlara yalnız geçti/kaldı, süre, sayı ve sunucu sürümü yazılır.

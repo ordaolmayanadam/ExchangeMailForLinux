@@ -41,7 +41,8 @@ mod tests {
     fn the_appstream_record_is_the_apps_and_this_versions() {
         assert!(METAINFO.contains(&format!("<id>{APP_ID}</id>")));
         assert!(METAINFO.contains(&format!(r#"<launchable type="desktop-id">{APP_ID}.desktop</launchable>"#)));
-        assert!(METAINFO.contains(&format!(r#"<release version="{VERSION}""#)), "the newest release is this one");
+        let newest = METAINFO.split("<release ").nth(1).unwrap_or_default();
+        assert!(newest.starts_with(&format!(r#"version="{VERSION}""#)), "the newest release is this one: {newest}");
         assert!(METAINFO.contains("<project_license>MIT</project_license>"));
         assert!(METAINFO.contains("<binary>postaci</binary>"));
     }
