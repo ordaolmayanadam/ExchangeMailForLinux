@@ -2,6 +2,7 @@
 //! delete, move and drop on a folder, undo, and a folder's own menu (mark all read, empty).
 
 use super::*;
+use crate::mail::folders::emptying;
 use crate::mail::move_targets;
 use crate::mail::undo::{UndoOffer, UNDO_LASTS};
 use postaci_ews::model::{DeleteMode, MeetingResponse, WellKnownFolder};
@@ -353,28 +354,33 @@ impl MainViewModel {
         }
     }
 
-    /// Empties Deleted Items or Junk Email (the view asks first): its messages and subfolders go. Undo is no longer
-    /// offered, as what it would bring back may be gone.
+    /// Empties a folder (the view asks first): into Deleted Items, or for good with its subfolders, as
+    /// `folders::emptying` says. Undo is no longer offered, as what it would bring back may be gone or moved on.
     pub async fn empty_folder(&self, folder_id: &str) {
-        let Some((had_subfolders, reload)) = self.inner.state.read(|s| {
+        let Some((mode, had_subfolders, reload)) = self.inner.state.read(|s| {
             let at = s.folders.iter().position(|f| f.id == folder_id)?;
             let folder = &s.folders[at];
-            folder.can_empty().then(|| {
-                let had = s.folders.get(at + 1).is_some_and(|next| next.depth > folder.depth);
-                (had, s.selected_folder.as_deref() == Some(folder_id) || s.is_search_active())
-            })
+            let mode = emptying(&s.folders, folder_id)?;
+            let had = mode != DeleteMode::MoveToDeletedItems && s.folders.get(at + 1).is_some_and(|next| next.depth > folder.depth);
+            // The open list may have its mail: in a search, in a conversation, or moved to the open Deleted Items.
+            let open = s.selected().is_some_and(|f| f.id == folder_id || f.well_known == WellKnownFolder::DeletedItems);
+            Some((mode, had, open || s.is_search_active() || s.is_conversation_view))
         }) else {
             return;
         };
-        if let Err(e) = self.client().empty_folder(folder_id).await {
+        if let Err(e) = self.client().empty_folder(folder_id, mode).await {
             self.report_action_error(&e, fmt(S::Mail_EmptyFolderFailed, &[&describe(&e)]));
             return;
         }
         self.dismiss_undo();
         self.inner.state.update(|s| {
-            if let Some(f) = s.folder_mut(folder_id) {
-                f.unread_count = 0;
-                f.total_count = 0;
+            let Some(f) = s.folder_mut(folder_id) else { return };
+            let (unread, total) = (std::mem::take(&mut f.unread_count), std::mem::take(&mut f.total_count));
+            if mode == DeleteMode::MoveToDeletedItems
+                && let Some(deleted) = s.folders.iter_mut().find(|f| f.well_known == WellKnownFolder::DeletedItems)
+            {
+                deleted.unread_count += unread;
+                deleted.total_count += total;
             }
         });
         if had_subfolders {
@@ -743,7 +749,6 @@ mod tests {
         select(&vm, &[1]);
         vm.delete().await;
         assert!(vm.state().read(|s| s.undo.is_some()));
-        assert!(vm.state().read(|s| s.folder("DELETED").unwrap().can_empty()));
 
         server.on("EmptyFolder", &ok_body("EmptyFolder", ""));
         vm.empty_folder("DELETED").await;
@@ -753,8 +758,43 @@ mod tests {
             assert_eq!(s.folder("DELETED").unwrap().total_count, 0);
         });
 
-        vm.empty_folder("invoices").await; // only Deleted Items and Junk Email
+        assert_eq!(server.request("EmptyFolder").attr_value("DeleteType"), Some("SoftDelete"));
+
+        vm.empty_folder("INBOX").await; // never the inbox
         assert_eq!(sent(&server, "EmptyFolder"), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn emptying_another_folder_moves_its_mail_to_deleted_items() {
+        let server = FakeEwsServer::new();
+        let vm = open(&server).await;
+        vm.state().update(|s| {
+            let f = s.folder_mut("invoices").unwrap();
+            (f.unread_count, f.total_count) = (3, 7);
+        });
+        let deleted = |vm: &MainViewModel| vm.state().read(|s| s.folder("DELETED").map(|f| (f.unread_count, f.total_count)).unwrap());
+        let before = deleted(&vm);
+
+        server.on("EmptyFolder", &ok_body("EmptyFolder", ""));
+        vm.empty_folder("invoices").await;
+
+        let request = server.request("EmptyFolder");
+        assert_eq!((request.attr_value("DeleteType"), request.attr_value("DeleteSubFolders")), (Some("MoveToDeletedItems"), Some("false")));
+        assert_eq!(vm.state().read(|s| s.folder("invoices").map(|f| (f.unread_count, f.total_count)).unwrap()), (0, 0));
+        assert_eq!(deleted(&vm), (before.0 + 3, before.1 + 7));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_folder_that_could_not_be_emptied_keeps_its_counts() {
+        let server = FakeEwsServer::new();
+        let vm = open(&server).await;
+        vm.state().update(|s| s.folder_mut("SENT").unwrap().total_count = 4);
+        server.on_reply("EmptyFolder", postaci_ews::fake::FakeReply::Status(500, "boom".into()));
+        vm.empty_folder("SENT").await;
+        vm.state().read(|s| {
+            assert!(s.error_message.is_some());
+            assert_eq!(s.folder("SENT").unwrap().total_count, 4);
+        });
     }
 
     const GONE: &str = r#"<m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:MessageText>The specified object was not found in the store.</m:MessageText>"#;

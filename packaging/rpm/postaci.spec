@@ -56,6 +56,10 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xm
 %{_datadir}/plasma/plasmoids/%{app_id}.Calendar/
 
 %changelog
+* Wed Dec 23 2026 ordaolmayanadam - 1.2.1-1
+- Empty folder is offered for Sent Items and one's own folders too; their messages
+  move to Deleted Items.
+
 * Tue Dec 22 2026 ordaolmayanadam - 1.2.0-1
 - A panel widget for Plasma 6: a clock and calendar with the events of Postacı,
   when it is allowed in Settings (off by default); a click opens an event.

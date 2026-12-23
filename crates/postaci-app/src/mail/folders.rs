@@ -8,11 +8,11 @@ use crate::bind::use_model;
 use crate::icons::Icon;
 use crate::pages::Shared;
 use dioxus::prelude::*;
-use postaci_core::mail::folders::{accessible_name, has_unread, unread_text};
+use postaci_core::mail::folders::{accessible_name, emptying, has_unread, unread_text};
 use postaci_core::mail::main::{Confirmation, MainViewModel};
 use postaci_core::session::DirectoryPhotos;
 use postaci_core::strings::{fmt, text, S};
-use postaci_ews::model::WellKnownFolder;
+use postaci_ews::model::{DeleteMode, WellKnownFolder};
 
 /// A folder's icon (C# `FolderViewModel.Glyph`).
 pub fn folder_icon(kind: WellKnownFolder) -> &'static str {
@@ -98,7 +98,8 @@ pub fn FolderPane(mail: Shared<MainViewModel>, photos: Option<Shared<DirectoryPh
 
     let menu_view = menu().and_then(|m| {
         let index = state.folders.iter().position(|f| f.id == m.id)?;
-        Some((m, state.folders[index].clone()))
+        let empties = emptying(&state.folders, &m.id);
+        Some((m, state.folders[index].clone(), empties))
     });
 
     rsx! {
@@ -136,7 +137,7 @@ pub fn FolderPane(mail: Shared<MainViewModel>, photos: Option<Shared<DirectoryPh
                         Icon { name: "refresh-cw", size: 14 } }
                 }
             }
-            if let Some((at, folder)) = menu_view {
+            if let Some((at, folder, empties)) = menu_view {
                 div { class: "menu-scrim", onclick: move |_| menu.set(None), oncontextmenu: move |e: MouseEvent| { e.prevent_default(); menu.set(None); } }
                 div { class: "menu", role: "menu", style: "left:{at.x}px;top:{at.y}px",
                     onmounted: move |e| async move { let _ = e.set_focus(true).await; },
@@ -149,15 +150,16 @@ pub fn FolderPane(mail: Shared<MainViewModel>, photos: Option<Shared<DirectoryPh
                             spawn(async move { m.mark_folder_read(&id).await });
                         } },
                         Icon { name: "mail-open", size: 16 } span { {text(S::Folder_MarkAllRead)} } }
-                    if folder.can_empty() {
+                    if let Some(mode) = empties {
                         div { class: "menu-sep", role: "separator" }
-                        button { role: "menuitem",
+                        // Emptied for good, its subfolders go too: there may be some without mail of its own.
+                        button { role: "menuitem", disabled: mode == DeleteMode::MoveToDeletedItems && folder.total_count <= 0,
                             onclick: { let (m, id, name) = (mail.clone(), folder.id.clone(), folder.display_name()); move |_| {
                                 menu.set(None);
                                 let (m, id, asker) = (m.clone(), id.clone(), asker.clone());
                                 let question = Confirmation {
                                     title: fmt(S::Folder_EmptyTitle, &[&name]),
-                                    question: text(S::Folder_EmptyQuestion).to_owned(),
+                                    question: text(if mode == DeleteMode::MoveToDeletedItems { S::Folder_LinuxEmptyMoves } else { S::Folder_EmptyQuestion }).to_owned(),
                                     confirm: text(S::Folder_EmptyConfirm).to_owned(),
                                 };
                                 spawn(async move {

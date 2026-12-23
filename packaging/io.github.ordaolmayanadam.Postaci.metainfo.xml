@@ -28,6 +28,11 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.2.1" date="2026-12-23">
+      <description>
+        <p>Empty folder is in the menu of Sent Items and your own folders too; their messages move to Deleted Items.</p>
+      </description>
+    </release>
     <release version="1.2.0" date="2026-12-22">
       <description>
         <p>A panel widget for KDE Plasma 6: a clock and a calendar with your events, the next meeting in the panel, and a click that opens an event in Postacı. The events show once it is allowed in Settings, Calendar.</p>

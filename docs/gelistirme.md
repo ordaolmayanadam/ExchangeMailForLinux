@@ -658,7 +658,7 @@ Tasarım: `docs/superpowers/specs/2026-12-22-asama-9-takvim-paylasimi-design.md`
 | `window.sh` demo'ya karşı üç koşu: etkinlikler gelir, özel etkinliğin başlığı yok, tıklama, açık bir yazma penceresi varken de ana pencereyi öne getirir | geçti, 6/6 |
 | `desktop_probe` üç koşu: `a_click_in_the_panel_opens_the_event` | geçti, 24/24 |
 | Actions (2026-12-22, incelemeden önceki ağaç): kurulu paketle gerçek Plasma'da Fedora 44, 45 ve Debian 13 | geçti |
-| Actions: incelemeden sonraki ağaç | bekliyor |
+| Actions: incelemeden sonraki ağaç (PR #25) | geçti |
 
 ### Aşama 9b kullanıcı denetimi
 
@@ -670,3 +670,11 @@ Tasarım: `docs/superpowers/specs/2026-12-22-asama-9-takvim-paylasimi-design.md`
 | Etkinliğe tıklayınca Postacı öne gelip o etkinliği açıyor; tepsideyken de | bekliyor |
 | Yeni açılan ve silinen bir deneme etkinliği araca yansıyor | bekliyor |
 | Sıradaki toplantı panelde zamanında çıkıyor ve başlayınca gidiyor | bekliyor |
+
+## Klasörü boşalt (1.2.1)
+
+Sağ tık menüsündeki "Klasörü boşalt" Gönderilmiş Öğeler'de ve kişinin kendi klasörlerinde de var; iletiler Silinmiş Öğeler'e taşınır (`docs/kararlar.md`, "1.2.0 sonrası"). Başsız KWin'de üç koşuda `contacts_probe` 18/18 (menü, soru, boşalan liste); öteki pencere sınamaları yeşil.
+
+| Gerçek sunucuda, yalnız deneme için açılan bir klasörde | Sonuç |
+|---|---|
+| İki deneme iletisi olan klasör boşaltılıyor, iletiler Silinmiş Öğeler'de, alt klasörü duruyor | bekliyor |

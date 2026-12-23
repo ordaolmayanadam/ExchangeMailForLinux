@@ -250,7 +250,11 @@ impl Server<'_> {
                 ids("FolderIds")
                     .iter()
                     .map(|f| {
-                        self.mailbox.messages.retain(|m| &m.folder_id != f);
+                        if op.attr_value("DeleteType") == Some("MoveToDeletedItems") {
+                            self.mailbox.messages.iter_mut().filter(|m| &m.folder_id == f).for_each(|m| m.folder_id = "deleteditems".into());
+                        } else {
+                            self.mailbox.messages.retain(|m| &m.folder_id != f);
+                        }
                         success(&name)
                     })
                     .collect(),
@@ -1535,7 +1539,10 @@ mod tests {
         assert_eq!(client.find_items("projects", 0, 10, None).await.unwrap().items[0].item_id.id, first.id);
         client.delete_items(std::slice::from_ref(&first), postaci_ews::model::DeleteMode::MoveToDeletedItems).await.unwrap();
         assert!(client.find_items("deleteditems", 0, 50, None).await.unwrap().items.iter().any(|m| m.item_id.id == first.id));
-        client.empty_folder("deleteditems").await.unwrap();
+        client.empty_folder("invoices", postaci_ews::model::DeleteMode::MoveToDeletedItems).await.unwrap();
+        assert!(client.find_items("invoices", 0, 50, None).await.unwrap().items.is_empty());
+        assert!(client.find_items("deleteditems", 0, 50, None).await.unwrap().items.len() > 1, "they are in Deleted Items");
+        client.empty_folder("deleteditems", postaci_ews::model::DeleteMode::SoftDelete).await.unwrap();
         assert!(client.find_items("deleteditems", 0, 50, None).await.unwrap().items.is_empty());
         client.mark_all_read("inbox").await.unwrap();
         assert!(client.find_items("inbox", 0, 50, None).await.unwrap().items.iter().all(|m| m.is_read));

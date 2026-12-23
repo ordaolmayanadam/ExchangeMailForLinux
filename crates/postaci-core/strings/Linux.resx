@@ -76,4 +76,5 @@
   <data name="Common_LinuxCopy" xml:space="preserve"><value>Kopyala</value></data>
   <data name="Common_LinuxCopied" xml:space="preserve"><value>Kopyalandı</value></data>
   <data name="Settings_PrivacyNote" xml:space="preserve"><value>Postacı verileri yalnızca yapılandırılan Exchange sunucusuna gönderir ve telemetri toplamaz. Takvim ayarlarında izin verirseniz bu bilgisayardaki ajanlar takviminizi okuyabilir; okuduklarını kullandıkları yapay zekâ hizmetine gönderirler.</value></data>
+  <data name="Folder_LinuxEmptyMoves" xml:space="preserve"><value>İçindeki iletiler Silinmiş Öğeler'e taşınır; oradan geri alabilirsiniz. Alt klasörlere dokunulmaz.</value></data>
 </root>

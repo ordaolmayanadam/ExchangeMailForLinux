@@ -2,7 +2,7 @@
 
 use crate::format::accessible_join;
 use crate::strings::{fmt, text, S};
-use postaci_ews::model::{MailFolder, WellKnownFolder};
+use postaci_ews::model::{DeleteMode, MailFolder, WellKnownFolder};
 use std::collections::HashSet;
 
 /// A row of the folder list.
@@ -46,11 +46,6 @@ impl FolderViewModel {
         if matches!(self.well_known, WellKnownFolder::SentItems | WellKnownFolder::Outbox) { 0 } else { self.unread_count.max(0) }
     }
 
-    /// Only Deleted Items and Junk Email can be emptied, as in Outlook.
-    pub fn can_empty(&self) -> bool {
-        matches!(self.well_known, WellKnownFolder::DeletedItems | WellKnownFolder::JunkEmail)
-    }
-
     /// Its messages count as read or unread (not Sent Items, Drafts, the Outbox).
     pub fn counts_unread(&self) -> bool {
         !self.shows_recipients()
@@ -59,6 +54,24 @@ impl FolderViewModel {
     pub fn toggle_label(&self) -> &'static str {
         text(if self.is_expanded { S::Folder_Collapse } else { S::Folder_Expand })
     }
+}
+
+/// How a folder is emptied: Deleted Items, Junk Email and what is under them for good, the others into Deleted Items.
+/// None where it is not offered: the inbox, and what is still to be sent.
+pub fn emptying(folders: &[FolderViewModel], id: &str) -> Option<DeleteMode> {
+    let find = |id: &str| folders.iter().find(|f| f.id == id);
+    let folder = find(id)?;
+    if matches!(folder.well_known, WellKnownFolder::Inbox | WellKnownFolder::Drafts | WellKnownFolder::Outbox) {
+        return None;
+    }
+    let mut above = Some(folder);
+    while let Some(f) = above {
+        if matches!(f.well_known, WellKnownFolder::DeletedItems | WellKnownFolder::JunkEmail) {
+            return Some(DeleteMode::SoftDelete);
+        }
+        above = f.parent_id.as_deref().and_then(find);
+    }
+    Some(DeleteMode::MoveToDeletedItems)
 }
 
 /// The tree as a list, each folder followed by its subfolders; the folders in `collapsed` are closed.
@@ -248,10 +261,27 @@ mod tests {
     }
 
     #[test]
-    fn only_deleted_items_and_junk_can_be_emptied() {
+    fn a_folder_is_emptied_into_deleted_items_or_for_good() {
         let list = flatten_tree(&tree(), &HashSet::new());
-        let emptiable: Vec<_> = list.iter().filter(|f| f.can_empty()).map(|f| f.id.as_str()).collect();
-        assert_eq!(emptiable, ["deleted", "junk"]);
+        let for_good: Vec<_> = list.iter().filter(|f| emptying(&list, &f.id) == Some(DeleteMode::SoftDelete)).map(|f| f.id.as_str()).collect();
+        assert_eq!(for_good, ["deleted", "junk"]);
+        for well_known in [WellKnownFolder::Inbox, WellKnownFolder::Drafts, WellKnownFolder::Outbox] {
+            let list = flatten_tree(&[folder("f", "F", well_known, 0, vec![folder("sub", "Alt", WellKnownFolder::None, 0, vec![])])], &HashSet::new());
+            assert_eq!(emptying(&list, "f"), None, "{well_known:?}: new mail and what is not sent yet");
+            assert_eq!(emptying(&list, "sub"), Some(DeleteMode::MoveToDeletedItems), "a folder in {well_known:?}");
+        }
+        assert_eq!(emptying(&list, "sent"), Some(DeleteMode::MoveToDeletedItems));
+        assert_eq!(emptying(&list, "projects"), Some(DeleteMode::MoveToDeletedItems));
+        assert_eq!(emptying(&list, "yok"), None);
+        // What is under Deleted Items or Junk Email is on its way out already, however deep.
+        let deep = folder("a", "A", WellKnownFolder::None, 0, vec![folder("b", "B", WellKnownFolder::None, 0, vec![])]);
+        let list = flatten_tree(&[folder("d", "D", WellKnownFolder::DeletedItems, 0, vec![deep])], &HashSet::new());
+        assert_eq!((emptying(&list, "a"), emptying(&list, "b")), (Some(DeleteMode::SoftDelete), Some(DeleteMode::SoftDelete)));
+    }
+
+    #[test]
+    fn sent_mail_has_no_unread() {
+        let list = flatten_tree(&tree(), &HashSet::new());
         assert!(list[0].counts_unread());
         assert!(!list[at(&list, "sent")].counts_unread());
     }

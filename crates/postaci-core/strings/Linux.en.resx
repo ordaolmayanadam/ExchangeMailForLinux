@@ -75,4 +75,5 @@
   <data name="Common_LinuxCopy" xml:space="preserve"><value>Copy</value></data>
   <data name="Common_LinuxCopied" xml:space="preserve"><value>Copied</value></data>
   <data name="Settings_PrivacyNote" xml:space="preserve"><value>Postacı sends data only to the configured Exchange server and collects no telemetry. If you allow it in the Calendar settings, agents on this computer can read your calendar; they send what they read to the AI service they use.</value></data>
+  <data name="Folder_LinuxEmptyMoves" xml:space="preserve"><value>Its messages move to Deleted Items; you can get them back from there. Its subfolders stay as they are.</value></data>
 </root>
