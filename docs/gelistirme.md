@@ -682,3 +682,5 @@ Sağ tık menüsündeki "Klasörü boşalt" Gönderilmiş Öğeler'de ve kişini
 ## Görsel düzeltmeler (1.2.2)
 
 Kullanıcının geri bildirimiyle (`docs/kararlar.md`, "1.2.1 sonrası"): açık temalı masaüstünde koyu iletide siyah kalan metin, Buzul'un yeşile kaçan köşesi, renk seti kutusundaki ikinci ok, panel aracında etkinlik gibi görünen özel günler. İleti belgesi gerçek WebKitGTK'da masaüstü açıkken de koyuyken de ölçüldü: metin açık renkte. `window.sh` üç koşuda 26/26; pencere sınamaları yeşil. Kullanıcının kendi iletisinde henüz denenmedi.
+
+Konu kutusunda ortaya yazınca imlecin sona kaçması (ve hızlı yazınca harf kaybı) aynı sürümde düzeldi: `compose_probe` yavaş ve hızlı yazmayı gerçek pencerede dener, üç koşuda 17/17.
