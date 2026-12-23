@@ -10,6 +10,7 @@ on:
   pull_request:
     paths:
       - 'packaging/**'
+      - 'plasma/**'
       - '.github/workflows/paket.yml'
       - 'Cargo.lock'
       - 'crates/postaci-app/src/desktop/**'
@@ -180,10 +181,39 @@ jobs:
           chmod +x Postaci-*.AppImage
           packaging/appimage/smoke.sh Postaci-*.AppImage
 
+  arac-dene:
+    name: Panel aracı gerçek Plasma'da (${{ matrix.image }})
+    needs: [rpm, deb]
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: registry.fedoraproject.org/fedora:44
+            paket: rpm-fc44
+            kur: dnf install -y --setopt=install_weak_deps=False ./paket/postaci-*.rpm plasma-workspace python3-gobject xorg-x11-server-Xvfb dbus-daemon dejavu-sans-fonts tzdata
+          - image: registry.fedoraproject.org/fedora:45
+            paket: rpm-fc45
+            kur: dnf install -y --setopt=install_weak_deps=False ./paket/postaci-*.rpm plasma-workspace python3-gobject xorg-x11-server-Xvfb dbus-daemon dejavu-sans-fonts tzdata
+          - image: debian:13
+            paket: deb
+            kur: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ./paket/postaci_*.deb plasma-workspace python3-gi gir1.2-glib-2.0 qml6-module-qttest xvfb dbus fonts-dejavu-core tzdata
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.paket }}
+          path: paket
+      - name: Kur
+        run: ${{ matrix.kur }}
+      - name: Dene
+        run: packaging/plasma/smoke.sh
+
   surum:
     name: Sürüme ekle
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [rpm-dene, deb-dene, appimage-dene]
+    needs: [rpm-dene, deb-dene, appimage-dene, arac-dene]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -197,6 +227,8 @@ jobs:
         with:
           path: paket
           merge-multiple: true
+      - name: Panel aracının dosyası (AppImage kullananlar için)
+        run: packaging/plasma/build.sh && cp target/paket/*.plasmoid paket/
       - name: SHA256SUMS
         working-directory: paket
         run: sha256sum * > SHA256SUMS && cat SHA256SUMS

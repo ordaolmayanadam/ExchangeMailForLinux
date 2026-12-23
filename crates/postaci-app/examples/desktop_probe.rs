@@ -430,6 +430,24 @@ async fn run() -> bool {
         &format!("{} events, {detailed} with details, private only as such: {private}", events.len()),
     );
 
+    // The panel's click: the calendar at that event, selected; and a day.
+    let bus = async {
+        let connection = zbus::Connection::session().await?;
+        postaci_app::desktop::calendar_dbus::CalendarBusProxy::new(&connection, postaci_app::desktop::calendar_dbus::DEMO_NAME).await
+    };
+    let opened = match bus.await {
+        Ok(panel) => {
+            let event = events.iter().find(|e| e["is_private"] == false && e["is_cancelled"] == false).cloned().unwrap_or_default();
+            let asked = panel.show_event(event["id"].as_str().unwrap_or_default(), "").await;
+            let title = event["title"].as_str().unwrap_or_default();
+            let selected = wait_js(&format!("const d = document.querySelector('.calendar-page .cal-detail, .calendar-page [data-pane=detail]'); return !!d && d.textContent.includes({});", q(title)), Duration::from_secs(10)).await;
+            let unknown = panel.show_event("AN-EMAIL", "").await.is_err();
+            (asked.is_ok(), selected, unknown, panel.show_day(&day(0), "").await.is_ok())
+        }
+        Err(_) => (false, false, false, false),
+    };
+    all &= report("a_click_in_the_panel_opens_the_event", opened == (true, true, true, true), &format!("(asked, selected, unknown refused, day) {opened:?}"));
+
     // The card's own switch, off: the next question is refused, though the answer is still at hand.
     let opened = click(&format!(".rail-item[title={}]", q(text(S::Nav_Settings)))).await && click("#section-1").await;
     let command = wait_js("return (document.querySelector('#agent-command')?.textContent || '').includes('claude mcp add');", Duration::from_secs(5)).await;

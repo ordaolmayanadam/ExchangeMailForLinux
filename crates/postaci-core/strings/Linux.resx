@@ -68,6 +68,8 @@
   <data name="Settings_LinuxTrayUnavailable" xml:space="preserve"><value>Masaüstünüzde sistem tepsisi yok; pencereyi kapatmak Postacı'yı kapatır.</value></data>
   <data name="Notification_LinuxDemo" xml:space="preserve"><value>(demo)</value></data>
   <data name="Calendar_LinuxPrivateEvent" xml:space="preserve"><value>Özel etkinlik</value></data>
+  <data name="Settings_LinuxPanel" xml:space="preserve"><value>Panelde göster</value></data>
+  <data name="Settings_LinuxPanelHint" xml:space="preserve"><value>Postacı Takvimi adlı panel aracı saatin yanında etkinliklerinizin başlığını, saatini ve yerini gösterir; tıklayınca burada açılır (Plasma 6). Eklemek için paneldeki saate sağ tıklayıp Alternatifleri Göster'i seçin. Özel etkinliklerin yalnız saati ve durumu görünür. Açıkken, bu oturumda çalışan başka programlar da okuyabilir.</value></data>
   <data name="Settings_LinuxAgents" xml:space="preserve"><value>Yerel ajanların takvimi okumasına izin ver</value></data>
   <data name="Settings_LinuxAgentsHint" xml:space="preserve"><value>Bu bilgisayardaki yapay zekâ ajanları (Claude Code gibi) etkinliklerinizi, katılımcıları ve açıklamalarıyla birlikte okuyabilir; değiştiremez. Okudukları, ajanın kullandığı yapay zekâ hizmetine gider. Özel etkinliklerin yalnız saati ve durumu görünür. Açıkken, bu oturumda çalışan başka programlar da okuyabilir.</value></data>
   <data name="Settings_LinuxAgentsCommand" xml:space="preserve"><value>Claude Code'a bağlamak için terminalde bir kez çalıştırın. Başka bir ajanda “--” işaretinden sonraki komutu kullanın.</value></data>

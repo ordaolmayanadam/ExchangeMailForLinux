@@ -21,6 +21,10 @@ sed 's#@EXEC@#/usr/bin/postaci#' "packaging/$id.desktop" > "$root/usr/share/appl
 chmod 644 "$root/usr/share/applications/$id.desktop"
 install -Dm644 "packaging/$id.metainfo.xml" "$root/usr/share/metainfo/$id.metainfo.xml"
 install -Dm644 crates/postaci-app/assets/icons/postaci.svg "$root/usr/share/icons/hicolor/scalable/apps/$id.svg"
+# The panel widget, for Plasma 6 (nothing of KDE is required for it).
+mkdir -p "$root/usr/share/plasma/plasmoids/$id.Calendar"
+cp -r plasma/package/. "$root/usr/share/plasma/plasmoids/$id.Calendar/"
+chmod -R u=rwX,go=rX "$root/usr/share/plasma"
 install -Dm644 LICENSE "$root/usr/share/doc/postaci/copyright"
 
 # What the program links to, as package names and versions (dpkg-shlibdeps wants a source package's control file).

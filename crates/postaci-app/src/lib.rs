@@ -1455,6 +1455,15 @@ mod tests {
         }
 
         #[tokio::test]
+        async fn the_panel_is_off_until_turned_on() {
+            let with = |on: bool| render_with(props_with(None, Arc::new(MemoryCredentialStore::default()), move |p| p.share_calendar_panel = on), Some(Section::Calendar));
+            let html = with(false);
+            let panel = card(&html, CardId::Panel);
+            assert!(panel.contains(&text(S::Settings_LinuxPanelHint).replace('\'', "&#39;")) && panel.contains("aria-checked=\"false\""), "{panel}");
+            assert!(card(&with(true), CardId::Panel).contains("aria-checked=\"true\""));
+        }
+
+        #[tokio::test]
         async fn start_at_login_shows_with_a_service_and_not_in_the_demo() {
             // The demo has no service: no card.
             let html = render(Some(Section::Application));

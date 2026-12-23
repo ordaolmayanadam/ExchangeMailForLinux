@@ -104,7 +104,7 @@ mod tests {
         hub.follow(Model::new(UserPreferences { share_calendar_agents: true, ..UserPreferences::default() }));
         assert_eq!(calendar.agents_allowed().await, Ok(true));
         assert_eq!(calendar.list(DAY.0, DAY.1).await, Err(Refusal::Share(ShareError::SignedOut)));
-        let _attached = hub.attach(share(&server, true));
+        let _attached = hub.attach(share(&server, true), tokio::sync::mpsc::unbounded_channel().0);
         assert!(calendar.list(DAY.0, DAY.1).await.unwrap().contains("Planlama"));
         assert_eq!(calendar.detail("AN-EMAIL").await, Err(Refusal::Share(ShareError::NotFound)));
         assert_eq!(calendar.list(DAY.1, DAY.0).await, Err(Refusal::Share(ShareError::InvalidRange)));

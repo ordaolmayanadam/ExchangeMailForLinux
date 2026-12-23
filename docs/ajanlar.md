@@ -38,7 +38,7 @@ Exchange'siz denemek için `postaci --demo` açıkken `postaci mcp --demo` kulla
 ## Bilinmesi gerekenler
 
 - **Veri nereye gider:** ajanın okuduğu her şey, kullandığı yapay zekâ hizmetine gider. Katılımcı adları ve adresleri başka insanların kişisel verisidir. Açmadan önce kurumun yapay zekâ ve veri kurallarına bakılmalıdır.
-- **Kart bir güvenlik duvarı değildir:** açıkken aynı oturumda çalışan her program takvimi oturum veriyolundan okuyabilir. Kapalıyken hiçbirine verilmez.
+- **Kart bir güvenlik duvarı değildir:** açıkken aynı oturumda çalışan her program takvimi oturum veriyolundan okuyabilir. Kapalıyken `GetEvent` hiçbirine yanıt vermez; `ListEvents` yalnız [panel aracının](panel-araci.md) izni açıksa verir, çünkü veriyolu soranları ayırt edemez. `postaci mcp` bu kart kapalıyken hiçbir şey vermez.
 - **Davet metni başkasının yazısıdır:** içine ajana yönelik bir talimat konmuş olabilir. Araçların açıklaması ajana bu metnin veri olduğunu söyler; bu bir güvence değildir. Ajanın öteki araçlarına izin verirken bu akılda tutulmalıdır.
 - **Günlük:** yalnız kaç etkinlik verildiği ya da hata türü yazılır (`Calendar shared: list, 12 events`).
 
@@ -51,9 +51,9 @@ Exchange'siz denemek için `postaci --demo` açıkken `postaci mcp --demo` kulla
 | Ad | `io.github.ordaolmayanadam.Postaci` (örnek posta kutusunda `….Postaci.Demo`) |
 | Nesne | `/io/github/ordaolmayanadam/Postaci/Calendar` |
 | Arayüz | `io.github.ordaolmayanadam.Postaci.Calendar1` |
-| Yöntemler | `ListEvents(s start, s end) → s`, `GetEvent(s id) → s` (JSON) |
-| Özellik | `AgentsAllowed` (b) |
+| Yöntemler | `ListEvents(s start, s end) → s`, `GetEvent(s id) → s` (JSON); `ShowEvent(s id, s token)`, `ShowDay(s date, s token)`: pencerede açar |
+| Özellikler | `AgentsAllowed` (b), `PanelAllowed` (b) |
 | Sinyal | `Changed()`: takvim, izin ya da oturum değişti; içerik taşımaz |
 | Hatalar | `io.github.ordaolmayanadam.Postaci.Error.` + `Disabled`, `SignedOut`, `Offline`, `InvalidRange`, `NotFound` |
 
-Aynı aralığın yanıtı bir dakika tutulur; Exchange bir değişiklik bildirince hemen bırakılır. Exchange'e aynı anda tek istek gider ve en çok 20 saniye beklenir.
+Aynı aralığın yanıtı bir dakika tutulur; Exchange bir değişiklik bildirince hemen bırakılır. Exchange'e aynı anda tek istek gider ve en çok 20 saniye beklenir. `ShowEvent` ve `ShowDay` yalnız panel aracının izniyle çalışır.

@@ -48,6 +48,16 @@ mod tests {
     }
 
     #[test]
+    fn the_panel_widget_is_this_version_and_stands_for_the_clock() {
+        let widget: serde_json::Value = serde_json::from_str(include_str!("../../../../plasma/package/metadata.json")).unwrap();
+        assert_eq!(widget["KPlugin"]["Id"], format!("{APP_ID}.Calendar"));
+        assert_eq!(widget["KPlugin"]["Version"], VERSION);
+        assert_eq!(widget["X-Plasma-Provides"], serde_json::json!(["org.kde.plasma.time", "org.kde.plasma.date"]), "offered in the clock's place");
+        let settings = include_str!("../../../../plasma/package/contents/config/main.xml");
+        assert!(settings.contains(&format!("<default>{APP_ID}</default>")), "it asks the app, not the demo");
+    }
+
+    #[test]
     fn a_program_path_with_spaces_is_quoted() {
         let entry = desktop_entry("/home/u/Uygulamalar ve Araçlar/Postaci.AppImage");
         assert!(entry.contains("\nExec=\"/home/u/Uygulamalar ve Araçlar/Postaci.AppImage\"\n"), "{entry}");

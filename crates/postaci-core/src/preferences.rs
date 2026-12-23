@@ -85,6 +85,21 @@ pub struct UserPreferences {
     pub transparent_panels: bool,
     /// Linux only: local agents may read the calendar (`postaci mcp`, stage 9). Off until the user turns it on.
     pub share_calendar_agents: bool,
+    /// Linux only: the panel widget may show the calendar (stage 9b). Off until the user turns it on.
+    pub share_calendar_panel: bool,
+}
+
+impl UserPreferences {
+    /// Whether any other program may read the calendar.
+    pub fn shares_calendar(&self) -> bool {
+        self.share_calendar_agents || self.share_calendar_panel
+    }
+
+    /// Ends every other program's access: it was allowed for one account.
+    pub fn stop_sharing_calendar(&mut self) {
+        self.share_calendar_agents = false;
+        self.share_calendar_panel = false;
+    }
 }
 
 impl Default for UserPreferences {
@@ -136,6 +151,7 @@ impl Default for UserPreferences {
             system_title_bar: false,
             transparent_panels: true,
             share_calendar_agents: false,
+            share_calendar_panel: false,
         }
     }
 }
@@ -178,6 +194,17 @@ mod tests {
         let p: UserPreferences = serde_json::from_str(r#"{ "ShareCalendarAgents": true }"#).unwrap();
         assert!(p.share_calendar_agents);
         assert!(serde_json::to_string(&p).unwrap().contains("\"ShareCalendarAgents\":true"));
+    }
+
+    #[test]
+    fn the_panel_shows_the_calendar_only_when_allowed() {
+        assert!(!UserPreferences::default().share_calendar_panel && !UserPreferences::default().shares_calendar());
+        let mut p: UserPreferences = serde_json::from_str(r#"{ "ShareCalendarPanel": true }"#).unwrap();
+        assert!(p.share_calendar_panel && !p.share_calendar_agents && p.shares_calendar());
+        assert!(serde_json::to_string(&p).unwrap().contains("\"ShareCalendarPanel\":true"));
+        p.share_calendar_agents = true;
+        p.stop_sharing_calendar();
+        assert!(!p.shares_calendar());
     }
 
     #[test]

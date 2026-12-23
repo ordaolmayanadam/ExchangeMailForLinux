@@ -623,7 +623,7 @@ busctl --user introspect io.github.ordaolmayanadam.Postaci.Demo /io/github/ordao
 | Gerçek `postaci mcp --demo` süreci (`packaging/mcp-smoke.sh`); Postacı kapalıyken "Postacı is not running" | geçti |
 | Öteki sınamalar: `contacts_probe` 13/13, `calendar_probe` 23/23, `compose_probe` 14/14, `editor_probe` 5/5, `settings_probe` 13/13 | geçti |
 | Kart, açık ve koyu temada (önizleme) | geçti |
-| Actions: paketlerin hepsinde `mcp-smoke.sh` | bekliyor |
+| Actions (2026-12-22, etiket `v1.1.0` ve `v1.1.1`): paketlerin hepsinde `mcp-smoke.sh`; indirilen dosyalar `SHA256SUMS` ile aynı | geçti |
 
 ### Aşama 9a kullanıcı denetimi
 
@@ -640,3 +640,33 @@ Kullanıcının kendi hesabıyla; buraya yalnız geçti/kaldı ve sayı yazılı
 ## Geri bildirimle gelen hatalar (1.1.1)
 
 Silinen iletiden sonra Delete'in tıklamadan çalışmaması ve Geri al çubuğunun panelin altına yapışması (`docs/kararlar.md`, "1.1.0 sonrası"). Başsız KWin'de üç koşuda `contacts_probe` 15/15 (art arda üç Delete, çubuğun boşlukları); öteki pencere sınamaları yeşil. Gerçek hesapla denenmedi.
+
+## Aşama 9b: Saat ve takvim aracı
+
+Tasarım: `docs/superpowers/specs/2026-12-22-asama-9-takvim-paylasimi-design.md` ("9b"); plan: `docs/superpowers/plans/2026-12-22-asama-9b-saat-ve-takvim-araci.md`; kullanımı ve komutlar: `docs/panel-araci.md`.
+
+- **Uygulama tarafı:** tercih `share_calendar_panel`, `CalendarShare::shown_event` ve `shown_day`, veriyolunda `PanelAllowed`, `ShowEvent`, `ShowDay`; `shell::show_from_panel` pencereyi getirir.
+- **Araç:** `plasma/package`. `source.mjs` ne zaman ne sorulacağını, `events.mjs` neyin hangi günde görüneceğini bilir.
+- **`plasma/tests/window.sh`** aracı geçici klasörlerde `plasmawindowed` ile açar ve içine `Probe.qml`'i koyar; `fake.py` Postacı'nın yerine geçer. Aracın dosyalarından gelen her QML uyarısı da hatadır.
+
+### Denetim (başsız KWin, 2026-12-22)
+
+| Adım | Sonuç |
+|---|---|
+| Mantık (Node), Europe/Istanbul ve America/New_York | geçti, 31/31 |
+| `window.sh` üç koşu: etkinlikler, düz metin, `Changed`, fare ve klavye, izin kapalı, oturum yok, Exchange'e ulaşılamıyor, bozuk yanıt, Postacı kapanıp açılıyor, ayar sayfaları; ayrıca Africa/Cairo'da (saat değişimi gece yarısını atlar) ve yerel saat 23.53'te | geçti, 24/24 |
+| `window.sh` demo'ya karşı üç koşu: etkinlikler gelir, özel etkinliğin başlığı yok, tıklama, açık bir yazma penceresi varken de ana pencereyi öne getirir | geçti, 6/6 |
+| `desktop_probe` üç koşu: `a_click_in_the_panel_opens_the_event` | geçti, 24/24 |
+| Actions (2026-12-22, incelemeden önceki ağaç): kurulu paketle gerçek Plasma'da Fedora 44, 45 ve Debian 13 | geçti |
+| Actions: incelemeden sonraki ağaç | bekliyor |
+
+### Aşama 9b kullanıcı denetimi
+
+| Adım | Sonuç |
+|---|---|
+| Saatin sağ tık menüsünden, Alternatifler'den araç seçiliyor; saat, tarih ve yazı tipi istendiği gibi | bekliyor |
+| Kart kapalıyken etkinlik yok, saat ve takvim çalışıyor; açınca bu ayın toplantıları görünüyor | bekliyor |
+| Tüm gün, birkaç günlük ve özel işaretli deneme etkinlikleri doğru günlerde; özel olan yalnız "Özel etkinlik" | bekliyor |
+| Etkinliğe tıklayınca Postacı öne gelip o etkinliği açıyor; tepsideyken de | bekliyor |
+| Yeni açılan ve silinen bir deneme etkinliği araca yansıyor | bekliyor |
+| Sıradaki toplantı panelde zamanında çıkıyor ve başlayınca gidiyor | bekliyor |

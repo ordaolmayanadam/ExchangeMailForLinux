@@ -15,6 +15,8 @@ Source1:        %{app_id}.desktop
 Source2:        %{app_id}.metainfo.xml
 Source3:        postaci.svg
 Source4:        LICENSE
+# The panel widget: a few text files, used where Plasma 6 is (nothing of KDE is required for them).
+Source5:        plasmoid.tar
 
 BuildRequires:  desktop-file-utils
 BuildRequires:  appstream
@@ -36,6 +38,9 @@ install -Dm644 %{SOURCE2} %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xml
 install -Dm644 %{SOURCE3} %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
 install -Dm644 %{SOURCE4} %{buildroot}%{_licensedir}/%{name}/LICENSE
 
+mkdir -p %{buildroot}%{_datadir}/plasma/plasmoids/%{app_id}.Calendar
+tar -xf %{SOURCE5} -C %{buildroot}%{_datadir}/plasma/plasmoids/%{app_id}.Calendar
+
 %check
 desktop-file-validate %{buildroot}%{_datadir}/applications/%{app_id}.desktop
 appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xml
@@ -46,8 +51,15 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xm
 %{_datadir}/applications/%{app_id}.desktop
 %{_metainfodir}/%{app_id}.metainfo.xml
 %{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
+%dir %{_datadir}/plasma
+%dir %{_datadir}/plasma/plasmoids
+%{_datadir}/plasma/plasmoids/%{app_id}.Calendar/
 
 %changelog
+* Tue Dec 22 2026 ordaolmayanadam - 1.2.0-1
+- A panel widget for Plasma 6: a clock and calendar with the events of Postacı,
+  when it is allowed in Settings (off by default); a click opens an event.
+
 * Tue Dec 22 2026 ordaolmayanadam - 1.1.1-1
 - After a message is deleted or moved the keyboard goes on to the next one, so
   Delete works again without a click; the Undo bar keeps an even gap at the bottom.

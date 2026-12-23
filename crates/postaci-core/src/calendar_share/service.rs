@@ -5,10 +5,12 @@ use crate::calendar::link::parse_hosts;
 use crate::calendar::view_model::CalendarViewModel;
 use crate::diagnostics;
 use crate::error_text::kind;
+use crate::preferences::UserPreferences;
 use crate::session::MailSession;
 use postaci_ews::model::{ItemId, MailboxEvent, Time};
 use postaci_ews::EwsError;
-use std::collections::HashSet;
+use chrono::NaiveDate;
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tokio::sync::Semaphore;
@@ -18,6 +20,18 @@ use tokio::time::Instant;
 const KEPT: Duration = Duration::from_secs(60);
 /// The longest a caller waits, its turn included.
 const WAIT: Duration = Duration::from_secs(20);
+/// How often the panel is told to ask again, in case Exchange's own notices do not come.
+const REFRESH: Duration = Duration::from_secs(5 * 60);
+
+/// What the panel asks to be shown in the app.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Shown {
+    Event { id: String, start: Time },
+    Day(NaiveDate),
+}
+
+/// Whom an answer is for: a program cannot be told from another on the bus, so a list is for whoever may read.
+type Allowed = fn(&UserPreferences) -> bool;
 
 /// The open mailbox's calendar for other programs. Cloning shares it; it goes with the session.
 #[derive(Clone)]
@@ -30,14 +44,15 @@ struct Inner {
     turn: Semaphore,
 }
 
-#[derive(Default)]
 struct Kept {
     answers: Vec<Answer>,
+    /// When the answers were last dropped.
+    dropped: Instant,
     /// Goes up when the answers are dropped: one still under way is then too old to keep.
     generation: u64,
-    /// The events given in lists. Only these can be asked for one by one: any other id (a message's) would read
-    /// something that is not the calendar.
-    listed: HashSet<String>,
+    /// The events given in lists, with their start. Only these can be asked for one by one: any other id (a message's)
+    /// would read something that is not the calendar.
+    listed: HashMap<String, Time>,
 }
 
 struct Answer {
@@ -49,24 +64,53 @@ struct Answer {
 
 impl CalendarShare {
     pub fn new(session: Arc<MailSession>) -> CalendarShare {
-        CalendarShare(Arc::new(Inner { session, kept: Mutex::default(), turn: Semaphore::new(1) }))
+        let kept = Kept { answers: Vec::new(), dropped: Instant::now(), generation: 0, listed: HashMap::new() };
+        CalendarShare(Arc::new(Inner { session, kept: Mutex::new(kept), turn: Semaphore::new(1) }))
     }
 
-    pub fn agents_allowed(&self) -> bool {
-        self.0.session.preferences.read(|p| p.share_calendar_agents)
+    fn allowed(&self, whom: Allowed) -> bool {
+        self.0.session.preferences.read(whom)
     }
 
     /// Drops what is kept (the calendar changed).
     pub fn forget(&self) {
         let mut kept = self.kept();
         kept.answers.clear();
+        kept.dropped = Instant::now();
         kept.generation += 1;
+    }
+
+    /// From the app's own poll: every [`REFRESH`], while the panel shows the calendar, drops what is kept. Whether the
+    /// panel is to be told. Agents ask when they want to know; nothing is read for them ahead.
+    pub fn refresh_due(&self) -> bool {
+        let due = self.allowed(|p| p.share_calendar_panel) && self.kept().dropped.elapsed() >= REFRESH;
+        if due {
+            self.forget();
+        }
+        due
+    }
+
+    /// What to show for a listed event (the panel's click).
+    pub fn shown_event(&self, id: &str) -> Result<Shown, ShareError> {
+        self.panel()?;
+        let start = self.kept().listed.get(id).copied().ok_or(ShareError::NotFound)?;
+        Ok(Shown::Event { id: id.to_owned(), start })
+    }
+
+    /// What to show for a day.
+    pub fn shown_day(&self, day: &str) -> Result<Shown, ShareError> {
+        self.panel()?;
+        range::day(day).map(Shown::Day)
+    }
+
+    fn panel(&self) -> Result<(), ShareError> {
+        if self.allowed(|p| p.share_calendar_panel) { Ok(()) } else { Err(ShareError::Disabled) }
     }
 
     /// Exchange told of changes in the mailbox: drops what is kept when they are in the calendar. Whether the others are
     /// to be told.
     pub async fn mailbox_changed(&self, calendar: &CalendarViewModel, events: &[MailboxEvent]) -> bool {
-        if !self.agents_allowed() {
+        if !self.allowed(UserPreferences::shares_calendar) {
             // Not asked which folder it was; turned on again, the old answers must not come back.
             self.forget();
             return false;
@@ -81,7 +125,7 @@ impl CalendarShare {
     /// The events overlapping `[start, end)` as [`content::list`] gives them; `start` and `end` as [`range::parse`]
     /// reads them.
     pub async fn list(&self, start: &str, end: &str) -> Result<String, ShareError> {
-        let answer = self.answer(self.listing(start, end)).await;
+        let answer = self.answer(UserPreferences::shares_calendar, self.listing(start, end)).await;
         let detail = match &answer {
             Ok((_, count)) => format!("list, {count} events"),
             Err(e) => format!("list, {}", e.name()),
@@ -90,9 +134,9 @@ impl CalendarShare {
         answer.map(|(json, _)| json)
     }
 
-    /// A listed event's details as [`content::detail`] gives them.
+    /// A listed event's details as [`content::detail`] gives them; only for agents.
     pub async fn detail(&self, id: &str) -> Result<String, ShareError> {
-        let answer = self.answer(self.details(id)).await;
+        let answer = self.answer(|p| p.share_calendar_agents, self.details(id)).await;
         diagnostics::log("Calendar shared", &answer.as_ref().map_or_else(|e| format!("detail, {}", e.name()), |_| "detail".to_owned()));
         answer
     }
@@ -101,13 +145,13 @@ impl CalendarShare {
         self.0.kept.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Runs the question while sharing is on, for at most [`WAIT`]; turned off meanwhile, its answer is not given.
-    async fn answer<T>(&self, question: impl Future<Output = Result<T, ShareError>>) -> Result<T, ShareError> {
-        if !self.agents_allowed() {
+    /// Runs the question while `whom` is allowed, for at most [`WAIT`]; turned off meanwhile, its answer is not given.
+    async fn answer<T>(&self, whom: Allowed, question: impl Future<Output = Result<T, ShareError>>) -> Result<T, ShareError> {
+        if !self.allowed(whom) {
             return Err(ShareError::Disabled);
         }
         let answer = tokio::time::timeout(WAIT, question).await.unwrap_or(Err(ShareError::Offline));
-        if self.agents_allowed() { answer } else { Err(ShareError::Disabled) }
+        if self.allowed(whom) { answer } else { Err(ShareError::Disabled) }
     }
 
     async fn listing(&self, start: &str, end: &str) -> Result<(String, usize), ShareError> {
@@ -125,7 +169,7 @@ impl CalendarShare {
         let events = self.0.session.client.find_appointments(range.0, range.1).await.map_err(|e| self.refused("list", &e))?;
         let json = content::list(&events, zone);
         let mut kept = self.kept();
-        kept.listed.extend(events.iter().map(|e| e.item_id.id.clone()));
+        kept.listed.extend(events.iter().map(|e| (e.item_id.id.clone(), e.start)));
         if kept.generation == generation {
             kept.answers.retain(|a| a.at.elapsed() < KEPT);
             kept.answers.push(Answer { range, at: Instant::now(), json: json.clone(), count: events.len() });
@@ -138,7 +182,7 @@ impl CalendarShare {
     }
 
     async fn details(&self, id: &str) -> Result<String, ShareError> {
-        if !self.kept().listed.contains(id) {
+        if !self.kept().listed.contains_key(id) {
             return Err(ShareError::NotFound);
         }
         let _turn = self.0.turn.acquire().await.map_err(|_| ShareError::Offline)?;
@@ -170,7 +214,6 @@ mod tests {
     use super::*;
     use crate::calendar::fixtures::{appointment, at, calendar_view, event};
     use crate::clock::Clock;
-    use crate::preferences::UserPreferences;
     use crate::settings::AccountSettings;
     use postaci_ews::model::MailboxEventKind;
     use postaci_ews::fake::{FakeEwsServer, FakeReply};
@@ -193,7 +236,6 @@ mod tests {
         server.on("FindItem", &calendar_view(&[planning()]));
         let (share, session) = share(&server);
         session.preferences.update(|p| p.share_calendar_agents = false);
-        assert!(!share.agents_allowed());
         assert_eq!(share.list(DAY.0, DAY.1).await, Err(ShareError::Disabled));
         assert_eq!(share.detail("E1").await, Err(ShareError::Disabled));
         assert!(server.operations().is_empty());
@@ -203,6 +245,52 @@ mod tests {
         assert!(share.list(DAY.0, DAY.1).await.unwrap().contains("Planlama"));
         session.preferences.update(|p| p.share_calendar_agents = false);
         assert_eq!(share.list(DAY.0, DAY.1).await, Err(ShareError::Disabled));
+    }
+
+    #[tokio::test]
+    async fn the_list_is_for_agents_and_the_panel_and_details_only_for_agents() {
+        for (agents, panel) in [(false, false), (true, false), (false, true), (true, true)] {
+            let server = FakeEwsServer::new();
+            server.on("FindItem", &calendar_view(&[planning()]));
+            server.on("GetItem", &appointment(&planning(), ""));
+            let (share, session) = share(&server);
+            session.preferences.update(|p| (p.share_calendar_agents, p.share_calendar_panel) = (agents, panel));
+            assert_eq!(share.list(DAY.0, DAY.1).await.is_ok(), agents || panel, "{agents} {panel}");
+            assert_eq!(share.detail("E1").await.is_ok(), agents, "{agents} {panel}");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_panel_shows_listed_events_and_days_in_the_app() {
+        let server = FakeEwsServer::new();
+        server.on("FindItem", &calendar_view(&[planning()]));
+        let (share, session) = share(&server);
+        share.list(DAY.0, DAY.1).await.unwrap();
+        assert_eq!(share.shown_event("E1"), Err(ShareError::Disabled), "only agents are allowed");
+        assert_eq!(share.shown_day("2026-12-22"), Err(ShareError::Disabled));
+        session.preferences.update(|p| p.share_calendar_panel = true);
+        assert_eq!(share.shown_event("E1"), Ok(Shown::Event { id: "E1".into(), start: at(2026, 12, 22, 14, 0) }));
+        assert_eq!(share.shown_event("AN-EMAIL"), Err(ShareError::NotFound));
+        assert_eq!(share.shown_day("2026-12-22"), Ok(Shown::Day(NaiveDate::from_ymd_opt(2026, 12, 22).unwrap())));
+        assert_eq!(share.shown_day("22 Aralık"), Err(ShareError::InvalidRange));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_poll_refreshes_the_panel_every_five_minutes_and_never_for_agents() {
+        let server = FakeEwsServer::new();
+        let (share, session) = share(&server);
+        tokio::time::advance(REFRESH).await;
+        assert!(!share.refresh_due(), "agents ask by themselves");
+        session.preferences.update(|p| p.share_calendar_panel = true);
+        assert!(share.refresh_due());
+        tokio::time::advance(Duration::from_secs(60)).await;
+        assert!(!share.refresh_due(), "told a minute ago");
+        tokio::time::advance(Duration::from_secs(200)).await;
+        share.forget(); // Exchange told of a change
+        tokio::time::advance(Duration::from_secs(100)).await;
+        assert!(!share.refresh_due());
+        tokio::time::advance(REFRESH).await;
+        assert!(share.refresh_due());
     }
 
     #[tokio::test(start_paused = true)]

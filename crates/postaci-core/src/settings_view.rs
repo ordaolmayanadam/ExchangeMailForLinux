@@ -521,10 +521,11 @@ impl SettingsViewModel {
     }
 
     /// Forgets the saved password, so the next start shows the sign-in page, and asks the app to go there now. The
-    /// agents' access ends first: closing the open messages can take a while, and it was allowed for this account only.
+    /// access of agents and the panel ends first: closing the open messages can take a while, and it was allowed for
+    /// this account only.
     pub fn sign_out(&self) {
-        if self.preferences().read(|p| p.share_calendar_agents) {
-            self.preferences().update(|p| p.share_calendar_agents = false);
+        if self.preferences().read(UserPreferences::shares_calendar) {
+            self.preferences().update(UserPreferences::stop_sharing_calendar);
         }
         let _ = self.0.credentials.remove_password(&self.0.session.account.effective_user_name());
         self.0.state.update(|s| s.has_saved_password = false);

@@ -1,10 +1,10 @@
-//! The open mailbox's calendar on the session bus, read only (stage 9): `postaci mcp` and other programs of this user
-//! read it there. What is given is decided in `postaci_core::calendar_share`; here it only crosses the bus.
+//! The open mailbox's calendar on the session bus, read only (stage 9): `postaci mcp`, the panel widget and other
+//! programs of this user read it there, and the panel opens an event or a day in the app. What is given is decided in `postaci_core::calendar_share`; here it only crosses the bus.
 //!
 //! The object is there for as long as the app runs. The bus is served on a thread of its own, the mailbox belongs to
 //! the window's runtime: a question goes over a channel to the open session, and without one it is `SignedOut`.
 
-use postaci_core::calendar_share::{CalendarShare, ShareError};
+use postaci_core::calendar_share::{CalendarShare, ShareError, Shown};
 use postaci_core::model::Model;
 use postaci_core::preferences::UserPreferences;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -20,11 +20,20 @@ pub fn name(demo: bool) -> &'static str {
     if demo { DEMO_NAME } else { super::instance::NAME }
 }
 
-type Answer = oneshot::Sender<Result<String, ShareError>>;
+type Answer<T = String> = oneshot::Sender<Result<T, ShareError>>;
+
+/// What the window is to show, with the token that lets the desktop raise it (when the panel has one).
+#[derive(Debug, PartialEq)]
+pub struct Show {
+    pub what: Shown,
+    pub token: Option<String>,
+}
 
 enum Question {
     List { start: String, end: String, answer: Answer },
     Detail { id: String, answer: Answer },
+    ShowEvent { id: String, token: String, answer: Answer<()> },
+    ShowDay { day: String, token: String, answer: Answer<()> },
 }
 
 /// Where the bus finds the open session. Cloning shares it.
@@ -61,8 +70,9 @@ impl Hub {
         self.0.open.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Answers with `share` from now on, on this runtime, until what is returned is dropped (signing out).
-    pub fn attach(&self, share: CalendarShare) -> Attached {
+    /// Answers with `share` from now on, on this runtime, until what is returned is dropped (signing out). What the panel
+    /// asks to be shown goes to `shows`.
+    pub fn attach(&self, share: CalendarShare, shows: mpsc::UnboundedSender<Show>) -> Attached {
         let (questions, mut asked) = mpsc::unbounded_channel();
         let number = {
             let mut open = self.open();
@@ -76,7 +86,7 @@ impl Hub {
             loop {
                 tokio::select! {
                     question = asked.recv() => match question {
-                        Some(question) => { running.spawn(answer(share.clone(), question)); }
+                        Some(question) => { running.spawn(answer(share.clone(), shows.clone(), question)); }
                         None => break,
                     },
                     Some(_) = running.join_next() => {}
@@ -87,15 +97,16 @@ impl Hub {
         Attached { hub: self.clone(), number, task }
     }
 
-    /// Reads from the app's live preferences whether agents are allowed, signed in or not, and tells when that changes.
+    /// Reads from the app's live preferences who may read, signed in or not, and tells when that changes.
     pub fn follow(&self, preferences: Model<UserPreferences>) {
         let mut updates = preferences.subscribe();
-        let mut allowed = preferences.read(|p| p.share_calendar_agents);
+        let read = |p: &UserPreferences| (p.share_calendar_agents, p.share_calendar_panel);
+        let mut allowed = preferences.read(read);
         *self.0.preferences.lock().unwrap_or_else(|e| e.into_inner()) = Some(preferences.clone());
         let hub = self.clone();
         tokio::spawn(async move {
             while updates.changed().await.is_ok() {
-                let now = preferences.read(|p| p.share_calendar_agents);
+                let now = preferences.read(read);
                 if now != allowed {
                     allowed = now;
                     hub.changed();
@@ -104,9 +115,9 @@ impl Hub {
         });
     }
 
-    fn agents_allowed(&self) -> bool {
+    fn allowed(&self, whom: fn(&UserPreferences) -> bool) -> bool {
         let preferences = self.0.preferences.lock().unwrap_or_else(|e| e.into_inner());
-        preferences.as_ref().is_some_and(|p| p.read(|p| p.share_calendar_agents))
+        preferences.as_ref().is_some_and(|p| p.read(whom))
     }
 
     /// Tells the bus that what is shared changed.
@@ -122,7 +133,7 @@ impl Hub {
         }
     }
 
-    async fn ask(&self, question: impl FnOnce(Answer) -> Question) -> Result<String, ShareError> {
+    async fn ask<T>(&self, question: impl FnOnce(Answer<T>) -> Question) -> Result<T, ShareError> {
         let (answer, answered) = oneshot::channel();
         self.send(question(answer));
         // Dropped unanswered: no session is open, or it closed meanwhile.
@@ -130,13 +141,22 @@ impl Hub {
     }
 }
 
-async fn answer(share: CalendarShare, question: Question) {
+async fn answer(share: CalendarShare, shows: mpsc::UnboundedSender<Show>, question: Question) {
+    let show = |what: Result<Shown, ShareError>, token: String| {
+        what.and_then(|what| shows.send(Show { what, token: Some(token).filter(|t| !t.is_empty()) }).map_err(|_| ShareError::SignedOut))
+    };
     match question {
         Question::List { start, end, answer } => {
             let _ = answer.send(share.list(&start, &end).await);
         }
         Question::Detail { id, answer } => {
             let _ = answer.send(share.detail(&id).await);
+        }
+        Question::ShowEvent { id, token, answer } => {
+            let _ = answer.send(show(share.shown_event(&id), token));
+        }
+        Question::ShowDay { day, token, answer } => {
+            let _ = answer.send(show(share.shown_day(&day), token));
         }
     }
 }
@@ -200,10 +220,26 @@ impl Calendar {
         Ok(self.0.ask(|answer| Question::Detail { id, answer }).await?)
     }
 
+    /// Shows a listed event in the app's window, raised with `token` (may be empty).
+    async fn show_event(&self, id: String, token: String) -> Result<(), BusError> {
+        Ok(self.0.ask(|answer| Question::ShowEvent { id, token, answer }).await?)
+    }
+
+    /// Shows a day ("2026-12-22") in the app's window, raised with `token` (may be empty).
+    async fn show_day(&self, day: String, token: String) -> Result<(), BusError> {
+        Ok(self.0.ask(|answer| Question::ShowDay { day, token, answer }).await?)
+    }
+
     /// Whether the user lets local agents read the calendar; `postaci mcp` asks before every call.
     #[zbus(property(emits_changed_signal = "false"))]
     fn agents_allowed(&self) -> bool {
-        self.0.agents_allowed()
+        self.0.allowed(|p| p.share_calendar_agents)
+    }
+
+    /// Whether the panel may show the calendar; the widget asks before every list, which is given to agents alone too.
+    #[zbus(property(emits_changed_signal = "false"))]
+    fn panel_allowed(&self) -> bool {
+        self.0.allowed(|p| p.share_calendar_panel)
     }
 
     #[zbus(signal)]
@@ -221,6 +257,10 @@ pub trait CalendarBus {
     /// Never cached: it is asked again before every call.
     #[zbus(property(emits_changed_signal = "false"))]
     fn agents_allowed(&self) -> zbus::Result<bool>;
+    #[zbus(property(emits_changed_signal = "false"))]
+    fn panel_allowed(&self) -> zbus::Result<bool>;
+    fn show_event(&self, id: &str, token: &str) -> zbus::Result<()>;
+    fn show_day(&self, day: &str, token: &str) -> zbus::Result<()>;
     #[zbus(signal)]
     fn changed(&self) -> zbus::Result<()>;
 }
@@ -272,9 +312,16 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn share(server: &FakeEwsServer, on: bool) -> CalendarShare {
+        share_with(server, on).0
+    }
+
+    /// The calendar for agents (`on`), and the preferences it goes by.
+    fn share_with(server: &FakeEwsServer, on: bool) -> (CalendarShare, Model<UserPreferences>) {
         let now = chrono::FixedOffset::east_opt(3 * 3600).unwrap().with_ymd_and_hms(2026, 12, 22, 9, 0, 0).unwrap();
         let preferences = UserPreferences { share_calendar_agents: on, ..UserPreferences::default() };
-        CalendarShare::new(Arc::new(MailSession::new(server.client(), AccountSettings::default(), preferences, Clock::fixed(now))))
+        let session = MailSession::new(server.client(), AccountSettings::default(), preferences, Clock::fixed(now));
+        let preferences = session.preferences.clone();
+        (CalendarShare::new(Arc::new(session)), preferences)
     }
 
     /// The object on one end of a socket and a program on the other.
@@ -293,7 +340,7 @@ pub(crate) mod tests {
     }
 
     /// The error's name on the bus.
-    fn error_name(answer: zbus::Result<String>) -> String {
+    fn error_name<T: std::fmt::Debug>(answer: zbus::Result<T>) -> String {
         match answer {
             Err(zbus::Error::MethodError(name, _, _)) => name.as_str().rsplit('.').next().unwrap().to_owned(),
             other => panic!("not an error of the calendar: {other:?}"),
@@ -315,7 +362,7 @@ pub(crate) mod tests {
         let (_app, calendar) = bus(&hub).await;
         assert_eq!(error_name(calendar.list_events(DAY.0, DAY.1).await), "SignedOut");
 
-        let attached = hub.attach(share(&server, true));
+        let attached = hub.attach(share(&server, true), mpsc::unbounded_channel().0);
         assert!(calendar.list_events(DAY.0, DAY.1).await.unwrap().contains("Planlama"));
         assert_eq!(error_name(calendar.list_events(DAY.1, DAY.0).await), "InvalidRange");
         assert_eq!(error_name(calendar.get_event("AN-EMAIL").await), "NotFound");
@@ -329,10 +376,10 @@ pub(crate) mod tests {
         let server = FakeEwsServer::new();
         let hub = Hub::default();
         let (_app, calendar) = bus(&hub).await;
-        let off = hub.attach(share(&server, false));
+        let off = hub.attach(share(&server, false), mpsc::unbounded_channel().0);
         assert_eq!(error_name(calendar.list_events(DAY.0, DAY.1).await), "Disabled");
         drop(off);
-        let _on = hub.attach(share(&server, true)); // no canned answer: an error of the server
+        let _on = hub.attach(share(&server, true), mpsc::unbounded_channel().0); // no canned answer: an error of the server
         assert_eq!(error_name(calendar.list_events(DAY.0, DAY.1).await), "Offline");
     }
 
@@ -342,7 +389,7 @@ pub(crate) mod tests {
         server.on_reply("FindItem", FakeReply::Never);
         let hub = Hub::default();
         let (_app, calendar) = bus(&hub).await;
-        let attached = hub.attach(share(&server, true));
+        let attached = hub.attach(share(&server, true), mpsc::unbounded_channel().0);
         let asked = tokio::spawn(async move { calendar.list_events(DAY.0, DAY.1).await });
         let sent = async {
             while server.operations().is_empty() {
@@ -361,10 +408,33 @@ pub(crate) mod tests {
         server.on("FindItem", &one_event());
         let hub = Hub::default();
         let (_app, calendar) = bus(&hub).await;
-        let first = hub.attach(share(&server, false));
-        let _second = hub.attach(share(&server, true));
+        let first = hub.attach(share(&server, false), mpsc::unbounded_channel().0);
+        let _second = hub.attach(share(&server, true), mpsc::unbounded_channel().0);
         drop(first);
         assert!(calendar.list_events(DAY.0, DAY.1).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn the_panel_opens_a_listed_event_or_a_day_in_the_app() {
+        let server = FakeEwsServer::new();
+        server.on("FindItem", &one_event());
+        let hub = Hub::default();
+        let (_app, calendar) = bus(&hub).await;
+        assert_eq!(error_name(calendar.show_day("2026-12-22", "").await), "SignedOut");
+        let (shows, mut shown) = mpsc::unbounded_channel();
+        let (share, preferences) = share_with(&server, true);
+        let _attached = hub.attach(share, shows);
+        assert_eq!(error_name(calendar.show_day("2026-12-22", "").await), "Disabled", "agents alone open nothing");
+        preferences.update(|p| p.share_calendar_panel = true);
+        assert_eq!(error_name(calendar.show_event("E1", "").await), "NotFound", "not listed yet");
+        calendar.list_events(DAY.0, DAY.1).await.unwrap();
+        calendar.show_event("E1", "belirteç").await.unwrap();
+        let show = shown.recv().await.unwrap();
+        assert!(matches!(&show.what, Shown::Event { id, .. } if id == "E1"), "{show:?}");
+        assert_eq!(show.token.as_deref(), Some("belirteç"));
+        calendar.show_day("2026-12-23", "").await.unwrap();
+        assert_eq!(shown.recv().await, Some(Show { what: Shown::Day(chrono::NaiveDate::from_ymd_opt(2026, 12, 23).unwrap()), token: None }));
+        assert_eq!(error_name(calendar.show_day("yarın", "").await), "InvalidRange");
     }
 
     #[tokio::test]
@@ -383,6 +453,10 @@ pub(crate) mod tests {
         preferences.update(|p| p.share_calendar_agents = true);
         assert!(tokio::time::timeout(Duration::from_secs(5), changes.next()).await.is_ok_and(|c| c.is_some()));
         assert!(calendar.agents_allowed().await.unwrap());
+        assert!(!calendar.panel_allowed().await.unwrap(), "each has its own");
+        preferences.update(|p| p.share_calendar_panel = true);
+        assert!(tokio::time::timeout(Duration::from_secs(5), changes.next()).await.is_ok_and(|c| c.is_some()));
+        assert!(calendar.panel_allowed().await.unwrap());
     }
 
     #[tokio::test]
@@ -396,7 +470,7 @@ pub(crate) mod tests {
         let mut told = async || tokio::time::timeout(Duration::from_secs(5), changes.next()).await.is_ok_and(|c| c.is_some());
         hub.changed();
         assert!(told().await, "the calendar changed");
-        let attached = hub.attach(share(&server, true));
+        let attached = hub.attach(share(&server, true), mpsc::unbounded_channel().0);
         assert!(told().await, "signed in");
         drop(attached);
         assert!(told().await, "signed out");

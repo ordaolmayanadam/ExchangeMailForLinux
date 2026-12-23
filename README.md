@@ -11,8 +11,6 @@ Tasarım belgesi: [docs/superpowers/specs/2026-12-10-postaci-linux-design.md](do
 
 ## Durum
 
-Uygulama henüz kullanıma hazır değil.
-
 | Aşama | İçerik | Durum |
 |---|---|---|
 | 0 | Deneme: WebKitGTK arayüzü, NTLM ve kanal bağlama | Bitti |
@@ -26,7 +24,7 @@ Uygulama henüz kullanıma hazır değil.
 | 7 | Masaüstü uyumu: bildirimler, anımsatıcılar, tepsi, rozet, tek örnek, oturum açılışında başlatma, yazdırma | Bitti; gerçek masaüstü ve sunucu denetimi bekliyor |
 | 8 | Paketleme: RPM (Fedora 45) ve AppImage, GitHub Actions'ta derlenip temiz kapta denenir; sürüm 1.0.0 | Bitti; paketlerin kullanıcı denetimi bekliyor |
 | 9a | Yerel ajanlar takvimi okuyabilir (`postaci mcp`, izinle); sürüm 1.1.0 | Bitti; gerçek hesapla deneme bekliyor |
-| 9b | Plasma panel takviminde Postacı etkinlikleri; sürüm 1.2.0 | Başlamadı |
+| 9b | Plasma 6 için panel aracı: saat, takvim ve Postacı etkinlikleri (izinle); sürüm 1.2.0 | Bitti; kullanıcı denemesi bekliyor |
 
 ## Depo yapısı
 
@@ -36,6 +34,7 @@ crates/postaci-ews/   EWS istemcisi: işlemler, HTTP/NTLM taşıyıcısı, Autod
 crates/postaci-core/  Görünüm modelleri, biçimlendirme, metinler (Dioxus'a bağlı değil)
 crates/postaci-demo/  Exchange'siz örnek posta kutusu (--demo)
 crates/postaci-app/   Dioxus masaüstü arayüzü; `postaci` programı
+plasma/               Panel aracı (QML) ve sınamaları
 spike/                Aşama 0 denemesi (atılabilir, ayrı çalışma alanı)
 docs/                 Geliştirme ortamı, C#–Rust eşleşme tablosu, tasarım ve planlar
 mockups/              Buzul görünüm taslakları
@@ -50,6 +49,10 @@ Fedora 44 ve 45 için RPM, Debian 12, 13 ve Ubuntu 24.04 için deb, diğer dağ�
 ## Yerel ajanlar
 
 Ayarlar'dan izin verilirse Claude Code gibi yerel ajanlar takvimi okuyabilir; erişim kapalı gelir ve salt okunurdur. Bağlamak, ne verildiği ve sınırları: [docs/ajanlar.md](docs/ajanlar.md).
+
+## Panel aracı
+
+KDE Plasma 6'da saatin yerine konabilen bir araç: saat, ay takvimi, günün etkinlikleri ve sıradaki toplantı. Etkinlikler Ayarlar'dan izin verilince görünür: [docs/panel-araci.md](docs/panel-araci.md).
 
 ## Geliştirme
 
