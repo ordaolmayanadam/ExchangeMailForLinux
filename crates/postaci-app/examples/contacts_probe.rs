@@ -156,6 +156,7 @@ async fn run() -> bool {
     let deleted = selected && click("#ct-delete").await;
     let gone = deleted && wait_js(&format!("return !{row} && !!document.querySelector('.cl-row');"), Duration::from_secs(5)).await;
     all &= report("the_probe_contact_is_deleted", gone, &format!("selected {selected}, deleted {deleted}"));
+    all &= emptying_a_folder().await;
     all &= deleting_mail().await;
     all
 }
@@ -191,6 +192,43 @@ async fn deleting_mail() -> bool {
     let gaps: Vec<i64> = gaps.as_array().map(|a| a.iter().filter_map(serde_json::Value::as_i64).collect()).unwrap_or_default();
     let even = gaps.len() == 3 && gaps[0] == gaps[1] && gaps[2] == gaps[0];
     all &= report("the_undo_bar_has_even_gaps", even, &format!("left, right, bottom: {gaps:?}"));
+    all
+}
+
+/// Sent Items from its menu: asked first, then its mail is in Deleted Items. The inbox's menu does not offer it.
+async fn emptying_a_folder() -> bool {
+    let menu = |id: &str| {
+        format!(
+            "const f = document.getElementById('folder-{id}'); if (!f) return null;
+             document.querySelector('.menu-scrim')?.click();
+             f.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, clientX: 90, clientY: 200 }}));
+             await new Promise(r => setTimeout(r, 400));
+             return [...document.querySelectorAll('.folders .menu button')].map(b => b.textContent.trim() + (b.disabled ? ' (kapalı)' : ''));"
+        )
+    };
+    let open = |id: &str| format!("document.getElementById('folder-{id}')?.click(); return true;");
+    let count = "return document.querySelectorAll('.mail-page .it[id^=row-]').length;";
+    let label = text(S::Folder_Empty);
+    let has = |v: &serde_json::Value, label: &str| v.as_array().is_some_and(|a| a.iter().any(|b| b == label));
+    press(".rail-item", "1", true).await;
+    wait_js("return !!document.querySelector('.mail-page .it[id^=row-]');", Duration::from_secs(8)).await;
+    let inbox = js(&menu("inbox")).await;
+    let drafts = js(&menu("drafts")).await;
+    let mut all = report("the_inbox_and_drafts_are_not_emptied", inbox.is_array() && drafts.is_array() && !has(&inbox, label) && !has(&drafts, label), &format!("{inbox} {drafts}"));
+
+    js(&open("sentitems")).await;
+    let had = wait_js("return document.querySelectorAll('.mail-page .it[id^=row-]').length > 0 && document.getElementById('folder-sentitems').getAttribute('aria-selected') === 'true';", Duration::from_secs(5)).await;
+    let sent = js(&menu("sentitems")).await;
+    let asked = click_button(".folders .menu", label).await
+        && wait_js(&format!("return document.body.textContent.includes({});", serde_json::to_string(text(S::Folder_LinuxEmptyMoves)).unwrap()), Duration::from_secs(3)).await;
+    let still = js(count).await.as_u64().unwrap_or_default();
+    let confirmed = click_button("[role=dialog], [role=alertdialog]", text(S::Folder_EmptyConfirm)).await;
+    let empty = wait_js("return document.querySelectorAll('.mail-page .it[id^=row-]').length === 0;", Duration::from_secs(5)).await;
+    all &= report("sent_items_is_emptied_after_asking", had && has(&sent, label) && asked && still > 0 && confirmed && empty, &format!("{sent}, asked {asked}, {still} rows before, confirmed {confirmed}, empty {empty}"));
+    let again = js(&menu("sentitems")).await;
+    all &= report("an_empty_folder_has_nothing_to_empty", has(&again, &format!("{label} (kapalı)")), &again.to_string());
+    js("document.querySelector('.menu-scrim')?.click(); document.getElementById('folder-inbox')?.click(); return true;").await;
+    wait_js("return !!document.querySelector('.mail-page .it[id^=row-]');", Duration::from_secs(8)).await;
     all
 }
 

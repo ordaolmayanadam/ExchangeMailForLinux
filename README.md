@@ -24,7 +24,7 @@ Tasarım belgesi: [docs/superpowers/specs/2026-12-10-postaci-linux-design.md](do
 | 7 | Masaüstü uyumu: bildirimler, anımsatıcılar, tepsi, rozet, tek örnek, oturum açılışında başlatma, yazdırma | Bitti; gerçek masaüstü ve sunucu denetimi bekliyor |
 | 8 | Paketleme: RPM (Fedora 45) ve AppImage, GitHub Actions'ta derlenip temiz kapta denenir; sürüm 1.0.0 | Bitti; paketlerin kullanıcı denetimi bekliyor |
 | 9a | Yerel ajanlar takvimi okuyabilir (`postaci mcp`, izinle); sürüm 1.1.0 | Bitti; gerçek hesapla deneme bekliyor |
-| 9b | Plasma 6 için panel aracı: saat, takvim ve Postacı etkinlikleri (izinle); sürüm 1.2.0 | Bitti; kullanıcı denemesi bekliyor |
+| 9b | Plasma 6 için panel aracı: saat, takvim ve Postacı etkinlikleri (izinle); sürüm 1.2.1 | Bitti; kullanıcı denemesi bekliyor |
 
 ## Depo yapısı
 

@@ -18,7 +18,7 @@ C#'taki (`D:\dev\code\ExchangeMail`, `deneme/duzen`, `96d1e71`) her genel `EwsCl
 | `MoveItemsAsync` (EwsClient.cs) | `move_items` (`ops/items.rs`) | `ops/items.rs`: `move_returns_none_for_gone_items` |
 | `MoveItemsToAsync` (EwsClient.cs) | `move_items_to` (`ops/items.rs`) | `ops/items.rs`: `moving_to_a_distinguished_folder_names_it_and_returns_the_new_id` |
 | `MarkAllReadAsync` (EwsClient.cs) | `mark_all_read` (`ops/items.rs`) | `ops/items.rs`: `marking_a_folder_read_asks_once_without_read_receipts` |
-| `EmptyFolderAsync` (EwsClient.cs) | `empty_folder` (`ops/items.rs`) | `ops/items.rs`: `empty_folder_deletes_subfolders_too`, `marking_a_folder_read_asks_once_without_read_receipts` |
+| `EmptyFolderAsync` (EwsClient.cs) | `empty_folder` (`ops/items.rs`) | `ops/items.rs`: `empty_folder_deletes_subfolders_too_unless_it_moves`, `marking_a_folder_read_asks_once_without_read_receipts` |
 | `GetAttachmentAsync` (EwsClient.cs) | `get_attachment` (`ops/items.rs`) | `ops/items.rs`: `get_attachment_returns_item_attachment_as_eml` |
 | `ResolveNamesAsync` (EwsClient.cs) | `resolve_names` (`ops/items.rs`) | `ops/items.rs`: `resolve_names_of_blank_sends_nothing`, `resolve_names_returns_multiple_matches_from_warning`, `resolve_names_without_results_returns_empty` |
 | `SendAsync` (EwsClient.cs) | `send` (`ops/send.rs`) | `ops/send.rs`: `send_new_message_without_attachments_is_a_single_create_item_with_schema_order`, `send_reply_with_attachment_creates_draft_sets_recipients_attaches_and_sends_with_latest_change_key`, `send_without_recipients_is_invalid_input`, `sending_an_existing_draft_does_not_create_a_new_item`, `turkish_and_markup_in_subject_survive` |

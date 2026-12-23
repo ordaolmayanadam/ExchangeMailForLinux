@@ -306,3 +306,9 @@ Aşama 4b, 5 ve 6'nın son incelemelerinde ertelenen küçük bulgular, 1.0.0'da
 - **The main window is told from those for writing by its title:** they share the app's id.
 - **Months passed quickly are not asked for:** the widget waits a quarter of a second on a month before asking.
 - **The values from the bus are read through `String()`:** Plasma's QML wraps them in types of its own.
+
+## 1.2.0 sonrası
+
+- **Empty folder is offered for more folders than on Windows** (the user's wish, 2026-12-23): Sent Items and every folder of one's own, those under the inbox too. Not the inbox, Drafts and the Outbox: a slip there takes new mail or what is not sent yet.
+- **Those are emptied into Deleted Items, without their subfolders** (`EmptyFolder` with `MoveToDeletedItems`): the mail can be got back. Deleted Items, Junk Email and the folders under them are emptied for good with their subfolders, as before. The question says which of the two it is.
+- **No Undo for it:** Exchange does not tell the ids the mail gets in Deleted Items.

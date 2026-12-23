@@ -241,7 +241,7 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | C# üyesi | Rust | Testler |
 |---|---|---|
 | `FolderViewModel` | `FolderViewModel` (`core/mail/folders.rs`) | `core/mail/folders.rs`: `each_folder_is_followed_by_its_subfolders`, `folder_rows_have_names`, `sent_items_and_the_outbox_show_no_unread_count` |
-| `FolderViewModel.Id` | `id` (`core/mail/folders.rs`) | `core/mail/folders.rs`: `each_folder_is_followed_by_its_subfolders`, `only_deleted_items_and_junk_can_be_emptied`; `core/mail/items.rs`: `a_conversation_in_the_reading_pane_is_titled_by_its_topic`; `core/mail/attachments.rs`: `attachment_file_names_stay_inside_the_folder_and_do_not_collide` |
+| `FolderViewModel.Id` | `id` (`core/mail/folders.rs`) | `core/mail/folders.rs`: `each_folder_is_followed_by_its_subfolders`, `a_folder_is_emptied_into_deleted_items_or_for_good`; `core/mail/items.rs`: `a_conversation_in_the_reading_pane_is_titled_by_its_topic`; `core/mail/attachments.rs`: `attachment_file_names_stay_inside_the_folder_and_do_not_collide` |
 | `FolderViewModel.DisplayName` | `display_name()` (`core/mail/folders.rs`) | `core/mail/folders.rs`: `standard_folders_use_the_interface_language` |
 | `FolderViewModel.Depth` | `depth` (`core/mail/folders.rs`) | `core/mail/folders.rs`: `each_folder_is_followed_by_its_subfolders` |
 | `FolderViewModel.WellKnown` | `well_known` (`core/mail/folders.rs`) | `core/mail/main.rs`: `a_late_answer_for_the_previous_folder_does_not_replace_the_list`, `more_messages_load_under_the_first_page`, `an_empty_folder_says_nothing_under_the_list`; `core/mail/connection.rs`: `load_more_keeps_the_selected_message`, `reconnect_loads_the_folders_that_never_loaded`, `a_new_conversation_comes_in_on_top_and_the_selection_stays`; `core/mail/search.rs`: `a_search_in_all_folders_skips_deleted_items_junk_and_the_outbox_with_their_subfolders` |
@@ -262,7 +262,7 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | `FolderViewModel.Flatten()` | `flatten_tree()` (`core/mail/folders.rs`) | `core/mail/folders.rs`: `each_folder_is_followed_by_its_subfolders`, `children_of_a_collapsed_folder_are_not_listed` |
 | `MessageItemViewModel` | `MessageItemViewModel::for_message`, `for_conversation` (`core/mail/items.rs`) | `core/mail/items.rs`: `message_row_reads_state_sender_subject_and_flags`, `a_conversation_row_takes_its_newest_senders_initials`, `a_row_in_sent_items_names_the_recipients` |
 | `MessageItemViewModel.Summary` | `summary()` (`core/mail/items.rs`) | `core/mail/items.rs`: `a_row_shows_the_senders_photo_but_not_in_folders_that_list_recipients`, `a_row_in_sent_items_names_the_recipients`, `a_conversation_row_takes_its_newest_senders_initials` |
-| `MessageItemViewModel.Id` | `id` (`core/mail/folders.rs`) | `core/mail/folders.rs`: `each_folder_is_followed_by_its_subfolders`, `only_deleted_items_and_junk_can_be_emptied`; `core/mail/items.rs`: `a_conversation_in_the_reading_pane_is_titled_by_its_topic`; `core/mail/attachments.rs`: `attachment_file_names_stay_inside_the_folder_and_do_not_collide` |
+| `MessageItemViewModel.Id` | `id` (`core/mail/folders.rs`) | `core/mail/folders.rs`: `each_folder_is_followed_by_its_subfolders`, `a_folder_is_emptied_into_deleted_items_or_for_good`; `core/mail/items.rs`: `a_conversation_in_the_reading_pane_is_titled_by_its_topic`; `core/mail/attachments.rs`: `attachment_file_names_stay_inside_the_folder_and_do_not_collide` |
 | `MessageItemViewModel.Conversation` | `conversation()` (`core/mail/items.rs`) | `core/mail/items.rs`: `a_row_shows_the_senders_photo_but_not_in_folders_that_list_recipients`, `a_conversation_row_takes_its_newest_senders_initials`, `a_message_opened_under_a_newer_conversation_keeps_its_day` |
 | `MessageItemViewModel.LatestSender` | `latest_sender` (`core/mail/items.rs`) | `core/mail/items.rs`: `a_conversation_row_takes_its_newest_senders_initials` |
 | `MessageItemViewModel.ItemIds` | `item_ids()` (`core/mail/items.rs`) | `core/mail/items.rs`: `marking_a_conversation_unread_counts_all_its_items` |
@@ -450,7 +450,7 @@ Gerekçeler: **XAML'e özgü** (WinUI'nin stil adı, Segoe simgesi, koleksiyon a
 | C# üyesi | Rust | Testler |
 |---|---|---|
 | `MainViewModel` | `MainViewModel` (`core/mail/main.rs`, `core/mail/actions.rs`) | `core/mail/main.rs`: `subfolders_hide_and_show_and_the_choice_is_kept` |
-| `MainViewModel.CanEmpty()` | `can_empty()` (`core/mail/folders.rs`) | `core/mail/actions.rs`: `emptying_deleted_items_clears_it_and_ends_undo`; `core/mail/folders.rs`: `only_deleted_items_and_junk_can_be_emptied` |
+| `MainViewModel.CanEmpty()` | `emptying()` (`core/mail/folders.rs`; Linux'ta öteki klasörler de, `docs/kararlar.md`) | `core/mail/actions.rs`: `emptying_deleted_items_clears_it_and_ends_undo`; `core/mail/folders.rs`: `a_folder_is_emptied_into_deleted_items_or_for_good` |
 | `MainViewModel.MarkFolderReadAsync()` | `mark_folder_read()` (`core/mail/actions.rs`) | `core/mail/actions.rs`: `marking_a_folder_read_marks_its_rows_and_count`, `an_action_that_fails_without_a_connection_still_says_so` |
 | `MainViewModel.EmptyFolderAsync()` | `empty_folder()` (`core/mail/actions.rs`) | `core/mail/main.rs`: `an_empty_folder_says_nothing_under_the_list`; `core/mail/actions.rs`: `emptying_deleted_items_clears_it_and_ends_undo`; `core/mail/list.rs`: `an_empty_folder_shows_its_own_words`, `an_empty_folder_leaves_the_reading_pane_blank` |
 | `MainViewModel.HasPlaceholderDetail` | `has_placeholder_detail()` (`core/mail/list.rs`) | `core/mail/list.rs`: `the_empty_reading_pane_says_what_waits_in_the_folder` |
@@ -1202,7 +1202,7 @@ Aynı adlı Rust testi varsa o yazılır; ad değiştiyse en yakın Rust testi; 
 |---|---|
 | `Marking_a_folder_read_asks_once_without_read_receipts` | `postaci-ews/src/ops/items.rs`: `marking_a_folder_read_asks_once_without_read_receipts` |
 | `Mark_all_read_clears_the_count_and_the_rows` | `core/mail/actions.rs`: `marking_a_folder_read_marks_its_rows_and_count` |
-| `Only_deleted_items_and_junk_can_be_emptied` | `core/mail/folders.rs`: `only_deleted_items_and_junk_can_be_emptied` |
+| `Only_deleted_items_and_junk_can_be_emptied` | `core/mail/folders.rs`: `a_folder_is_emptied_into_deleted_items_or_for_good` |
 | `Subfolders_hide_and_show_and_the_choice_is_kept` | `core/mail/main.rs`: `subfolders_hide_and_show_and_the_choice_is_kept` |
 | `A_closed_folder_shows_its_subfolders_unread_mail` | `core/mail/folders.rs`: `a_closed_folder_shows_its_subfolders_unread_mail` |
 | `Closing_the_folder_around_the_open_one_opens_it_and_opening_a_hidden_one_shows_it` | `core/mail/main.rs`: `closing_the_folder_around_the_open_one_opens_it_and_opening_a_hidden_one_shows_it` |

@@ -271,12 +271,12 @@ impl EwsClient {
         single(&self.execute(request, false).await?).map(|_| ())
     }
 
-    /// Deletes everything in a folder and its subfolders, as Outlook's Empty Folder does: the items go to the
-    /// mailbox's recoverable items, not to Deleted Items.
-    pub async fn empty_folder(&self, folder_id: &str) -> Result<(), EwsError> {
+    /// Empties a folder in one request, however many items. Moved to Deleted Items, only its own items go; deleted
+    /// (to the mailbox's recoverable items, or for good), its subfolders go too, as with Outlook's Empty Folder.
+    pub async fn empty_folder(&self, folder_id: &str, mode: DeleteMode) -> Result<(), EwsError> {
         let request = m("EmptyFolder")
-            .attr("DeleteType", "SoftDelete")
-            .attr("DeleteSubFolders", "true")
+            .attr("DeleteType", delete_type(mode))
+            .attr("DeleteSubFolders", if mode == DeleteMode::MoveToDeletedItems { "false" } else { "true" })
             .child(m("FolderIds").child(folder_id_el(folder_id)));
         single(&self.execute(request, false).await?).map(|_| ())
     }
@@ -546,7 +546,7 @@ mod tests {
         server.on("EmptyFolder", &ok_body("EmptyFolder", ""));
         let client = server.client();
         client.mark_all_read("F1").await.unwrap();
-        client.empty_folder("F2").await.unwrap();
+        client.empty_folder("F2", DeleteMode::SoftDelete).await.unwrap();
         let mark = server.request("MarkAllItemsAsRead");
         assert_eq!(mark.child_value(ns::M, "ReadFlag").as_deref(), Some("true"));
         assert_eq!(mark.child_value(ns::M, "SuppressReadReceipts").as_deref(), Some("true"));
@@ -558,12 +558,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn empty_folder_deletes_subfolders_too() {
-        let server = FakeEwsServer::new();
-        server.on("EmptyFolder", &ok_body("EmptyFolder", ""));
-        server.client().empty_folder("F").await.unwrap();
-        let e = server.request("EmptyFolder");
-        assert_eq!((e.attr_value("DeleteType"), e.attr_value("DeleteSubFolders")), (Some("SoftDelete"), Some("true")));
+    async fn empty_folder_deletes_subfolders_too_unless_it_moves() {
+        for (mode, sent) in [(DeleteMode::SoftDelete, ("SoftDelete", "true")), (DeleteMode::MoveToDeletedItems, ("MoveToDeletedItems", "false"))] {
+            let server = FakeEwsServer::new();
+            server.on("EmptyFolder", &ok_body("EmptyFolder", ""));
+            server.client().empty_folder("F", mode).await.unwrap();
+            let e = server.request("EmptyFolder");
+            assert_eq!((e.attr_value("DeleteType"), e.attr_value("DeleteSubFolders")), (Some(sent.0), Some(sent.1)));
+        }
     }
 
     fn summary_msg(i: &str) -> String {

@@ -293,6 +293,7 @@ pub enum S {
     Folder_Expand,
     Folder_Inbox,
     Folder_JunkEmail,
+    Folder_LinuxEmptyMoves,
     Folder_MarkAllRead,
     Folder_Outbox,
     Folder_SentItems,
@@ -783,7 +784,7 @@ pub enum S {
     Tray_UnreadTooltip_One,
 }
 
-pub(crate) const COUNT: usize = 777;
+pub(crate) const COUNT: usize = 778;
 
 pub(crate) static ALL: [S; COUNT] = [
     S::A11y_Collapsed,
@@ -1075,6 +1076,7 @@ pub(crate) static ALL: [S; COUNT] = [
     S::Folder_Expand,
     S::Folder_Inbox,
     S::Folder_JunkEmail,
+    S::Folder_LinuxEmptyMoves,
     S::Folder_MarkAllRead,
     S::Folder_Outbox,
     S::Folder_SentItems,
@@ -1855,6 +1857,7 @@ pub(crate) static TR: [&str; COUNT] = [
     r#"Alt klasörleri göster (→)"#,
     r#"Gelen Kutusu"#,
     r#"Gereksiz E-posta"#,
+    r#"İçindeki iletiler Silinmiş Öğeler'e taşınır; oradan geri alabilirsiniz. Alt klasörlere dokunulmaz."#,
     r#"Tümünü okundu olarak işaretle"#,
     r#"Giden Kutusu"#,
     r#"Gönderilmiş Öğeler"#,
@@ -2635,6 +2638,7 @@ pub(crate) static EN: [&str; COUNT] = [
     r#"Show subfolders (→)"#,
     r#"Inbox"#,
     r#"Junk Email"#,
+    r#"Its messages move to Deleted Items; you can get them back from there. Its subfolders stay as they are."#,
     r#"Mark all as read"#,
     r#"Outbox"#,
     r#"Sent Items"#,

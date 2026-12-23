@@ -27,6 +27,8 @@ def events():
     now = datetime.datetime.now().astimezone()
     day = now.replace(hour=0, minute=0, second=0, microsecond=0)
     hour = datetime.timedelta(hours=1)
+    # The next meeting is "yakin", whatever the hour the test runs in.
+    morning, afternoon = (6 if now.hour == 8 else 9), (18 if now.hour == 14 else 15)
 
     def event(id, title, start, end, **more):
         return {"id": id, "title": title, "start": start.isoformat(), "end": end.isoformat(), "all_day": False, "location": "",
@@ -35,9 +37,9 @@ def events():
 
     given = [
         event("tam", "Bütçe haftası", day, day + datetime.timedelta(days=3), all_day=True, status="free"),
-        event("html", "<b>Planlama</b> & <img src='http://127.0.0.1:9/x.png'>", day + 9 * hour, day + 10 * hour, location="<i>Oda 3</i>"),
+        event("html", "<b>Planlama</b> & <img src='http://127.0.0.1:9/x.png'>", day + morning * hour, day + (morning + 1) * hour, location="<i>Oda 3</i>"),
         event("yakin", "Haftalık değerlendirme", now + hour / 6, now + hour, location="Büyük toplantı odası, 4. kat"),
-        event("belki", "Ürün görüşmesi", day + 15 * hour, day + 16 * hour, my_response="tentative"),
+        event("belki", "Ürün görüşmesi", day + afternoon * hour, day + (afternoon + 1) * hour, my_response="tentative"),
         event("iptal", "İptal edilen", day + 11 * hour, day + 12 * hour, is_cancelled=True),
         event("ret", "Reddedilen", day + 11 * hour, day + 12 * hour, my_response="declined"),
         event("ozel", "Özel etkinlik", day + datetime.timedelta(days=1, hours=13), day + datetime.timedelta(days=1, hours=14), is_private=True),
