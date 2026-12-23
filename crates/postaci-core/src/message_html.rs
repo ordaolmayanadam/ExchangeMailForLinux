@@ -51,6 +51,8 @@ impl Default for BodyOptions {
 pub fn prepare(body: &str, opts: &BodyOptions) -> String {
     let scheme_dark = opts.dark && !opts.light_background;
     let body = if scheme_dark { dark::apply(body, &opts.dark_background) } else { body.to_owned() };
+    // A message's own dark or light variant goes by how it is shown here; WebKit would ask the desktop.
+    let body = SCHEME_QUERY.replace_all(&body, |c: &Captures| if c[1].eq_ignore_ascii_case("dark") == scheme_dark { "(min-width:0)" } else { "(max-width:0)" });
     let body = CID.replace_all(&body, "${prefix}postaci://cid/");
     // No pragma of the message's own counts, whatever it says or however it is written (a refresh would take the frame
     // elsewhere, and the app opens any web address the frame goes to in the browser).
@@ -69,8 +71,10 @@ pub fn prepare(body: &str, opts: &BodyOptions) -> String {
     );
     if scheme_dark {
         // :where() keeps the background below any the message gives html itself; a body background of its own still
-        // shows over it.
-        head.push_str(&format!(":root{{color-scheme:light dark}}:where(html){{background:{}}}", opts.dark_background));
+        // shows over it. Text without a color is as light as black text is made. Not "light dark": WebKit would choose
+        // by the desktop, and draw black on the dark page on a light one.
+        let page = &opts.dark_background;
+        head.push_str(&format!(":root{{color-scheme:dark}}:where(html){{background:{page};color:{}}}", dark::text(page)));
     } else if opts.dark {
         head.push_str(":root{color-scheme:light}:where(html){background:#fff}");
     }
@@ -265,7 +269,7 @@ use crate::format::mail_format::{header_date, long_date, recipient_line};
 use crate::strings::{text, S};
 use chrono::{DateTime, TimeZone};
 use postaci_ews::model::{MailboxAddress, ThreadMessage};
-use regex::Regex;
+use regex::{Captures, Regex};
 use std::sync::LazyLock;
 
 macro_rules! pattern {
@@ -275,6 +279,7 @@ macro_rules! pattern {
 }
 
 pattern!(CID, r#"(?i)(?P<prefix>(?:\bsrc|\bbackground)\s*=\s*["']?\s*|url\(\s*["']?\s*)cid:"#);
+pattern!(SCHEME_QUERY, r"(?i)\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)");
 pattern!(PRAGMA, r"(?i)\bhttp-equiv(?P<eq>\s*=)");
 pattern!(LINK, r"(?i)<link\b");
 pattern!(TARGET, r#"(?i)(?P<open><(?:a|area|form)\b[^>]*?)\s+target\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)"#);
@@ -405,11 +410,34 @@ mod tests {
     fn dark_scheme_is_offered_only_when_asked() {
         let body = "<p>Merhaba</p>";
         let dark = prepare(body, &BodyOptions { dark: true, ..options() });
-        assert!(dark.contains(":root{color-scheme:light dark}:where(html){background:#3A3A42}"), "{dark}");
+        assert!(dark.contains(":root{color-scheme:dark}:where(html){background:#3A3A42;"), "{dark}");
         let light = prepare(body, &BodyOptions { dark: true, light_background: true, ..options() });
         assert!(light.contains(":root{color-scheme:light}:where(html){background:#fff}"));
         let plain = prepare(body, &options());
         assert!(!plain.contains("color-scheme"));
+    }
+
+    #[test]
+    fn text_without_a_color_is_light_on_the_dark_page_whatever_the_system_says() {
+        // "light dark" let WebKit choose by the desktop: black text on the dark page of a dark app on a light desktop.
+        let dark = BodyOptions { dark: true, dark_background: "#3A3A42".into(), ..options() };
+        let document = prepare("<p>düz</p><p style='color:black'>siyah</p>", &dark);
+        assert!(document.contains(":root{color-scheme:dark}"), "{document}");
+        let black = document.split("style='color:").nth(1).unwrap().split('\'').next().unwrap().to_owned();
+        assert!(document.contains(&format!(":where(html){{background:#3A3A42;color:{black}}}")), "as black text is shown: {document}");
+    }
+
+    #[test]
+    fn a_messages_own_variant_follows_how_it_is_shown_not_the_desktop() {
+        let body = "<style>@media (prefers-color-scheme: dark){p{color:#eee}}@media screen and (Prefers-Color-Scheme:light){p{color:#111}}</style><p>x</p>";
+        let (on, off) = ("(min-width:0)", "(max-width:0)");
+        let dark = BodyOptions { dark: true, ..options() };
+        let document = prepare(body, &dark);
+        assert!(document.contains(&format!("@media {on}{{p{{color:#eee}}")) && document.contains(&format!("and {off}{{p{{color:#111}}")), "{document}");
+        for light in [options(), BodyOptions { light_background: true, ..dark }] {
+            let document = prepare(body, &light);
+            assert!(document.contains(&format!("@media {off}{{p{{color:#eee}}")) && document.contains(&format!("and {on}{{p{{color:#111}}")), "{document}");
+        }
     }
 
     #[test]

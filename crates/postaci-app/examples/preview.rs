@@ -266,6 +266,7 @@ async fn settings_page(dark: bool, desktop: bool) -> SettingsPageProps {
     let account = AccountSettings { email: me, ews_url: EWS_URL.into(), ..AccountSettings::default() };
     let preferences = postaci_core::preferences::UserPreferences { theme: if dark { AppTheme::Dark } else { AppTheme::Light }, ..Default::default() };
     let session = Arc::new(MailSession::new(demo.client_with(&DemoOptions::default()), account, preferences, Clock::system()));
+    session.color_sets.select(Some(&preview_palette().name));
     let settings = SettingsViewModel::new(session.clone(), Arc::new(MemoryCredentialStore::default()), vec!["Noto Sans".into(), "Noto Serif".into()], postaci_core::model::Model::new(None));
     // Starting at login turned on, and no tray.
     let settings = if desktop { settings.with_startup(Arc::new(StartupOn)).without_tray() } else { settings };
@@ -282,6 +283,7 @@ async fn mail_page(state: Option<&str>) -> MainViewModel {
     let me = demo.mailbox().me.address.clone();
     let account = AccountSettings { email: me, ews_url: EWS_URL.into(), ..AccountSettings::default() };
     let session = MailSession::new(demo.client_with(&options), account, Default::default(), Clock::system());
+    session.color_sets.select(Some(&preview_palette().name));
     let mail = MainViewModel::new(Arc::new(session));
     mail.initialize().await;
     settle(&mail).await;

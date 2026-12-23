@@ -1618,6 +1618,9 @@ mod tests {
             assert!(at(CardId::ColorSet) < at(CardId::TransparentPanels));
             assert!(at(CardId::TransparentPanels) < at(CardId::TitleBar));
             assert!(at(CardId::TitleBar) < at(CardId::DarkBodies));
+            // The set's button has the arrow of the other boxes and none of its own beside it.
+            let button = &html[html.find("id=\"color-set-button\"").expect("the button")..];
+            assert!(!button[..button.find("</button>").unwrap()].contains("<svg"), "a second arrow");
             assert!(card(&html, CardId::TransparentPanels).contains("aria-checked=\"true\""), "on by default");
             assert!(card(&html, CardId::TitleBar).contains(&text(S::Settings_LinuxTitleBarOwn).replace('\'', "&#39;")));
         }

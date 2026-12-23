@@ -39,6 +39,11 @@ pub fn apply(html: &str, page: &str) -> String {
     .into_owned()
 }
 
+/// Black text as it is shown on the dark page: what text without a color of its own is drawn in.
+pub fn text(page: &str) -> String {
+    parse_hex(page.trim_start_matches('#')).and_then(|p| convert("black", Role::Foreground, false, to_lab(p))).unwrap_or_else(|| "CanvasText".to_owned())
+}
+
 fn attribute(a: &Captures, tag: &str, page: Lab) -> String {
     let whole = a.get(0).unwrap();
     let Some(value) = a.name("v1").or(a.name("v2")).or(a.name("v3")) else { return whole.as_str().to_owned() };
@@ -114,6 +119,9 @@ fn parse(text: &str, legacy: bool) -> Option<(Rgb, f64)> {
     if let Some(rgb) = NAMED.get(lower.as_str()).or_else(|| NAMED.get(lower.replace("grey", "gray").as_str())) {
         return Some((*rgb, 1.0));
     }
+    if let Some(args) = HSL_FUNCTION.captures(text) {
+        return parse_hsl(&args["args"]);
+    }
     let args = RGB_FUNCTION.captures(text)?;
     let parts: Vec<&str> = args["args"].split([',', ' ', '/']).filter(|p| !p.is_empty()).collect();
     if !(3..=4).contains(&parts.len()) {
@@ -129,6 +137,25 @@ fn parse(text: &str, legacy: bool) -> Option<(Rgb, f64)> {
         channels[i] = (if percent { v / 100.0 } else if i < 3 { v / 255.0 } else { v }).clamp(0.0, 1.0);
     }
     Some(((channels[0], channels[1], channels[2]), channels[3]))
+}
+
+fn parse_hsl(args: &str) -> Option<(Rgb, f64)> {
+    let parts: Vec<&str> = args.split([',', ' ', '/']).filter(|p| !p.is_empty()).collect();
+    if !(3..=4).contains(&parts.len()) {
+        return None;
+    }
+    let share = |p: &str| -> Option<f64> { Some((p.strip_suffix('%')?.parse::<f64>().ok()? / 100.0).clamp(0.0, 1.0)) };
+    let hue: f64 = parts[0].strip_suffix("deg").unwrap_or(parts[0]).parse().ok()?;
+    let (s, l) = (share(parts[1])?, share(parts[2])?);
+    let alpha = match parts.get(3) {
+        Some(p) => share(p).or_else(|| p.parse().ok())?.clamp(0.0, 1.0),
+        None => 1.0,
+    };
+    let channel = |n: f64| {
+        let k = (n + hue / 30.0).rem_euclid(12.0);
+        l - s * l.min(1.0 - l) * (k - 3.0).min(9.0 - k).clamp(-1.0, 1.0)
+    };
+    Some(((channel(0.0), channel(8.0), channel(4.0)), alpha))
 }
 
 fn parse_hex(hex: &str) -> Option<Rgb> {
@@ -240,10 +267,12 @@ static DECLARATION: LazyLock<Regex> = LazyLock::new(|| {
 });
 /// url(...) and quoted strings are kept whole, so a file named white.png stays as it is.
 static VALUE_TOKEN: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(?i)url\([^)]*\)|"[^"]*"|'[^']*'|(?P<c>#[0-9a-f]{3,8}\b|rgba?\([^)]*\)|\b[a-z]+\b)"#).unwrap());
+    LazyLock::new(|| Regex::new(r#"(?i)url\([^)]*\)|"[^"]*"|'[^']*'|(?P<c>#[0-9a-f]{3,8}\b|(?:rgb|hsl)a?\([^)]*\)|\b[a-z]+\b)"#).unwrap());
 static RGB_FUNCTION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^rgba?\((?P<args>[^)]*)\)$").unwrap());
 
-/// The CSS named colors.
+static HSL_FUNCTION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^hsla?\((?P<args>[^)]*)\)$").unwrap());
+
+/// The CSS named colors, and the system colors of a page and its text as on a light page (Outlook writes windowtext).
 static NAMED: LazyLock<HashMap<&'static str, Rgb>> = LazyLock::new(|| {
     NAMED_COLORS
         .split_whitespace()
@@ -273,7 +302,7 @@ palevioletred:db7093 papayawhip:ffefd5 peachpuff:ffdab9 peru:cd853f pink:ffc0cb 
 rebeccapurple:663399 red:ff0000 rosybrown:bc8f8f royalblue:4169e1 saddlebrown:8b4513 salmon:fa8072 sandybrown:f4a460 \
 seagreen:2e8b57 seashell:fff5ee sienna:a0522d silver:c0c0c0 skyblue:87ceeb slateblue:6a5acd slategray:708090 snow:fffafa \
 springgreen:00ff7f steelblue:4682b4 tan:d2b48c teal:008080 thistle:d8bfd8 tomato:ff6347 turquoise:40e0d0 violet:ee82ee \
-wheat:f5deb3 white:ffffff whitesmoke:f5f5f5 yellow:ffff00 yellowgreen:9acd32";
+wheat:f5deb3 white:ffffff whitesmoke:f5f5f5 yellow:ffff00 yellowgreen:9acd32 window:ffffff canvas:ffffff windowtext:000000 canvastext:000000";
 
 #[cfg(test)]
 mod tests {
@@ -353,6 +382,18 @@ mod tests {
         let html = apply(r#"<div style="background-color:rgba(255,255,255,0.5)">x</div>"#, PAGE);
         assert!(Regex::new(r"rgba\(\d+,\d+,\d+,0\.5\)").unwrap().is_match(&html), "{html}");
         assert!(!html.contains("255,255,255"));
+    }
+
+    #[test]
+    fn system_colors_and_hsl_are_adapted_too() {
+        let of = |css: &str| apply(&format!("<p style=\"{css}\">x</p>"), PAGE);
+        assert_eq!(of("color:windowtext"), of("color:black"), "Outlook writes it for the plain text color");
+        assert_eq!(of("color:CanvasText"), of("color:black"));
+        assert_eq!(of("background:window"), of("background:white"));
+        assert_eq!(of("color:hsl(0, 0%, 0%)"), of("color:black"));
+        assert_eq!(of("color:hsl(240deg 100% 50%)"), of("color:#0000ff"));
+        assert_eq!(of("color:hsla(120,100%,25%,0.5)"), of("color:rgba(0,127.5,0,0.5)"));
+        assert_eq!(of("color:hsl(var(--x))"), "<p style=\"color:hsl(var(--x))\">x</p>");
     }
 
     #[test]
