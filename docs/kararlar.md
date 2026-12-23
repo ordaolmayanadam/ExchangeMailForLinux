@@ -318,3 +318,4 @@ Aşama 4b, 5 ve 6'nın son incelemelerinde ertelenen küçük bulgular, 1.0.0'da
 - **A dark message does not ask the desktop:** its page said `color-scheme: light dark`, so WebKit chose by the desktop's theme, and on a light desktop the text without a color of its own (and Outlook's `windowtext`, and links) was black on the dark page. WebView2 is told the scheme on Windows; WebKitGTK has no such setting. The page is `dark` now, and such text is as light as black text is made (feedback).
 - **A message's own dark variant goes by how the message is shown:** its `prefers-color-scheme` queries are rewritten to ones that are always or never true.
 - **Buzul's third glow is ice blue, not mint** (`bgB`; the user's remark). The mockup keeps the old one; so do the sets users copied from Buzul.
+- **Special days are a note under the date in the widget,** small, with the month's gray dot and over a line: among the events they looked like something to click (feedback).

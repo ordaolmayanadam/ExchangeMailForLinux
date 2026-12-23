@@ -15,7 +15,7 @@ Yeni sürüm kurulduğunda Plasma eskisini bellekte tutar; oturumu kapatıp açm
 - **Panelde:** saat, tarih ve başlamasına az kala (kendiliğinden 30 dakika) sıradaki toplantı. Başlık ekran paylaşırken de görünür; aracın ayarından yalnız saat gösterilebilir ya da kapatılabilir.
 - **Pencerede:** ay, etkinliği olan günlerde renkli noktalar, seçili günün etkinlikleri. Dolu şerit kesin, çerçeveli şerit belirsiz ya da "boş" görünen etkinliktir. İptal edilen ve reddedilen toplantılar gösterilmez.
 - **Özel etkinlikler** yalnız "Özel etkinlik" ve saatiyle görünür.
-- **Tatiller ve özel günler** Plasma'nın tatil eklentisinden, dijital saatte seçili bölgelerle gelir ve gri noktayla gösterilir. Plasma resmî tatili "Dünya … Günü"nden ayırmadığı için araç da ayırmaz.
+- **Tatiller ve özel günler** Plasma'nın tatil eklentisinden, dijital saatte seçili bölgelerle gelir ve gri noktayla gösterilir; adları seçili günün tarihinin altında küçük bir nottur, tıklanmaz. Adlar sistemin dilindedir. Plasma resmî tatili "Dünya … Günü"nden ayırmadığı için araç da ayırmaz.
 - **Tıklamak** etkinliği Postacı'da açar; güne çift tıklamak o günü açar.
 - **Klavye:** oklar gün, PageUp ve PageDown ay (Shift ile yıl), Home bugün, Enter günü Postacı'da açar.
 
