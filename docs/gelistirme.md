@@ -678,3 +678,7 @@ Sağ tık menüsündeki "Klasörü boşalt" Gönderilmiş Öğeler'de ve kişini
 | Gerçek sunucuda, yalnız deneme için açılan bir klasörde | Sonuç |
 |---|---|
 | İki deneme iletisi olan klasör boşaltılıyor, iletiler Silinmiş Öğeler'de, alt klasörü duruyor | bekliyor |
+
+## Görsel düzeltmeler (1.2.2)
+
+Kullanıcının geri bildirimiyle (`docs/kararlar.md`, "1.2.1 sonrası"): açık temalı masaüstünde koyu iletide siyah kalan metin, Buzul'un yeşile kaçan köşesi, renk seti kutusundaki ikinci ok, panel aracında etkinlik gibi görünen özel günler. İleti belgesi gerçek WebKitGTK'da masaüstü açıkken de koyuyken de ölçüldü: metin açık renkte. `window.sh` üç koşuda 26/26; pencere sınamaları yeşil. Kullanıcının kendi iletisinde henüz denenmedi.
