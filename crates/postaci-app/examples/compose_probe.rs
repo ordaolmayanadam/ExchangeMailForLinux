@@ -382,6 +382,26 @@ async fn run(setup: Setup) -> bool {
         html.contains("<ul") && (html.contains("color") || html.contains("<font")) && html.contains("href=\"https://ornek.example/plan\"") && html.contains(emoji),
         &html);
 
+    // Typing in the middle of the subject stays there, slowly and faster than the page is drawn again.
+    for (name, pause) in [("slow_typing_in_the_middle_of_the_subject_stays_there", 150), ("fast_typing_in_the_middle_of_the_subject_stays_there", 0)] {
+        js("const s = document.getElementById('compose-subject'); s.focus(); s.select(); document.execCommand('insertText', false, 'plan toplantisi'); return true;").await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let typed = js(&format!(
+            "const s = document.getElementById('compose-subject'); s.setSelectionRange(5, 5); const at = [];
+             for (const c of 'haftalik ') {{ document.execCommand('insertText', false, c); await new Promise(r => setTimeout(r, {pause})); at.push(s.selectionStart); }}
+             await new Promise(r => setTimeout(r, 300)); return s.value + ' | ' + s.selectionStart + ' | ' + at.join(',');"
+        ))
+        .await;
+        let typed = typed.as_str().unwrap_or_default().to_owned();
+        let kept = compose.state().read(|s| s.subject.clone());
+        all &= report(name, typed.starts_with("plan haftalik toplantisi | 14 |") && kept == "plan haftalik toplantisi", &format!("{typed}; model: {kept}"));
+    }
+
+    // A subject that does not come from the box still reaches it.
+    compose.set_subject("Taslaktan gelen konu");
+    let shown = wait_js("return document.getElementById('compose-subject').value === 'Taslaktan gelen konu';", Duration::from_secs(3)).await;
+    all &= report("a_subject_from_elsewhere_fills_the_box", shown, "");
+
     // Ctrl+S: saved, and said so.
     let drafts = |demo: &DemoTransport| demo.mailbox().messages.iter().filter(|m| m.folder_id == "drafts").count();
     let drafts_before = drafts(&demo);

@@ -312,3 +312,12 @@ Aşama 4b, 5 ve 6'nın son incelemelerinde ertelenen küçük bulgular, 1.0.0'da
 - **Empty folder is offered for more folders than on Windows** (the user's wish, 2026-12-23): Sent Items and every folder of one's own, those under the inbox too. Not the inbox, Drafts and the Outbox: a slip there takes new mail or what is not sent yet.
 - **Those are emptied into Deleted Items, without their subfolders** (`EmptyFolder` with `MoveToDeletedItems`): the mail can be got back. Deleted Items, Junk Email and the folders under them are emptied for good with their subfolders, as before. The question says which of the two it is.
 - **No Undo for it:** Exchange does not tell the ids the mail gets in Deleted Items.
+
+## 1.2.1 sonrası
+
+- **A dark message does not ask the desktop:** its page said `color-scheme: light dark`, so WebKit chose by the desktop's theme, and on a light desktop the text without a color of its own (and Outlook's `windowtext`, and links) was black on the dark page. WebView2 is told the scheme on Windows; WebKitGTK has no such setting. The page is `dark` now, and such text is as light as black text is made (feedback).
+- **A message's own dark variant goes by how the message is shown:** its `prefers-color-scheme` queries are rewritten to ones that are always or never true.
+- **Buzul's third glow is ice blue, not mint** (`bgB`; the user's remark). The mockup keeps the old one; so do the sets users copied from Buzul.
+- **Special days are a note under the date in the widget,** small, with the month's gray dot and over a line: among the events they looked like something to click (feedback).
+- **Typing in the middle of the subject sent the caret to the end** (feedback). The compose window and the form in it follow the same model; the window heard of a change first and drew the form with the form's old snapshot, so every key wrote the old text and then the new one. `use_model` now goes by the model's own change count. This was so for every text box bound to such a model.
+- **The subject box is not written to while it is typed in** (`SubjectBox`): letters a few milliseconds apart still overtook the drawing, and one could be lost. A subject from elsewhere makes the box anew. The other text boxes keep the ordinary binding.

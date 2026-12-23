@@ -49,16 +49,38 @@ ColumnLayout {
         }
     }
 
+    // Holidays and special days: a note to the date, with the month's dot. Small and over a line, as they are not of the
+    // list under them, where a click opens something.
     Repeater {
+        id: specialDays
         model: view.holidays.of(root.selected)
-        PlasmaComponents.Label {
+        RowLayout {
+            id: note
             required property string modelData
-            text: modelData
-            textFormat: Text.PlainText
-            opacity: 0.75
-            Layout.fillWidth: true
-            wrapMode: Text.Wrap
+            spacing: Kirigami.Units.smallSpacing * 2
+            Rectangle {
+                implicitWidth: Math.max(4, Math.round(Kirigami.Units.smallSpacing))
+                implicitHeight: implicitWidth
+                radius: width / 2
+                color: Kirigami.Theme.textColor
+                opacity: 0.5
+            }
+            PlasmaComponents.Label {
+                text: note.modelData
+                textFormat: Text.PlainText
+                font: Kirigami.Theme.smallFont
+                opacity: 0.75
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+            }
         }
+    }
+    Kirigami.Separator {
+        objectName: "specialDaysEnd"
+        visible: specialDays.count > 0
+        Layout.fillWidth: true
+        Layout.topMargin: Kirigami.Units.smallSpacing
+        Layout.bottomMargin: Kirigami.Units.smallSpacing
     }
 
     PlasmaComponents.ScrollView {

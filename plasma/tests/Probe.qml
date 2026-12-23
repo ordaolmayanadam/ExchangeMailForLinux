@@ -114,7 +114,14 @@ Window {
         ["another_month_is_asked", () => { root.selected = Month.addMonths(root.selected, 3); }, () => root.sourceState === "ready" && root.source.ranges.length === 2, () => root.source.ranges],
         ["the_next_meeting_stays_in_another_month", () => {}, () => root.nextMeeting !== null, () => 0],
         ["holidays_show", () => { root.selected = new Date(new Date().getFullYear(), 9, 29); }, () => shown("Cumhuriyet Bayramı") && calendar.holidays.of(root.selected).length === 1, () => calendar.holidays.of(root.selected)],
+        ["a_special_day_is_a_note_under_the_date_not_a_row_of_the_list", () => {}, () => {
+            const note = find(content.parent, c => c.text === "Cumhuriyet Bayramı"), list = find(content.parent, c => c.model !== undefined && c.currentIndex !== undefined && c.contentY !== undefined);
+            const line = find(content.parent, c => c.objectName === "specialDaysEnd");
+            return !!note && !!list && !!line && line.visible && note.font.pointSize < Kirigami.Theme.defaultFont.pointSize
+                && note.mapToItem(null, 0, note.height).y <= line.mapToItem(null, 0, 0).y && line.mapToItem(null, 0, 0).y < list.mapToItem(null, 0, 0).y;
+        }, () => { const n = find(content.parent, c => c.text === "Cumhuriyet Bayramı"); return n ? [n.font.pointSize, Kirigami.Theme.defaultFont.pointSize] : "yok"; }],
         ["shot:tatil", () => {}, () => true, () => 0],
+        ["a_day_without_one_has_no_line_for_it", () => { root.selected = new Date(new Date().getFullYear(), 9, 27, 12); }, () => calendar.holidays.of(root.selected).length === 0 && !find(content.parent, c => c.objectName === "specialDaysEnd").visible, () => calendar.holidays.of(root.selected)],
         ["the_mouse_picks_a_day_and_the_keyboard_goes_on", () => {
             root.selected = new Date(2026, 11, 15);
             Qt.callLater(() => {

@@ -54,6 +54,11 @@ impl<S> Model<S> {
         result
     }
 
+    /// How many times the state was changed.
+    pub fn version(&self) -> u64 {
+        *self.changes.borrow()
+    }
+
     /// Wakes on every [`update`](Model::update) after this call.
     pub fn subscribe(&self) -> watch::Receiver<u64> {
         self.changes.subscribe()

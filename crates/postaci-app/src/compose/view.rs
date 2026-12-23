@@ -17,6 +17,8 @@ use postaci_core::compose::view_model::{AskAttachmentFn, BodyReaderFn, ComposeEv
 use postaci_core::mail::main::{ConfirmFn, Confirmation};
 use postaci_core::strings::{fmt, text, S};
 use postaci_ews::model::{ComposeMode, MailboxAddress};
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -344,8 +346,7 @@ pub fn ComposeView(compose: Shared<ComposeViewModel>, handle: EditorHandle, save
                 }
                 div { class: "rbox",
                     label { class: "rbox-label", r#for: "compose-subject", {text(S::Common_Subject)} }
-                    input { id: "compose-subject", class: "subject-input", r#type: "text", value: "{state.subject}",
-                        oninput: move |e| c_subject.0.set_subject(&e.value()) }
+                    SubjectBox { value: state.subject.clone(), on_input: move |v: String| c_subject.0.set_subject(&v) }
                 }
             }
             div { class: "compose-body",
@@ -456,3 +457,29 @@ pub fn ComposeView(compose: Shared<ComposeViewModel>, handle: EditorHandle, save
         }
     }
 }
+/// The subject's text box. What is typed is never written back to it: with a letter typed before the answer to the one
+/// before it, that would undo the letter and send the caret to the end. A subject that comes from elsewhere (a draft, a
+/// reply) makes the box anew.
+#[component]
+pub fn SubjectBox(value: String, on_input: EventHandler<String>) -> Element {
+    // The text the box holds, and how many times it was made.
+    let held = use_hook(|| Rc::new(RefCell::new((value.clone(), 0u32))));
+    if held.borrow().0 != value {
+        let mut held = held.borrow_mut();
+        *held = (value.clone(), held.1 + 1);
+    }
+    let made = held.borrow().1;
+    rsx! {
+        for n in [made] {
+            input { key: "{n}", id: "compose-subject", class: "subject-input", r#type: "text", initial_value: "{value}",
+                oninput: {
+                    let held = held.clone();
+                    move |e: FormEvent| {
+                        held.borrow_mut().0 = e.value();
+                        on_input.call(e.value());
+                    }
+                } }
+        }
+    }
+}
+

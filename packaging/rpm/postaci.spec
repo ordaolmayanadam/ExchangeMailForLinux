@@ -56,6 +56,12 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xm
 %{_datadir}/plasma/plasmoids/%{app_id}.Calendar/
 
 %changelog
+* Wed Dec 23 2026 ordaolmayanadam - 1.2.2-1
+- In the dark theme on a light desktop, message text without a color of its own
+  is light, not black; the lower corner of Buzul is blue instead of green.
+- In the panel widget, holidays are a small note under the date.
+- Typing in the middle of the subject keeps the caret there and loses no letters.
+
 * Wed Dec 23 2026 ordaolmayanadam - 1.2.1-1
 - Empty folder is offered for Sent Items and one's own folders too; their messages
   move to Deleted Items.

@@ -259,6 +259,17 @@ mod tests {
     }"##;
 
     #[test]
+    fn every_glow_of_buzul_is_blue() {
+        for (theme, colors) in [("light", &default_palette().light), ("dark", &default_palette().dark)] {
+            for key in ["bgA", "bgB", "bgC"] {
+                let c = |i: usize| i32::from_str_radix(&colors[key][i..i + 2], 16).unwrap();
+                let (r, g, b) = (c(1), c(3), c(5));
+                assert!(b - g >= 10 && b > r, "{theme} {key} {} turns green", colors[key]);
+            }
+        }
+    }
+
+    #[test]
     fn the_built_in_sets_are_buzul_lagun_kehribar_grafit() {
         let sets = builtin();
         assert_eq!(sets[..4].iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Buzul", "Lagün", "Kehribar", "Grafit"]);

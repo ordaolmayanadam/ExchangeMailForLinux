@@ -398,7 +398,7 @@ mod tests {
         let document = print_document(&open, &prefs).expect("a message is open");
         // With its printing header, on a light page (C# turns "Açık arka plan" on to print).
         assert!(document.contains("class=\"pc-print\"") && document.contains("Rapor"), "{document}");
-        assert!(!document.contains("light dark"), "{document}");
+        assert!(!document.contains("color-scheme:dark"), "{document}");
     }
 
     #[test]

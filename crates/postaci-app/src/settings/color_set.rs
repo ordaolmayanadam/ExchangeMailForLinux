@@ -162,7 +162,6 @@ pub fn ColorSetBox(colors: Shared<ColorSetEditor>, dark: bool, #[props(default)]
                 },
                 {dots(&library.current, dark)}
                 span { class: "csb-name", "{current}" }
-                Icon { name: "chevron-down", size: 12 }
             }
             if open() {
                 div { class: "menu-scrim", onclick: move |_| open.set(false) }

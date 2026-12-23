@@ -28,6 +28,11 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.2.2" date="2026-12-23">
+      <description>
+        <p>In the dark theme on a light desktop, message text without a color of its own is light, not black. The lower corner of the Buzul color set is blue instead of green. In the panel widget, holidays and special days are a small note under the date. Typing in the middle of the subject keeps the caret there and loses no letters.</p>
+      </description>
+    </release>
     <release version="1.2.1" date="2026-12-23">
       <description>
         <p>A panel widget for KDE Plasma 6: a clock and a calendar with your events, the next meeting in the panel, and a click that opens an event in Postacı. The events show once it is allowed in Settings, Calendar.</p>
