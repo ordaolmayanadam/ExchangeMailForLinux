@@ -56,8 +56,10 @@ pub fn use_model<S: Clone + Send + Sync + 'static>(model: &Model<S>) -> Rc<S> {
             }
         });
     });
-    // Reading the signal subscribes this component to it.
-    let seen = version();
+    // Reading the signal subscribes this component to it. The snapshot goes by the model's own count: a parent that heard
+    // of the change first may draw this component before its signal has moved.
+    version();
+    let seen = model.version();
     let cache = use_hook(|| Rc::new(RefCell::new(SnapshotCache::default())));
     cache.borrow_mut().get(seen, || model.snapshot())
 }
@@ -66,6 +68,41 @@ pub fn use_model<S: Clone + Send + Sync + 'static>(model: &Model<S>) -> Rc<S> {
 mod tests {
     use super::SnapshotCache;
     use std::rc::Rc;
+
+    /// A window and the form in it follow one model. The window hears of a change first and draws the form with it: the
+    /// form's text box must not be given its old text back then, as the caret would jump to the end and a letter typed
+    /// meanwhile would be lost.
+    #[tokio::test]
+    async fn a_text_box_is_never_given_its_old_text_back() {
+        use dioxus::dioxus_core::{AttributeValue, Mutation};
+        use dioxus::prelude::*;
+        use postaci_core::model::Model;
+        #[component]
+        fn Window(model: Model<String>) -> Element {
+            let title = super::use_model(&model);
+            rsx! { Form { model, title: title.to_string() } }
+        }
+        #[component]
+        fn Form(model: Model<String>, title: String) -> Element {
+            let subject = super::use_model(&model);
+            rsx! { input { title, value: "{subject}" } }
+        }
+        let model = Model::new("plan".to_owned());
+        let mut dom = VirtualDom::new_with_props(Window, WindowProps { model: model.clone() });
+        dom.rebuild_in_place();
+        dom.render_immediate_to_vec(); // the listeners start
+        model.update(|s| s.push_str("lar"));
+        let mut written = Vec::new();
+        for _ in 0..4 {
+            let _ = tokio::time::timeout(std::time::Duration::from_millis(50), dom.wait_for_work()).await;
+            for edit in dom.render_immediate_to_vec().edits {
+                if let Mutation::SetAttribute { name: "value", value: AttributeValue::Text(text), .. } = edit {
+                    written.push(text);
+                }
+            }
+        }
+        assert!(!written.is_empty() && written.iter().all(|w| w == "planlar"), "{written:?}");
+    }
 
     #[tokio::test]
     async fn a_listener_that_fell_behind_still_hears_what_comes_next() {
