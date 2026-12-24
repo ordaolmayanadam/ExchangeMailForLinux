@@ -534,7 +534,7 @@ button:disabled{opacity:.45}
 .rcp .av{width:20px;height:20px;font-size:calc(8px*var(--ui-scale,1))}
 .rcp.warn{background:var(--warning-background);color:var(--warning-text)}
 .rcp .ic{color:var(--muted);margin-left:4px}
-.rcp-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rcp-name{align-self:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rcp-x{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;color:inherit;opacity:.7}
 .rcp-x:hover{background:var(--hover);opacity:1}
 .menu.rbox-suggest{position:absolute;top:calc(100% + 4px);left:72px;right:0;max-height:280px;overflow:auto}
@@ -562,10 +562,12 @@ button:disabled{opacity:.45}
 .copy-links .link{padding:4px 6px}
 .compose-body{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;padding:12px 16px}
 .editor-wrap{position:relative;flex:1;min-height:0;display:flex}
-.drop-overlay{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border-radius:var(--ir);border:2px dashed var(--accent);background:color-mix(in srgb,var(--panel-solid) 92%,transparent);color:var(--accent-text);font-weight:600}
+.drop-overlay{position:absolute;inset:4px 16px 12px;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border-radius:var(--ir);border:2px dashed var(--accent);background:color-mix(in srgb,var(--panel-solid) 92%,transparent);color:var(--accent-text);font-weight:600}
 .original-line{display:flex;align-items:center;gap:8px;font-size:calc(12px*var(--ui-scale,1));color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
 .compose-atts{margin:0 16px 12px;padding:8px 12px;border-radius:var(--ir);background:var(--panel-solid);border:1px solid var(--line);display:flex;flex-direction:column;gap:8px;flex:none}
-.compose-atts-head{display:flex;align-items:center;gap:12px;font-size:calc(12px*var(--ui-scale,1))}
+.compose-atts-head{display:flex;align-items:center;gap:8px;min-height:20px;white-space:nowrap;font-size:calc(12px*var(--ui-scale,1))}
+.compose-atts-hint{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.compose-atts-head .link{align-self:center}
 .catt-list{display:flex;flex-wrap:wrap;gap:8px;max-height:120px;overflow:auto}
 .catt{width:220px;height:34px;display:flex;align-items:center;gap:8px;padding:0 4px 0 8px;border:1px solid var(--line);border-radius:8px;background:var(--field)}
 .catt-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:calc(13px*var(--ui-scale,1))}

@@ -329,3 +329,9 @@ Aşama 4b, 5 ve 6'nın son incelemelerinde ertelenen küçük bulgular, 1.0.0'da
 - **Dividers stay in the background:** between a conversation's messages the line is half as strong as before on the screen (on paper as it was), and no line is drawn twice.
 - **In a narrow reading pane the answer buttons keep their icons only;** the words pushed the buttons after them out of the pane.
 - **The calendar's details do not name those without an answer twice** (feedback): Windows writes "Yanıt yok: …" between the counts and the attendees; here the dots say it, and a name's tooltip in words. The attendees go by answer (the user's order): the organizer, accepted, tentative, declined, no answer; the counts too.
+
+## 1.2.3 sonrası
+
+- **Files dragged into the compose window were never attached** (feedback), for three reasons. The drop area went after 300 ms without a dragover, and none comes while the pointer rests. WebKitGTK calls a file manager's files `text/uri-list`, not `Files`, so the text did not take them for files. The paths were asked of the page's list (`data_transfer().files()`), which is empty there; Dioxus has the desktop's in `files()`. Now one script (`compose-drop.js`) watches the page and the text's frame, only leaving takes the area away, and files may be dropped anywhere in the window. Tried with real drags in a headless KWin.
+- **The attachment area is always there** (the user's wish), one line without files; on Windows it comes with the first file.
+- **A recipient pill's name stood 4 px high:** `.link` aligns itself to the top of its row.

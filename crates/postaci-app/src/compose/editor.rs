@@ -228,8 +228,6 @@ pub enum EditorEvent {
     PasteImage { data_uri: String, size: u64 },
     /// A window shortcut typed in the text: Ctrl+Enter, Ctrl+S.
     Key { key: String, ctrl: bool, shift: bool },
-    /// Files are being dragged over the text: the page shows where to drop them.
-    DragFiles,
 }
 
 /// The frame's `srcdoc`: an empty, editable body in the compose font. Dark like message bodies when `dark`, on the

@@ -132,7 +132,7 @@ cargo run -p postaci-app --release -- --demo                 # örnek posta kutu
 cargo run -p postaci-app --release                           # gerçek hesap (kullanıcı açar)
 dbus-run-session -- cargo run -q -p postaci-app --example contacts_probe         # 18 denetim
 dbus-run-session -- cargo run -q -p postaci-app --example calendar_probe         # 23 denetim
-dbus-run-session -- cargo run -q -p postaci-app --example compose_probe          # 17 denetim
+dbus-run-session -- cargo run -q -p postaci-app --example compose_probe          # 21 denetim
 dbus-run-session -- cargo run -q -p postaci-app --example editor_probe
 dbus-run-session -- cargo run -q -p postaci-app --example settings_probe         # 13 denetim; kendi geçici ayar klasörüyle
 dbus-run-session -- cargo run -q -p postaci-app --example desktop_probe   # 24 denetim; sahte bildirim sunucusu ve tepsi

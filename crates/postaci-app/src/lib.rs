@@ -162,6 +162,7 @@ mod tests {
         assert_eq!(color_literal(APP_CSS), None, "app.css");
         assert_eq!(color_literal(crate::compose::editor::BRIDGE_JS), None, "editor.js");
         assert_eq!(color_literal(crate::compose::editor::FRAME_JS), None, "editor-frame.js");
+        assert_eq!(color_literal(crate::compose::view::DROP_JS), None, "compose-drop.js");
     }
 
     // The recipient pills are .rcp: .pill is the count badge of the folder list.
@@ -201,6 +202,12 @@ mod tests {
     #[test]
     fn the_drop_overlay_is_dashed_in_the_accent() {
         assert!(rule(".drop-overlay").contains("dashed var(--accent)"));
+    }
+
+    // `.link` stands at the top of its row, which put the name 4 px above the pill's middle.
+    #[test]
+    fn a_pills_name_is_in_its_middle() {
+        assert!(rule(".rcp-name").contains("align-self:center"));
     }
 
     #[test]

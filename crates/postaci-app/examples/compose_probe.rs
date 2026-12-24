@@ -2,6 +2,7 @@
 //! `;` and Backspace, the automatic-reply warning, typing and Ctrl+B in the editor, Ctrl+S, the question on closing,
 //! and sending into Sent Items. Prints one line per check and exits with 0 when all pass. Needs a display (WSLg).
 //! `cargo run -q -p postaci-app --example compose_probe` — `-- reply`: the quoted original reaches the editor;
+//! `-- drop`: waits for files dragged in from another program and says what the page sees of them;
 //! `-- window`: a second window of its own opens and runs (`compose::window::open`); `-- keys`: real key presses in
 //! the writing area (typing, Ctrl+A, Ctrl+B, Ctrl+S, Ctrl+Enter) and the desktop's close button through `tools/xkeys.c`, on X11:
 //! `GDK_BACKEND=x11 POSTACI_XKEYS=~/.cache/postaci-target/xkeys cargo run -q -p postaci-app --example compose_probe -- keys`.
@@ -155,6 +156,30 @@ fn report(name: &str, ok: bool, detail: &str) -> bool {
     ok
 }
 
+/// `-- drop`: files dragged in by someone else (a file manager, or a drag source under a script): says when the drop area
+/// comes and goes and which events the page sees, and passes when the files are attached.
+async fn real_drop(setup: &Setup) -> bool {
+    let compose = setup.compose.0.clone();
+    js("window.seen = []; for (const n of ['dragenter', 'dragover', 'dragleave', 'drop']) window.addEventListener(n, e => { const l = n + ' ' + (e.target.className || e.target.tagName) + ' [' + Array.from(e.dataTransfer.types) + ']'; if (seen.last !== l) seen.push(Math.round(performance.now()) + ' ' + l + ' at ' + e.clientX + ',' + e.clientY); seen.last = l; }, true); window.addEventListener('message', e => { if (e.data && e.data.drag) seen.push(Math.round(performance.now()) + ' the frame says ' + e.data.drag); }); return true;").await;
+    let (start, mut shown) = (std::time::Instant::now(), false);
+    while start.elapsed() < Duration::from_secs(12) {
+        let now = js("return document.querySelectorAll('.drop-overlay').length == 1;").await == serde_json::Value::Bool(true);
+        if now != shown {
+            shown = now;
+            println!("  {:>5} ms: drop area {}", start.elapsed().as_millis(), if shown { "shown" } else { "gone" });
+        }
+        if compose.state().read(|s| !s.attachments.is_empty()) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    println!("  {}", js("return innerWidth + 'x' + innerHeight + '\\n  ' + seen.join('\\n  ');").await.as_str().unwrap_or_default());
+    let names: Vec<String> = compose.state().read(|s| s.attachments.iter().map(|a| a.name.clone()).collect());
+    let gone = js("return document.querySelectorAll('.drop-overlay').length == 0;").await == serde_json::Value::Bool(true);
+    report("dropped_files_are_attached", !names.is_empty() && gone, &format!("{names:?}"))
+}
+
 /// `-- keys`: real key presses in the writing area through tools/xkeys.c.
 async fn keys(setup: &Setup) -> bool {
     let mut all = true;
@@ -299,13 +324,34 @@ async fn run(setup: Setup) -> bool {
     if mode() == "keys" {
         return all & keys(&setup).await;
     }
+    if mode() == "drop" {
+        return all & real_drop(&setup).await;
+    }
 
-    // A drag that passes over the window and goes (out of the window, or a text drag that ends) takes the drop area
-    // with it: it must not stay over the text.
-    js("document.querySelector('.compose-bar').dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() })); return true;").await;
-    let shown = wait_js("return document.querySelectorAll('.drop-overlay').length == 1;", Duration::from_secs(2)).await;
+    // The attachment area is there before there is a file: it says where files go.
+    all &= report("a_new_message_has_the_attachment_area", count(js("return document.querySelectorAll('.compose-atts').length;").await) == 1, "");
+
+    // Files dragged over the window, as WebKitGTK tells of them: `text/uri-list`, and nothing more while the pointer
+    // rests. The drop area stays until they leave; a text drag brings none.
+    let drag = |event: &str, kind: &str| {
+        format!("const d = new DataTransfer(); d.setData('{kind}', 'file:///tmp/a.txt'); document.querySelector('.compose-bar').dispatchEvent(new DragEvent('{event}', {{ bubbles: true, cancelable: true, dataTransfer: d }})); return true;")
+    };
+    const AREA: &str = "return document.querySelectorAll('.drop-overlay').length == 1;";
+    js(&drag("dragenter", "text/plain")).await;
+    js(&drag("dragover", "text/plain")).await;
+    let for_text = wait_js(AREA, Duration::from_millis(400)).await;
+    js(&drag("dragleave", "text/plain")).await;
+    all &= report("a_text_drag_brings_no_drop_area", !for_text, "");
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    js(&drag("dragenter", "text/uri-list")).await;
+    js(&drag("dragover", "text/uri-list")).await;
+    let shown = wait_js(AREA, Duration::from_secs(2)).await;
+    tokio::time::sleep(Duration::from_millis(1000)).await;
+    let stays = js(AREA).await == serde_json::Value::Bool(true);
+    all &= report("drop_area_stays_while_the_pointer_rests", shown && stays, if shown { "" } else { "never shown" });
+    js(&drag("dragleave", "text/uri-list")).await;
     let gone = shown && wait_js("return document.querySelectorAll('.drop-overlay').length == 0;", Duration::from_secs(3)).await;
-    all &= report("drop_area_goes_when_the_drag_does", gone, if shown { "" } else { "never shown" });
+    all &= report("drop_area_goes_when_the_drag_does", gone, "");
 
     // While the quoted original is on its way the text takes no typing: the original replaces it when it comes.
     let typing = |word: &str| format!("const f = document.getElementById('compose-editor'); f.focus(); f.contentWindow.postMessage({{ cmd: 'focus_start' }}, '*'); f.contentWindow.postMessage({{ cmd: 'exec', name: 'insertText', value: '{word}' }}, '*'); return true;");
@@ -332,6 +378,8 @@ async fn run(setup: Setup) -> bool {
     js(&key_to("Enter")).await;
     tokio::time::sleep(Duration::from_millis(400)).await;
     all &= report("enter_makes_a_pill", count(js(PILLS).await) == 1, "");
+    let off = js("const mid = (s) => { const r = document.querySelector('.compose-fields .rcp' + s).getBoundingClientRect(); return r.top + r.height / 2; }; return Math.abs(mid('') - mid(' .rcp-name'));").await;
+    all &= report("a_pills_name_is_in_its_middle", off.as_f64().is_some_and(|d| d <= 1.0), &format!("{off} px off"));
 
     js(&type_to("deneme@ornek.example;")).await;
     tokio::time::sleep(Duration::from_millis(400)).await;
