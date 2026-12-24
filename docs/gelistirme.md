@@ -665,7 +665,8 @@ Tasarım: `docs/superpowers/specs/2026-12-22-asama-9-takvim-paylasimi-design.md`
 | Adım | Sonuç |
 |---|---|
 | Saatin sağ tık menüsünden, Alternatifler'den araç seçiliyor; saat, tarih ve yazı tipi istendiği gibi | bekliyor |
-| Kart kapalıyken etkinlik yok, saat ve takvim çalışıyor; açınca bu ayın toplantıları görünüyor | bekliyor |
+| Açınca bu ayın toplantıları görünüyor | geçti (1.2.1) |
+| Kart kapalıyken etkinlik yok, saat ve takvim çalışıyor | bekliyor |
 | Tüm gün, birkaç günlük ve özel işaretli deneme etkinlikleri doğru günlerde; özel olan yalnız "Özel etkinlik" | bekliyor |
 | Etkinliğe tıklayınca Postacı öne gelip o etkinliği açıyor; tepsideyken de | bekliyor |
 | Yeni açılan ve silinen bir deneme etkinliği araca yansıyor | bekliyor |
@@ -677,10 +678,21 @@ Sağ tık menüsündeki "Klasörü boşalt" Gönderilmiş Öğeler'de ve kişini
 
 | Gerçek sunucuda, yalnız deneme için açılan bir klasörde | Sonuç |
 |---|---|
-| İki deneme iletisi olan klasör boşaltılıyor, iletiler Silinmiş Öğeler'de, alt klasörü duruyor | bekliyor |
+| İki deneme iletisi olan klasör boşaltılıyor, iletiler Silinmiş Öğeler'de | geçti (1.2.2) |
+| Boşaltılan klasörün alt klasörü duruyor | bekliyor |
 
 ## Görsel düzeltmeler (1.2.2)
 
-Kullanıcının geri bildirimiyle (`docs/kararlar.md`, "1.2.1 sonrası"): açık temalı masaüstünde koyu iletide siyah kalan metin, Buzul'un yeşile kaçan köşesi, renk seti kutusundaki ikinci ok, panel aracında etkinlik gibi görünen özel günler. İleti belgesi gerçek WebKitGTK'da masaüstü açıkken de koyuyken de ölçüldü: metin açık renkte. `window.sh` üç koşuda 26/26; pencere sınamaları yeşil. Kullanıcının kendi iletisinde henüz denenmedi.
+Kullanıcının geri bildirimiyle (`docs/kararlar.md`, "1.2.1 sonrası"): açık temalı masaüstünde koyu iletide siyah kalan metin, Buzul'un yeşile kaçan köşesi, renk seti kutusundaki ikinci ok, panel aracında etkinlik gibi görünen özel günler. İleti belgesi gerçek WebKitGTK'da masaüstü açıkken de koyuyken de ölçüldü: metin açık renkte. `window.sh` üç koşuda 26/26; pencere sınamaları yeşil. Kullanıcı 1.2.2'yi kendi iletisinde denedi: geçti.
 
 Konu kutusunda ortaya yazınca imlecin sona kaçması (ve hızlı yazınca harf kaybı) aynı sürümde düzeldi: `compose_probe` yavaş ve hızlı yazmayı gerçek pencerede dener, üç koşuda 17/17.
+
+## Tasarım turu (1.2.3)
+
+Kullanıcının geri bildirimiyle bütün sayfalar demo verisiyle çizilip gözden geçirildi (`docs/kararlar.md`, "1.2.2 sonrası"). Dar pencerede (1000 px) okuma bölmesinin düğmelerinin kaybolduğu da bu sırada bulundu. Bütün testler ve pencere sınamaları yeşil.
+
+| Gerçek pencerede, 1.2.3 | Sonuç |
+|---|---|
+| Eke tıklayınca açılıyor, ▾ ve sağ tık menüsü yerinde; "Tümünü kaydet" bütün ekleri kaydediyor | bekliyor |
+| Okuma bölmesi daraltılınca yanıt düğmeleri simgeye iniyor, sağdakiler görünüyor | bekliyor |
+| Çok katılımcılı bir toplantıda sıra: düzenleyen, kabul, belirsiz, ret, yanıtsız | bekliyor |
