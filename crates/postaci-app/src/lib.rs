@@ -113,6 +113,31 @@ mod tests {
         assert!(rule(".editor-bar").contains("border-bottom:1px solid var(--line)"));
     }
 
+    /// The first button's icon, the subject, the sender's picture, the attachments and the message's box share a left edge.
+    #[test]
+    fn a_pane_that_shows_one_thing_has_one_left_edge() {
+        assert!(rule(".win").contains("--edge:16px"));
+        for (selector, text) in [
+            (".reading-bar", "padding:6px calc(var(--edge) - 12px)"),
+            (".cd-bar", "padding:6px calc(var(--edge) - 12px)"),
+            (".reading-bar .btn.ghost,.cd-bar .btn.ghost", "padding:0 12px"),
+            (".reading-head", "padding:4px var(--edge) 12px"),
+            (".body-wrap", "margin:0 var(--edge) var(--edge)"),
+            (".cd-content", "padding:4px var(--edge) var(--edge)"),
+            (".ct-scroll", "padding:4px var(--edge) 24px"),
+        ] {
+            assert!(rule(selector).contains(text), "{selector}: {}", rule(selector));
+        }
+    }
+
+    #[test]
+    fn dividers_are_drawn_once_and_the_settings_pane_is_round_like_the_others() {
+        assert!(rule(".sub>:first-child").contains("border-top:0"), "the open card's own edge is there");
+        assert!(!APP_CSS.contains(".set-body{border-radius"));
+        assert!(rule(".ctd-names .ctd-group").contains("minmax(0,1fr) minmax(0,1fr)"), "a long name's box stays in the dialog");
+        assert!(rule(".ctd-pair").contains("minmax(0,1fr) minmax(0,1fr)"));
+    }
+
     /// The first color written as a value (`#abc`…`#aabbccdd`, `rgb(`, `rgba(`) in `source`.
     fn color_literal(source: &str) -> Option<String> {
         let lower = source.to_ascii_lowercase();

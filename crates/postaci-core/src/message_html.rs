@@ -194,7 +194,7 @@ pub fn add_print_header(html: &str, header: &str) -> String {
 /// out the folded messages.
 const THREAD_STYLE: &str = concat!(
     "<style>",
-    ".pc-msg+.pc-msg{border-top:1px solid rgba(128,128,128,.35)}",
+    ".pc-msg+.pc-msg{border-top:1px solid rgba(128,128,128,.16)}",
     ".pc-msg>summary{list-style:none;display:flex;align-items:flex-start;gap:10px;margin:4px -6px;padding:6px;border-radius:4px;font-family:'Segoe UI',sans-serif;font-size:12px;cursor:default}",
     ".pc-msg>summary::-webkit-details-marker{display:none}",
     ".pc-msg>summary:hover{background:rgba(128,128,128,.12)}",
@@ -312,6 +312,14 @@ mod tests {
 
     fn directive<'a>(policy: &'a str, name: &str) -> &'a str {
         policy.split(';').map(str::trim).find(|d| d.starts_with(&format!("{name} "))).unwrap_or_else(|| panic!("{name} in {policy}"))
+    }
+
+    /// The lines between a conversation's messages only hint at the change of message, like the app's own dividers; on
+    /// paper, with no pictures' colors beside them, they stay as they were.
+    #[test]
+    fn a_conversations_dividers_are_faint_on_screen() {
+        assert!(THREAD_STYLE.contains(".pc-msg+.pc-msg{border-top:1px solid rgba(128,128,128,.16)}"));
+        assert!(THREAD_STYLE.contains(".pc-msg[open]~.pc-msg[open]{border-top:1px solid rgba(128,128,128,.35)}"));
     }
 
     #[test]
