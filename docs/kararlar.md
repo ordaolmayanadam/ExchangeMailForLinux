@@ -328,3 +328,4 @@ Aşama 4b, 5 ve 6'nın son incelemelerinde ertelenen küçük bulgular, 1.0.0'da
 - **Attachments are a line each** (the user chose this from four drawn layouts, `D`): icon, name, size, menu; "Tümünü kaydet" and the total size come after the last one, the count is in its tooltip. On Windows they are 240 px cards under a summary line.
 - **Dividers stay in the background:** between a conversation's messages the line is half as strong as before on the screen (on paper as it was), and no line is drawn twice.
 - **In a narrow reading pane the answer buttons keep their icons only;** the words pushed the buttons after them out of the pane.
+- **The calendar's details do not name those without an answer twice** (feedback): Windows writes "Yanıt yok: …" between the counts and the attendees; here the dots say it, and a name's tooltip in words.
