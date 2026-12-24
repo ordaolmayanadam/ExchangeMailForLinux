@@ -427,8 +427,8 @@ mod tests {
         ];
         let e = CalendarEvent { location: "Oda 1".into(), ..planning(true) };
         let d = CalendarDetail::new(source(e, attendees, None), false, false, None, Some("ben@sirket.com".into()), None);
-        assert_eq!(d.attendee_marks().iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["Selin", "Can", "Ben"]);
-        assert_eq!(d.attendee_marks().iter().map(|m| m.role.as_str()).collect::<Vec<_>>(), ["düzenleyen", "", "siz"]);
+        assert_eq!(d.attendee_marks().iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["Selin", "Ben", "Can"], "then by answer");
+        assert_eq!(d.attendee_marks().iter().map(|m| m.role.as_str()).collect::<Vec<_>>(), ["düzenleyen", "siz", ""]);
         assert_eq!(d.place_text(), "Oda 1 · Düzenleyen: Selin");
         assert!(d.is_accepted());
         assert!(d.attendance_pills().iter().any(|p| p.text == "1 belirsiz"));
