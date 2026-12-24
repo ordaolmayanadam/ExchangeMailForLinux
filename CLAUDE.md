@@ -10,12 +10,13 @@ Bu proje 2026-12-18'de Windows'taki geliştirme makinesinden (WSL 2) ofisteki Fe
   - `postaci-core`: görünüm modelleri ve metinler; Dioxus'a bağlı değil.
   - `postaci-demo`: Exchange'siz örnek posta kutusu (`--demo`).
   - `postaci-app`: arayüz.
-- **Doğruluk kaynağı Windows sürümünün güncel kaynağıdır:** C# deposu `ExchangeMail`, dal `deneme/duzen`, commit `96d1e71`.
+- **1.0.0'a kadar doğruluk kaynağı Windows sürümüydü** (taşınan ekranların davranışı için hâlâ bakılır): C# deposu `ExchangeMail`, dal `deneme/duzen`, commit `96d1e71`.
   - Ekranlar için `.xaml` ve ViewModel'ler, metinler için `ExchangeMail.Core/Localization/Strings.resx` okunur, örneğin `git -C <yol> show 96d1e71:<dosya>`.
   - Bu makinede C# deposunun nerede olduğu bilinmiyor; gerekince kullanıcıya sorulur.
   - Mağaza görüntüleri ve README resimleri eskidir, kullanılmaz.
   - WinUI denetimlerinin XAML'de yazmayan yerleşik davranışları da taşınır (ör. jeton kutusundaki ✕ ve Backspace ile silme).
 - **Kullanıcının kararları:**
+  - **Windows'a bağlılık bitti (2026-12-24):** Linux sürümü kendi yolundan gider; yeni işlevler Windows'ta olmasa da eklenir, `Strings.resx` yalnız ortak metinlerin kaynağıdır. Aşağıdakiler 1.0.0'a kadarki kararlardı.
   - İşlevler ve ekran yerleşimleri Windows'la aynı; görünüm farklı ("Buzul": yumuşak geçişli zemin üstünde buzlu cam paneller).
   - Seçili öğenin solunda vurgu çizgisi yok; seçim yalnız zeminle gösterilir.
   - Bütün renk paleti değiştirilebilir, açık ve koyu temada.
@@ -40,7 +41,8 @@ Bu proje 2026-12-18'de Windows'taki geliştirme makinesinden (WSL 2) ofisteki Fe
 - **1.2.2** (`koyu-govde-ve-renkler`, 2026-12-23): koyu ileti masaüstünün temasına bakmaz (açık masaüstünde siyah metin); Buzul'un sağ alt köşesi buz mavisi; panel aracında özel günler tarihin altında not; konunun ortasına yazınca imleç sona kaçmaz (`use_model` modelin kendi sayacına bakar). Kullanıcı 1.2.1'i kurdu, etkinlikler panelinde göründü.
 - **1.2.3** (`hizalama-ve-ayraclar`, 2026-12-24): tasarım turu: bölmelerde tek sol kenar (`--edge`), ekler tek satırlık kutular (kullanıcı dört taslaktan D'yi seçti), silik konuşma ayraçları, dar okuma bölmesinde yalnız simgeli yanıt düğmeleri, katılımcılar yanıtlarına göre sıralı (kullanıcının sırası: kabul, ret, yanıtsız). Kullanıcı 1.2.2'yi denedi, hepsi çalıştı.
 - **1.2.4** (`yazma-ekleri`, 2026-12-24): geri bildirimden: dosyalar yazma penceresinin her yerine bırakılabilir (önce hiç çalışmıyordu), ek alanı hep görünür, ana pencere bırakıldığı boyutta açılır, alıcı hapındaki ad ortada. Kullanıcı derlemeyi denedi.
-- **Sürüm çıkarmak:** `[workspace.package]` sürümü, `plasma/package/metadata.json` sürümü, AppStream kaydına yeni `<release>` (en üste) ve RPM `%changelog`'a yeni satır (testler dördünün aynı olduğunu denetler); bir PR ile main'e, sonra `vX.Y.Z` etiketi.
+- **1.3.0** (`degisiklik-gunlugu`, 2026-12-24): komut paleti (Ctrl+K): komut, klasör, taşıma, ayar, rehberden kişi, iletilerde arama; mantığı `postaci_core::palette`. Windows'ta olmayan ilk büyük işlev. Sürüm notları `CHANGELOG.md`'den; README'de ekran görüntüsü.
+- **Sürüm çıkarmak:** `[workspace.package]` sürümü, `plasma/package/metadata.json` sürümü, AppStream kaydına yeni `<release>` (en üste), RPM `%changelog`'a yeni satır ve `CHANGELOG.md`'ye yeni bölüm (en üste, Türkçe, kullanıcının göreceği değişiklikler; sürüm sayfasının notları buradan gelir, `packaging/release-notes.sh`); testler beşinin aynı sürümde olduğunu denetler. Bir PR ile main'e, sonra `vX.Y.Z` etiketi.
 - **Sırada:** paketlerin kullanıcı denetimi (`docs/gelistirme.md`, Aşama 8) ve kullanıcının bulduğu hatalar (1.0.x). GNOME'da denetim yapılmaz (kullanıcının kararı).
 - **Gerçek masaüstü ve sunucu denetimi:** Aşama 7'nin iki kontrol listesi `docs/gelistirme.md`'de "bekliyor"; tepsi, bildirim ve yazdırma pencereleri kullanıcının ekranında denenir.
 - **Gerçek sunucu denetimi:** Aşama 2–7'nin kontrol listeleri `docs/gelistirme.md`'de "bekliyor" duruyor. Bunları kullanıcı kendi hesabıyla, kendi parolasıyla yapar; satırlara yalnız geçti/kaldı, süre, sayı ve sunucu sürümü yazılır.
@@ -136,6 +138,7 @@ dbus-run-session -- cargo run -q -p postaci-app --example calendar_probe        
 dbus-run-session -- cargo run -q -p postaci-app --example compose_probe          # 21 denetim
 dbus-run-session -- cargo run -q -p postaci-app --example editor_probe
 dbus-run-session -- cargo run -q -p postaci-app --example settings_probe         # 13 denetim; kendi geçici ayar klasörüyle
+dbus-run-session -- cargo run -q -p postaci-app --example palette_probe          # 17 denetim; komut paleti
 dbus-run-session -- cargo run -q -p postaci-app --example desktop_probe   # 26 denetim; sahte bildirim sunucusu ve tepsi
 cargo run -q -p postaci-app --example preview -- contacts light out.html   # sayfayı durağan HTML'e çizer
 cargo run -q -p postaci-app --example preview -- settings dark out.html fonts   # Ayarlar'ın bir bölümü

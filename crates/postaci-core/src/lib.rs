@@ -16,6 +16,7 @@ pub mod mail;
 pub mod message_html;
 pub mod model;
 pub mod notifications;
+pub mod palette;
 pub mod paths;
 pub mod preferences;
 pub mod reminders;

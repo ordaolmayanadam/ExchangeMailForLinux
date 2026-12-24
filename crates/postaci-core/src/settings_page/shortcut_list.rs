@@ -32,6 +32,8 @@ pub fn shortcuts() -> Vec<ShortcutGroup> {
                 s(S::Shortcuts_GoToCalendar, &[&["Ctrl", "2"]]),
                 s(S::Shortcuts_GoToContacts, &[&["Ctrl", "3"]]),
                 s(S::Shortcuts_GoToInbox, &[&["Ctrl", "Shift", "I"]]),
+                // The Linux version's own.
+                s(S::Palette_LinuxTitle, &[&["Ctrl", "K"]]),
                 s(S::Shortcuts_NextPane, &[&["F6"]]),
                 s(S::Shortcuts_PreviousPane, &[&["Shift", "F6"]]),
             ],

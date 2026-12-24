@@ -56,6 +56,10 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xm
 %{_datadir}/plasma/plasmoids/%{app_id}.Calendar/
 
 %changelog
+* Thu Dec 24 2026 ordaolmayanadam - 1.3.0-1
+- Command palette (Ctrl+K): finds commands, folders, settings and people as
+  you type, moves the selected message to a folder, and searches the mail.
+
 * Thu Dec 24 2026 ordaolmayanadam - 1.2.4-1
 - Files can be dropped anywhere in the window for writing, and the attachment
   area is always there.

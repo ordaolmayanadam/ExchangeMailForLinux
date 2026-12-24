@@ -11,6 +11,7 @@
 //! (`application-desktop`: with starting at login, on a desktop without a tray.)
 //! `cargo run -p postaci-app --example preview -- settings-search|color-picker light|dark out.html`
 //! (Settings: the section's expanders drawn open.)
+//! `cargo run -p postaci-app --example preview -- palette light|dark out.html [what is typed]` (over the mail page)
 //! Turkish unless `POSTACI_LANG=en`; in Buzul unless `POSTACI_SET` names another built-in color set.
 
 use dioxus::prelude::*;
@@ -63,6 +64,8 @@ struct Root {
     contact_dialog: Option<(Option<postaci_ews::model::ContactInfo>, Option<String>)>,
     card: Option<Shared<PersonCardViewModel>>,
     settings: Option<SettingsPreview>,
+    /// The command palette over the mail page, with this typed.
+    palette: Option<String>,
 }
 
 /// The settings page's view models, the section shown and what is typed in its search box.
@@ -132,7 +135,11 @@ fn Preview(root: Root) -> Element {
                     AppointmentDialog { calendar, request, on_close: |_| {}, show_availability, error }
                 }
             } else if let Some(mail) = root.mail.clone() {
-                div { class: "shell", div { class: "page-area", div { class: "page-host", MailPage { mail } } } }
+                div { class: "shell", div { class: "page-area", div { class: "page-host", MailPage { mail: mail.clone() } } } }
+                if let Some(typed) = root.palette.clone() {
+                    postaci_app::palette::Palette { mail, page: postaci_app::shortcuts::Page::Mail, linux: Default::default(),
+                        account: ("deniz.kaya@kuzeylojistik.example".to_owned(), String::new()), initial_query: typed, on_pick: |_| {}, on_close: |_| {} }
+                }
             } else {
                 LoginPage { vm: root.login.clone(), on_connected: |_| {} }
             }
@@ -170,7 +177,12 @@ async fn main() {
             }
         }
     }
-    let mail = if page == "mail" { Some(Shared(Arc::new(mail_page(args.get(3).map(String::as_str)).await))) } else { None };
+    let palette = (page == "palette").then(|| args.get(3).cloned().unwrap_or_default());
+    let mail = match page.as_str() {
+        "mail" => Some(Shared(Arc::new(mail_page(args.get(3).map(String::as_str)).await))),
+        "palette" => Some(Shared(Arc::new(mail_page(None).await))),
+        _ => None,
+    };
     // The page reads the theme from the preferences (the window has no desktop scheme here).
     if let Some(mail) = &mail {
         let theme = if dark { AppTheme::Dark } else { AppTheme::Light };
@@ -220,7 +232,7 @@ async fn main() {
     let card = if page == "person-card" { Some(Shared(Arc::new(person_card(args.get(3).map(String::as_str), dark).await))) } else { None };
     let mut dom = VirtualDom::new_with_props(
         Preview,
-        Root { page, dark, login: Shared(Arc::new(login)), mail, compose, calendar, appointment, contacts, contact_dialog, card, settings },
+        Root { page, dark, login: Shared(Arc::new(login)), mail, compose, calendar, appointment, contacts, contact_dialog, card, settings, palette },
     );
     dom.rebuild_in_place();
     // The availability is read by a task of the dialog's: let it run and draw.

@@ -44,6 +44,8 @@ pub enum Command {
     GoToInbox,
     NextPane,
     PreviousPane,
+    /// Ctrl+K: the command palette.
+    Palette,
 }
 
 /// The shell's command for a key press; none for keys the shell leaves to the page.
@@ -56,6 +58,7 @@ pub fn handle(press: KeyPress<'_>) -> Option<Command> {
         (true, false, "2") => Some(Command::GoTo(Page::Calendar)),
         (true, false, "3") => Some(Command::GoTo(Page::Contacts)),
         (true, true, "I" | "i") => Some(Command::GoToInbox),
+        (true, false, "K" | "k") => Some(Command::Palette),
         (false, false, "F6") => Some(Command::NextPane),
         (false, true, "F6") => Some(Command::PreviousPane),
         _ => None,
@@ -215,6 +218,10 @@ mod tests {
         assert_eq!(press("i", true, true), Some(Command::GoToInbox));
         assert_eq!(press("F6", false, false), Some(Command::NextPane));
         assert_eq!(press("F6", false, true), Some(Command::PreviousPane));
+        // The Linux version's own.
+        assert_eq!(press("k", true, false), Some(Command::Palette));
+        assert_eq!(press("K", true, false), Some(Command::Palette));
+        assert_eq!(press("k", false, false), None);
         // Not these: plain digits are typed, Ctrl+I is italic in an editor, Alt changes the meaning.
         assert_eq!(press("1", false, false), None);
         assert_eq!(press("i", true, false), None);

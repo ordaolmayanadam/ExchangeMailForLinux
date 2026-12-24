@@ -2,6 +2,8 @@
 
 Şirket içi Exchange Server'a EWS ile bağlanan posta, takvim ve kişiler uygulaması Postacı'nın Linux sürümü. Windows sürümü (WinUI 3, .NET) Rust ve Dioxus ile yeniden yazılıyor.
 
+![Postacı'nın posta sayfası, sol yarısı açık, sağ yarısı koyu temada](docs/resimler/postaci.png)
+
 - **İşlevler ve ekran yerleşimleri** Windows sürümüyle aynı.
 - **Görünüm** farklı: "Buzul", yani yumuşak renk geçişli bir zemin üstünde buzlu cam paneller. Açık ve koyu tema var.
 - **Masaüstleri:** GNOME, KDE Plasma, XFCE, Cinnamon, MATE; Wayland ve X11.

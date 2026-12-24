@@ -31,20 +31,23 @@ pub fn open(ui: SettingsUi, result: &SearchResult) {
         // After the section is drawn.
         tokio::time::sleep(std::time::Duration::from_millis(30)).await;
         let script = format!(
-            "const el = document.getElementById({target:?}); const box = document.getElementById('settings-scroll');
-             if (el && box) {{
+            // From another page (the command palette) the page itself is still to be drawn: looked for during a second.
+            "const go = (n) => {{
+             const el = document.getElementById({target:?}); const box = document.getElementById('settings-scroll');
+             if (!el || !box) {{ if (n > 0) setTimeout(() => go(n - 1), 50); return; }}
+             {{
                const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
                box.scrollTo({{ top: Math.max(0, top - box.clientHeight * 0.2), behavior: 'smooth' }});
                if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
                el.focus({{ preventScroll: true }});
-             }}"
+             }} }}; go(20);"
         );
         document::eval(&script);
     });
 }
 
 /// The words of the result's title, the searched parts marked.
-fn marked(header: &str, marks: &[(usize, usize)]) -> Element {
+pub(crate) fn marked(header: &str, marks: &[(usize, usize)]) -> Element {
     let chars: Vec<char> = header.chars().collect();
     let mut parts: Vec<(String, bool)> = Vec::new();
     let mut at = 0;

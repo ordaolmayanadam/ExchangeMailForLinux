@@ -336,3 +336,12 @@ Aşama 4b, 5 ve 6'nın son incelemelerinde ertelenen küçük bulgular, 1.0.0'da
 - **The attachment area is always there** (the user's wish), one line without files; on Windows it comes with the first file.
 - **A recipient pill's name stood 4 px high:** `.link` aligns itself to the top of its row.
 - **The main window opens as large as it was left, maximized when it was** (feedback): it always opened at 1440 x 900, and with a wide list little was left for the reading pane. Kept in the preferences (`WindowWidth`, `WindowHeight`, `WindowMaximized`), made to fit a smaller screen. Its place is not kept: on Wayland the desktop puts the window.
+
+## 1.2.4 sonrası
+
+- **The Linux version is no longer tied to the Windows one** (the user's decision, 2026-12-24): what is new here need not exist there. The texts both have still come from `Strings.resx`.
+- **Command palette (Ctrl+K), chosen by the user from six suggestions.** `postaci_core::palette` makes the lines from what is typed, the app draws them and the shell carries them out.
+  - The words match as in the settings' search; an apostrophe need not be typed ("takvime" finds "Takvim'e git").
+  - Groups go by their best line. People come from the directory after 300 ms and stand under the rest, so that no line moves under the hand; searching the mail is always last.
+  - What acts on the open message is offered on the mail page only, where it is seen, and never first: Enter right after Ctrl+K does no harm.
+  - **The key is also taken from GTK's window:** the page hears no key while the focus is in the message's text (a sandboxed frame) or on nothing. Only Ctrl+K for now; the page's other shortcuts stay silent there as before.

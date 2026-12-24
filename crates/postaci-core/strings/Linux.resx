@@ -77,4 +77,12 @@
   <data name="Common_LinuxCopied" xml:space="preserve"><value>Kopyalandı</value></data>
   <data name="Settings_PrivacyNote" xml:space="preserve"><value>Postacı verileri yalnızca yapılandırılan Exchange sunucusuna gönderir ve telemetri toplamaz. Takvim ayarlarında izin verirseniz bu bilgisayardaki ajanlar takviminizi okuyabilir; okuduklarını kullandıkları yapay zekâ hizmetine gönderirler.</value></data>
   <data name="Folder_LinuxEmptyMoves" xml:space="preserve"><value>İçindeki iletiler Silinmiş Öğeler'e taşınır; oradan geri alabilirsiniz. Alt klasörlere dokunulmaz.</value></data>
+  <data name="Palette_LinuxTitle" xml:space="preserve"><value>Komut paleti</value></data>
+  <data name="Palette_LinuxPlaceholder" xml:space="preserve"><value>Komut, klasör, kişi ya da ayar yazın</value></data>
+  <data name="Palette_LinuxCommands" xml:space="preserve"><value>Komutlar</value></data>
+  <data name="Palette_LinuxFolders" xml:space="preserve"><value>Klasörler</value></data>
+  <data name="Palette_LinuxPeople" xml:space="preserve"><value>Posta yaz</value></data>
+  <data name="Palette_LinuxGoToSettings" xml:space="preserve"><value>Ayarlar'a git</value></data>
+  <data name="Palette_LinuxGoToToday" xml:space="preserve"><value>Takvimde bugüne git</value></data>
+  <data name="Palette_LinuxSearchMail" xml:space="preserve"><value>İletilerde ara: {0}</value></data>
 </root>

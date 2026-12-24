@@ -8,24 +8,12 @@ use crate::bind::use_model;
 use crate::icons::Icon;
 use crate::pages::Shared;
 use dioxus::prelude::*;
+pub use postaci_core::mail::folders::folder_icon;
 use postaci_core::mail::folders::{accessible_name, emptying, has_unread, unread_text};
 use postaci_core::mail::main::{Confirmation, MainViewModel};
 use postaci_core::session::DirectoryPhotos;
 use postaci_core::strings::{fmt, text, S};
-use postaci_ews::model::{DeleteMode, WellKnownFolder};
-
-/// A folder's icon (C# `FolderViewModel.Glyph`).
-pub fn folder_icon(kind: WellKnownFolder) -> &'static str {
-    match kind {
-        WellKnownFolder::Inbox => "inbox",
-        WellKnownFolder::Drafts => "draft",
-        WellKnownFolder::SentItems => "send",
-        WellKnownFolder::DeletedItems => "trash",
-        WellKnownFolder::JunkEmail => "triangle-alert",
-        WellKnownFolder::Outbox => "outbox",
-        WellKnownFolder::None => "folder",
-    }
-}
+use postaci_ews::model::DeleteMode;
 
 /// The folder menu: where it opened and for which folder.
 #[derive(Debug, Clone, PartialEq)]

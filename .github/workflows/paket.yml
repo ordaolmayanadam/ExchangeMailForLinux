@@ -236,5 +236,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          packaging/release-notes.sh "${GITHUB_REF_NAME#v}" > notlar.md
           gh release create "$GITHUB_REF_NAME" paket/* --verify-tag \
-            --title "Postacı ${GITHUB_REF_NAME#v}" --notes "Kurulum ve doğrulama: docs/kurulum.md"
+            --title "Postacı ${GITHUB_REF_NAME#v}" --notes-file notlar.md
