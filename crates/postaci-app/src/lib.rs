@@ -113,6 +113,31 @@ mod tests {
         assert!(rule(".editor-bar").contains("border-bottom:1px solid var(--line)"));
     }
 
+    /// The first button's icon, the subject, the sender's picture, the attachments and the message's box share a left edge.
+    #[test]
+    fn a_pane_that_shows_one_thing_has_one_left_edge() {
+        assert!(rule(".win").contains("--edge:16px"));
+        for (selector, text) in [
+            (".reading-bar", "padding:6px calc(var(--edge) - 12px)"),
+            (".cd-bar", "padding:6px calc(var(--edge) - 12px)"),
+            (".reading-bar .btn.ghost,.cd-bar .btn.ghost", "padding:0 12px"),
+            (".reading-head", "padding:4px var(--edge) 12px"),
+            (".body-wrap", "margin:0 var(--edge) var(--edge)"),
+            (".cd-content", "padding:4px var(--edge) var(--edge)"),
+            (".ct-scroll", "padding:4px var(--edge) 24px"),
+        ] {
+            assert!(rule(selector).contains(text), "{selector}: {}", rule(selector));
+        }
+    }
+
+    #[test]
+    fn dividers_are_drawn_once_and_the_settings_pane_is_round_like_the_others() {
+        assert!(rule(".sub>:first-child").contains("border-top:0"), "the open card's own edge is there");
+        assert!(!APP_CSS.contains(".set-body{border-radius"));
+        assert!(rule(".ctd-names .ctd-group").contains("minmax(0,1fr) minmax(0,1fr)"), "a long name's box stays in the dialog");
+        assert!(rule(".ctd-pair").contains("minmax(0,1fr) minmax(0,1fr)"));
+    }
+
     /// The first color written as a value (`#abc`…`#aabbccdd`, `rgb(`, `rgba(`) in `source`.
     fn color_literal(source: &str) -> Option<String> {
         let lower = source.to_ascii_lowercase();
@@ -152,7 +177,22 @@ mod tests {
         assert!(rule(".rcp.warn").contains("color:var(--warning-text)"));
     }
 
-    // The compose window's cards are .catt: .att-card is the reading pane's, 240 px there.
+    /// In a narrow reading pane the answer buttons keep their icons only, so the ones after them stay in reach.
+    #[test]
+    fn a_narrow_reading_pane_drops_the_toolbars_words() {
+        assert!(APP_CSS.contains("@container (max-width:36em){.reading-bar .btn.ghost>span:not(.ic){position:absolute;"));
+        assert!(rule(".reading-bar .btn.ghost,.cd-bar .btn.ghost").contains("white-space:nowrap"));
+    }
+
+    /// The reading pane's files: a line each, as wide as the name needs, with no divider inside.
+    #[test]
+    fn attachments_are_one_line_high() {
+        assert_eq!(px(".att-card", "height:"), 30.0);
+        assert!(rule(".att-card").contains("max-width:min(300px,100%)"));
+        assert!(!rule(".att-more").contains("border"));
+    }
+
+    // The compose window's cards are .catt: .att-card is the reading pane's.
     #[test]
     fn attachment_cards_are_220_px() {
         assert_eq!(px(".catt", "width:"), 220.0);
@@ -713,6 +753,55 @@ mod tests {
             );
             in_order(&html, &[&fmt(S::Person_Members, &[&3]), "Vardiya", "Ali Veli", &fmt(S::Person_MoreMembers, &[&"1"])]);
             assert!(!html.contains("att-pill") && !html.contains(text(S::Person_Organization)));
+        }
+    }
+
+    mod attachment_row {
+        use crate::mail::attachments::{AttachmentList, AttachmentListProps};
+        use crate::pages::Shared;
+        use dioxus::prelude::*;
+        use postaci_core::clock::Clock;
+        use postaci_core::mail::items::AttachmentViewModel;
+        use postaci_core::mail::main::MainViewModel;
+        use postaci_core::session::MailSession;
+        use postaci_core::strings::{text, S};
+        use postaci_demo::{DemoMailbox, DemoOptions, DemoTransport};
+        use postaci_ews::model::AttachmentInfo;
+        use std::sync::Arc;
+
+        fn render(names: &[&str]) -> String {
+            let demo = DemoTransport::new(DemoMailbox::new(postaci_core::strings::language(), chrono::Local::now()));
+            let session = MailSession::new(demo.client_with(&DemoOptions::default()), Default::default(), Default::default(), Clock::system());
+            let attachments = names
+                .iter()
+                .map(|n| AttachmentViewModel { info: AttachmentInfo {
+                    id: (*n).into(), name: (*n).into(), content_type: None, content_id: None, size: 2048, is_inline: false, is_item_attachment: false,
+                } })
+                .collect();
+            let props = AttachmentListProps {
+                mail: Shared(Arc::new(MainViewModel::new(Arc::new(session)))),
+                attachments,
+                summary: "2 ek · 4 KB".into(),
+                size: "4 KB".into(),
+            };
+            let mut dom = VirtualDom::new_with_props(AttachmentList, props);
+            dom.rebuild_in_place();
+            dioxus_ssr::render(&dom)
+        }
+
+        #[tokio::test]
+        async fn saving_all_comes_after_the_files_with_the_total_size() {
+            let html = render(&["Program.pdf", "Liste.xlsx"]);
+            let all = html.find(text(S::Mail_SaveAll)).expect("save all");
+            assert!(html.find("Liste.xlsx, ").unwrap() < all, "{html}");
+            assert!(html[all..].contains("4 KB"));
+            assert!(html.contains("title=\"2 ek · 4 KB\""), "the count is in its tooltip: {html}");
+        }
+
+        #[tokio::test]
+        async fn one_file_has_nothing_to_save_all_of() {
+            let html = render(&["Program.pdf"]);
+            assert!(html.contains("Program.pdf") && !html.contains(text(S::Mail_SaveAll)));
         }
     }
 

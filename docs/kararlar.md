@@ -321,3 +321,11 @@ Aşama 4b, 5 ve 6'nın son incelemelerinde ertelenen küçük bulgular, 1.0.0'da
 - **Special days are a note under the date in the widget,** small, with the month's gray dot and over a line: among the events they looked like something to click (feedback).
 - **Typing in the middle of the subject sent the caret to the end** (feedback). The compose window and the form in it follow the same model; the window heard of a change first and drew the form with the form's old snapshot, so every key wrote the old text and then the new one. `use_model` now goes by the model's own change count. This was so for every text box bound to such a model.
 - **The subject box is not written to while it is typed in** (`SubjectBox`): letters a few milliseconds apart still overtook the drawing, and one could be lost. A subject from elsewhere makes the box anew. The other text boxes keep the ordinary binding.
+
+## 1.2.2 sonrası
+
+- **One left edge in a pane** (`--edge`, 16 px; feedback): the toolbar's first icon, the subject, the picture, the attachments and the message's box. The box stood at 12 px and the rest at 24. The calendar's details and the contacts use it too.
+- **Attachments are a line each** (the user chose this from four drawn layouts, `D`): icon, name, size, menu; "Tümünü kaydet" and the total size come after the last one, the count is in its tooltip. On Windows they are 240 px cards under a summary line.
+- **Dividers stay in the background:** between a conversation's messages the line is half as strong as before on the screen (on paper as it was), and no line is drawn twice.
+- **In a narrow reading pane the answer buttons keep their icons only;** the words pushed the buttons after them out of the pane.
+- **The calendar's details do not name those without an answer twice** (feedback): Windows writes "Yanıt yok: …" between the counts and the attendees; here the dots say it, and a name's tooltip in words. The attendees go by answer (the user's order): the organizer, accepted, tentative, declined, no answer; the counts too.

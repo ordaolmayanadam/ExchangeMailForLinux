@@ -108,7 +108,7 @@ pub fn ReadingPane(mail: Shared<MainViewModel>, photos: Option<Shared<DirectoryP
         section { class: "pane reading", "data-pane": "reading", tabindex: "-1", "aria-label": text(S::Mail_ReadingPane), onwheel: on_wheel,
             div { class: "reading-bar", role: "toolbar", "aria-label": text(S::Mail_ReadingPane),
                 if state.is_drafts_folder() {
-                    button { class: "btn ghost", disabled: !state.can_edit_draft(),
+                    button { class: "btn ghost", disabled: !state.can_edit_draft(), title: text(S::Mail_EditDraft),
                         onclick: { let mail = mail.clone(); move |_| super::open_compose(&mail, super::ComposeKind::EditDraft) },
                         Icon { name: "pen", size: 16 } span { {text(S::Mail_EditDraft)} } }
                 }
@@ -180,7 +180,7 @@ pub fn ReadingPane(mail: Shared<MainViewModel>, photos: Option<Shared<DirectoryP
                         on_light: { let id = current_id.clone(); move |on: bool| light_for.set(if on { id.clone() } else { None }) } }
                     MeetingBandView { mail: mail.clone(), state: state.clone() }
                     if current.has_attachments() {
-                        AttachmentList { mail: mail.clone(), attachments: current.attachments.clone(), summary: current.attachment_summary() }
+                        AttachmentList { mail: mail.clone(), attachments: current.attachments.clone(), summary: current.attachment_summary(), size: current.attachments_size() }
                     }
                     if current.show_remote_content_banner() {
                         div { class: "info-bar", role: "status",

@@ -136,9 +136,9 @@ pub fn FileIcon(name: String, is_item: bool, #[props(default = 24)] size: u32) -
     }
 }
 
-/// The attachments' cards, their number and size, "Tümünü kaydet", and the card menu.
+/// The attachments, a line each: icon, name, size and a menu; after several, "Tümünü kaydet" with their total size.
 #[component]
-pub fn AttachmentList(mail: Shared<MainViewModel>, attachments: Vec<AttachmentViewModel>, summary: String) -> Element {
+pub fn AttachmentList(mail: Shared<MainViewModel>, attachments: Vec<AttachmentViewModel>, summary: String, size: String) -> Element {
     let mut menu = use_signal(|| Option::<(f64, f64, usize)>::None);
     let run = {
         let mail = mail.clone();
@@ -149,30 +149,28 @@ pub fn AttachmentList(mail: Shared<MainViewModel>, attachments: Vec<AttachmentVi
     let opened = menu().and_then(|(x, y, i)| attachments.get(i).cloned().map(|a| (x, y, a)));
     rsx! {
         div { class: "attachments",
-            if attachments.len() > 1 {
-                div { class: "att-summary",
-                    span { "{summary}" }
-                    button { class: "link small",
-                        onclick: { let (m, all) = (mail.clone(), attachments.clone()); move |_| { spawn(save_all(m.0.as_ref().clone(), all.clone())); } },
-                        Icon { name: "download", size: 12 } span { {text(S::Mail_SaveAll)} } }
-                }
-            }
             div { class: "att-cards", role: "list",
                 for (i, a) in attachments.iter().enumerate() {
                     div { key: "{a.info.id}", class: "att-card", role: "listitem",
                         oncontextmenu: move |e: MouseEvent| { e.prevent_default(); let p = e.client_coordinates(); menu.set(Some((p.x, p.y, i))); },
                         button { class: "att-open", title: text(S::Mail_ClickToOpen), "aria-label": "{a.accessible_name()}",
                             onclick: { let (run, a) = (run.clone(), a.clone()); move |_| run(|m, a| Box::pin(open(m, a)), a.clone()) },
-                            FileIcon { name: a.name().to_owned(), is_item: a.info.is_item_attachment }
-                            span { class: "att-text",
-                                span { class: "att-name", "{a.name()}" }
-                                small { "{a.size_text()}" }
-                            }
+                            FileIcon { name: a.name().to_owned(), is_item: a.info.is_item_attachment, size: 18 }
+                            span { class: "att-name", "{a.name()}" }
+                            small { "{a.size_text()}" }
                         }
                         button { class: "att-more", title: text(S::Mail_AttachmentMore), "aria-label": text(S::Mail_AttachmentMore),
                             "aria-haspopup": "menu",
                             onclick: move |e: MouseEvent| { let p = e.client_coordinates(); menu.set(Some((p.x - 180.0, p.y + 12.0, i))); },
                             Icon { name: "chevron-down", size: 12 } }
+                    }
+                }
+                if attachments.len() > 1 {
+                    div { class: "att-all", role: "listitem",
+                        button { class: "link", title: "{summary}",
+                            onclick: { let (m, all) = (mail.clone(), attachments.clone()); move |_| { spawn(save_all(m.0.as_ref().clone(), all.clone())); } },
+                            Icon { name: "download", size: 14 } span { {text(S::Mail_SaveAll)} } }
+                        small { "{size}" }
                     }
                 }
             }

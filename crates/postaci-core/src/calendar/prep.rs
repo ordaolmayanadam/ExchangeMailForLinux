@@ -25,10 +25,19 @@ pub struct AttendeeMark {
 }
 
 impl AttendeeMark {
-    /// `self_address` is the signed-in user's, whose row says "siz".
+    /// `self_address` is the signed-in user's, whose row says "siz". The organizer first, then by answer: accepted,
+    /// tentative, declined and, last, no answer; within one the invitation's order stays.
     pub fn from(attendees: &[Attendee], self_address: Option<&str>) -> Vec<AttendeeMark> {
-        attendees
-            .iter()
+        let mut people: Vec<&Attendee> = attendees.iter().collect();
+        people.sort_by_key(|a| match a.response {
+            ResponseType::Organizer => 0,
+            ResponseType::Accept => 1,
+            ResponseType::Tentative => 2,
+            ResponseType::Decline => 3,
+            ResponseType::NoResponseReceived | ResponseType::Unknown => 4,
+        });
+        people
+            .into_iter()
             .map(|a| {
                 let mut roles = Vec::new();
                 if a.response == ResponseType::Organizer {
@@ -63,8 +72,8 @@ pub fn attendance_pills(attendees: &[Attendee]) -> Vec<AttendancePill> {
     [
         (AttendanceKind::Accepted, count(&|r| r == ResponseType::Accept), S::Prep_Accepted),
         (AttendanceKind::Tentative, count(&|r| r == ResponseType::Tentative), S::Prep_Tentative),
-        (AttendanceKind::NoResponse, count(&is_unanswered), S::Prep_NoResponse),
         (AttendanceKind::Declined, count(&|r| r == ResponseType::Decline), S::Prep_Declined),
+        (AttendanceKind::NoResponse, count(&is_unanswered), S::Prep_NoResponse),
     ]
     .into_iter()
     .filter(|(_, n, _)| *n > 0)
@@ -72,7 +81,7 @@ pub fn attendance_pills(attendees: &[Attendee]) -> Vec<AttendancePill> {
     .collect()
 }
 
-/// "5 kabul, 1 belirsiz, 2 yanıt yok, 1 reddetti", or none without attendees.
+/// "5 kabul, 1 belirsiz, 1 reddetti, 2 yanıt yok", or none without attendees.
 pub fn attendance_text(attendees: &[Attendee]) -> Option<String> {
     let pills = attendance_pills(attendees);
     (!pills.is_empty()).then(|| pills.into_iter().map(|p| p.text).collect::<Vec<_>>().join(", "))
@@ -123,7 +132,7 @@ mod tests {
             a("Deniz", ResponseType::Unknown),
             a("Burak", ResponseType::Decline),
         ];
-        assert_eq!(attendance_text(&attendees).as_deref(), Some("2 kabul, 2 yanıt yok, 1 reddetti"));
+        assert_eq!(attendance_text(&attendees).as_deref(), Some("2 kabul, 1 reddetti, 2 yanıt yok"));
         assert_eq!(attendance_text(&[a("Can", ResponseType::Organizer)]), None);
     }
 
@@ -152,6 +161,24 @@ mod tests {
         let mut list: Vec<_> = (1..=4).map(|i| a(&format!("Ret{i}"), ResponseType::Decline)).collect();
         list.extend((1..=4).map(|i| a(&format!("Sessiz{i}"), ResponseType::NoResponseReceived)));
         assert_eq!(pending_text(&list).as_deref(), Some("Reddeden: Ret1, Ret2, Ret3, Ret4 · Yanıt yok: Sessiz1, Sessiz2 +2"));
+    }
+
+    #[test]
+    fn those_who_accepted_come_first_and_the_silent_last() {
+        let attendees = [
+            a("Mert", ResponseType::Unknown),
+            a("Burak", ResponseType::Decline),
+            a("Elif", ResponseType::Accept),
+            a("Deniz", ResponseType::NoResponseReceived),
+            a("Can", ResponseType::Organizer),
+            a("Selin", ResponseType::Tentative),
+            a("Ayşe", ResponseType::Accept),
+        ];
+        let marks = AttendeeMark::from(&attendees, None);
+        // The organizer leads; within an answer the invitation's own order stays.
+        assert_eq!(marks.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["Can", "Elif", "Ayşe", "Selin", "Burak", "Mert", "Deniz"]);
+        let kinds = attendance_pills(&attendees).iter().map(|p| p.kind).collect::<Vec<_>>();
+        assert_eq!(kinds, [AttendanceKind::Accepted, AttendanceKind::Tentative, AttendanceKind::Declined, AttendanceKind::NoResponse], "the counts too");
     }
 
     #[test]

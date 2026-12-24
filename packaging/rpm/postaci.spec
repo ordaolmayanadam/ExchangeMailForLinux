@@ -56,6 +56,12 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xm
 %{_datadir}/plasma/plasmoids/%{app_id}.Calendar/
 
 %changelog
+* Thu Dec 24 2026 ordaolmayanadam - 1.2.3-1
+- One left edge in the reading pane, the event details and the contacts;
+  attachments are a line each, with Save all after them.
+- Fainter lines between a conversation's messages; the buttons of a narrow
+  reading pane stay in reach; attendees are listed by their answer.
+
 * Wed Dec 23 2026 ordaolmayanadam - 1.2.2-1
 - In the dark theme on a light desktop, message text without a color of its own
   is light, not black; the lower corner of Buzul is blue instead of green.

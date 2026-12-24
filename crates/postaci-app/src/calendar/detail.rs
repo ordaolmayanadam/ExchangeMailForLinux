@@ -14,7 +14,7 @@ use crate::pages::Shared;
 use crate::theme::{is_dark, SystemDark};
 use dioxus::prelude::*;
 use postaci_core::calendar::entry::CalendarDetail;
-use postaci_core::calendar::prep::AttendeeMark;
+use postaci_core::calendar::prep::{AttendancePill, AttendeeMark};
 use postaci_core::calendar::view_model::CalendarViewModel;
 use postaci_core::message_html::{prepare, BodyOptions};
 use postaci_core::strings::{fmt, text, S};
@@ -131,22 +131,7 @@ pub fn DetailPane(calendar: Shared<CalendarViewModel>) -> Element {
                     if detail.has_prep_card() {
                         div { class: "cd-card",
                             if detail.has_people() {
-                                div { class: "cd-people",
-                                    div { class: "cd-people-head",
-                                        b { {text(S::Calendar_AttendeesLabel)} }
-                                        for p in pills.iter() {
-                                            span { class: "att-pill", "aria-label": "{p.text}", span { class: "att-dot {attendance_class(p.kind)}" } small { "{p.text}" } }
-                                        }
-                                    }
-                                    if detail.has_pending() { small { class: "muted", {detail.pending_text()} } }
-                                    if detail.has_attendees() {
-                                        Marks { label: text(S::Calendar_AttendeesLabel).to_owned(), marks: detail.attendee_marks() }
-                                    }
-                                    if detail.has_optional_attendees() {
-                                        small { class: "cd-optional", {text(S::Calendar_OptionalLabel)} }
-                                        Marks { label: text(S::Calendar_OptionalLabel).to_owned(), marks: detail.optional_attendee_marks() }
-                                    }
-                                }
+                                People { pills, required: detail.attendee_marks(), optional: detail.optional_attendee_marks() }
                             }
                             if detail.show_attachments_divider() { div { class: "cd-divider" } }
                             if detail.has_attachments() {
@@ -170,13 +155,36 @@ pub fn DetailPane(calendar: Shared<CalendarViewModel>) -> Element {
     }
 }
 
+/// The answers counted, then everyone by name. Who has not answered or declined is not said once more in between, as on
+/// Windows: the dots under it say it, and each name's tooltip in words.
+#[component]
+fn People(pills: Vec<AttendancePill>, required: Vec<AttendeeMark>, optional: Vec<AttendeeMark>) -> Element {
+    rsx! {
+        div { class: "cd-people",
+            div { class: "cd-people-head",
+                b { {text(S::Calendar_AttendeesLabel)} }
+                for p in pills.iter() {
+                    span { class: "att-pill", "aria-label": "{p.text}", span { class: "att-dot {attendance_class(p.kind)}" } small { "{p.text}" } }
+                }
+            }
+            if !required.is_empty() {
+                Marks { label: text(S::Calendar_AttendeesLabel).to_owned(), marks: required }
+            }
+            if !optional.is_empty() {
+                small { class: "cd-optional", {text(S::Calendar_OptionalLabel)} }
+                Marks { label: text(S::Calendar_OptionalLabel).to_owned(), marks: optional }
+            }
+        }
+    }
+}
+
 /// The attendees after a dot in the color of their answer, with a faint role ("düzenleyen", "siz").
 #[component]
 fn Marks(label: String, marks: Vec<AttendeeMark>) -> Element {
     rsx! {
         div { class: "cd-marks", role: "list", "aria-label": "{label}",
             for m in marks {
-                span { class: "cd-mark", role: "listitem", "aria-label": m.accessible_name(),
+                span { class: "cd-mark", role: "listitem", title: m.accessible_name(), "aria-label": m.accessible_name(),
                     span { class: "att-dot {attendance_class(m.kind)}" }
                     small { "{m.name}" }
                     if !m.role.is_empty() { small { class: "faint", "{m.role}" } }
@@ -212,6 +220,7 @@ fn FileRow(calendar: Shared<CalendarViewModel>, info: AttachmentInfo) -> Element
 mod tests {
     use super::*;
     use chrono::{FixedOffset, TimeZone};
+    use postaci_core::calendar::format::AttendanceKind;
     use postaci_core::message_html::BodyOptions;
     use postaci_ews::model::{CalendarEvent, CalendarEventDetail, FreeBusyStatus, ItemId, ResponseType};
 
@@ -243,6 +252,21 @@ mod tests {
             attachments: None,
         };
         CalendarDetail::new(source, false, false, None, None, None)
+    }
+
+    #[test]
+    fn who_has_not_answered_is_named_once_with_the_answer_in_the_tooltip() {
+        let mark = |name: &str, kind, answer: &str| AttendeeMark { name: name.into(), kind, answer: answer.into(), role: String::new() };
+        let props = PeopleProps {
+            pills: vec![],
+            required: vec![mark("Mert", AttendanceKind::NoResponse, "Yanıt bekleniyor"), mark("Elif", AttendanceKind::Accepted, "Kabul edildi")],
+            optional: vec![],
+        };
+        let mut dom = VirtualDom::new_with_props(People, props);
+        dom.rebuild_in_place();
+        let html = dioxus_ssr::render(&dom);
+        assert_eq!(html.matches(">Mert<").count(), 1, "{html}");
+        assert!(html.contains("title=\"Mert, Yanıt bekleniyor\""), "{html}");
     }
 
     #[test]
