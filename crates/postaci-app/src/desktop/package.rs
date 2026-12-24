@@ -64,6 +64,16 @@ mod tests {
         assert!(desktop_entry("/usr/bin/postaci").contains("\nExec=/usr/bin/postaci\n"));
     }
 
+    /// The release page shows this section (`packaging/release-notes.sh`).
+    #[test]
+    fn the_change_log_starts_with_this_version() {
+        let log = include_str!("../../../../CHANGELOG.md");
+        let newest = log.split("\n## ").nth(1).unwrap_or_default();
+        let (heading, notes) = newest.split_once('\n').unwrap_or_default();
+        assert!(heading.starts_with(&format!("{VERSION} (")), "{heading}");
+        assert!(!notes.trim().is_empty(), "what changed");
+    }
+
     #[test]
     fn the_rpms_newest_change_is_this_version() {
         let spec = include_str!("../../../../packaging/rpm/postaci.spec");
