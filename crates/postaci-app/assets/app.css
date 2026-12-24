@@ -782,3 +782,21 @@ kbd.key{font:inherit;font-size:calc(11.5px*var(--ui-scale,1));min-width:22px;tex
 .cp-note.ok{color:var(--success);background:color-mix(in srgb,var(--success) 12%,transparent)}
 .cp-note.warn{color:var(--warning-text);background:var(--warning-background)}
 .cs-buttons{display:flex;gap:8px;margin-top:4px}
+
+/* komut paleti (Ctrl+K): sayfanın üstünde, üstten sekizde birde */
+.palette-scrim{position:fixed;inset:0;z-index:90;display:flex;justify-content:center;align-items:flex-start;padding:12vh 24px 24px;background:color-mix(in srgb,var(--text) 18%,transparent)}
+.win[data-m=dark] .palette-scrim{background:color-mix(in srgb,var(--bg-base) 55%,transparent)}
+.win[data-m=dark] .palette{box-shadow:0 24px 64px -16px var(--bg-base)}
+.palette{width:640px;max-width:100%;max-height:min(560px,76vh);display:flex;flex-direction:column;overflow:hidden;border-radius:var(--pr);background:var(--panel-solid);border:1px solid var(--panel-edge);box-shadow:0 24px 64px -24px color-mix(in srgb,var(--text) 45%,transparent)}
+.palette-box{flex:none;display:flex;align-items:center;gap:12px;height:52px;padding:0 18px;border-bottom:1px solid var(--line);color:var(--icon)}
+.palette-box input{flex:1;min-width:0;height:100%;border:0;background:none;color:var(--text);font:inherit;font-size:calc(16px*var(--ui-scale,1));outline:none}
+.palette-box input::placeholder{color:var(--muted)}
+.palette-list{flex:1;min-height:0;overflow:auto;padding:6px 8px 8px}
+.palette-head{padding:8px 10px 4px;font-size:calc(12px*var(--ui-scale,1));font-weight:600;color:var(--muted)}
+.palette-item{display:flex;align-items:center;gap:12px;min-height:36px;padding:4px 10px;border-radius:var(--ir);cursor:pointer;color:var(--text);scroll-margin:32px 0 8px}
+.palette-item.on{background:var(--accent-soft)}
+.palette-item .ic{color:var(--icon);flex:none}
+.palette-title{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:calc(14px*var(--ui-scale,1))}
+.palette-title mark{background:none;color:inherit;font-weight:700}
+.palette-detail{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:calc(12.5px*var(--ui-scale,1));color:var(--muted)}
+.palette-item .keys{flex:none}

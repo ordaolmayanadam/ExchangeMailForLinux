@@ -4,7 +4,7 @@ Postacı Takvimi, KDE Plasma 6'nın paneline eklenen bir araçtır: saat ve tari
 
 ## Kurmak ve açmak
 
-1. RPM ve deb aracı kendileri kurar. AppImage kullananlar sürüm sayfasındaki `Postaci-Takvim-<sürüm>.plasmoid` dosyasını kurar: `kpackagetool6 -t Plasma/Applet -i Postaci-Takvim-1.2.4.plasmoid` (yenilerken `-i` yerine `-u`).
+1. RPM ve deb aracı kendileri kurar. AppImage kullananlar sürüm sayfasındaki `Postaci-Takvim-<sürüm>.plasmoid` dosyasını kurar: `kpackagetool6 -t Plasma/Applet -i Postaci-Takvim-1.3.0.plasmoid` (yenilerken `-i` yerine `-u`).
 2. Paneldeki saate sağ tıklayıp Alternatifleri Göster'den Postacı Takvimi seçilir ya da panele Araç Ekle ile konur.
 3. Etkinlikler için Postacı'da Ayarlar › Takvim › **Panelde göster** açılır. Kapalı gelir; oturum kapatılınca ya da başka hesapla girilince yeniden kapanır.
 

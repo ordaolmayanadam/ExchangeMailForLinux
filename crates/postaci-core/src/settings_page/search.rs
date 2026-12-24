@@ -151,13 +151,22 @@ fn index(linux: LinuxCards, account: (&str, &str)) -> Vec<Indexed> {
 
 /// The settings the query finds, at most [`MAX_RESULTS`], with the searched words marked.
 pub fn search(query: &str, linux: LinuxCards, account: (&str, &str)) -> Vec<SearchResult> {
-    index(linux, account)
+    find_in(index(linux, account), query, MAX_RESULTS)
+}
+
+/// All of them without the rows of the shortcut list, for the command palette, which has the commands themselves.
+pub fn search_cards(query: &str, linux: LinuxCards, account: (&str, &str)) -> Vec<SearchResult> {
+    find_in(index(linux, account).into_iter().filter(|e| e.result.shortcut.is_none()).collect(), query, usize::MAX)
+}
+
+fn find_in(entries: Vec<Indexed>, query: &str, at_most: usize) -> Vec<SearchResult> {
+    entries
         .into_iter()
         .filter(|e| {
             let keys = e.result.keys.join("+");
             matches(query, &[Some(&e.result.header), e.description.as_deref(), Some(&keys)])
         })
-        .take(MAX_RESULTS)
+        .take(at_most)
         .map(|mut e| {
             e.result.marks = match_ranges(query, &e.result.header);
             e.result

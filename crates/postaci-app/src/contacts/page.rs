@@ -28,12 +28,25 @@ pub enum ContactDialogFor {
     Edit(Box<ContactInfo>),
 }
 
+/// Asked for from outside the page (the command palette): the page opens its dialog on a new contact.
+#[derive(Clone, Copy)]
+pub struct NewContactAsked(pub Signal<bool>);
+
 #[component]
 pub fn ContactsPage(contacts: Shared<ContactsViewModel>, photos: Option<Shared<DirectoryPhotos>>, actions: CardActions) -> Element {
     let state = use_model(contacts.state());
     let prefs = use_model(&contacts.session().preferences);
     let mut focus = use_signal(|| Focus::Other);
     let mut dialog = use_signal(|| Option::<ContactDialogFor>::None);
+    let asked = try_use_context::<NewContactAsked>();
+    use_effect(move || {
+        if let Some(NewContactAsked(mut asked)) = asked
+            && asked()
+        {
+            asked.set(false);
+            dialog.set(Some(ContactDialogFor::New));
+        }
+    });
     use_hook(|| {
         let opened = contacts.clone();
         spawn(async move { opened.initialize().await });

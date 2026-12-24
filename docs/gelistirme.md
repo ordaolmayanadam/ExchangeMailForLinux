@@ -706,3 +706,13 @@ Kullanıcının geri bildirimiyle (`docs/kararlar.md`, "1.2.3 sonrası"). Dosya 
 | Dolphin'den sürüklenen dosya yazma penceresinin her yerine bırakılabiliyor (metnin üstü, alt çubuk) ve ekleniyor | kullanıcı derlemeyi denedi, sorun bildirmedi |
 | Fare pencerede beklerken bırakma alanı kalıyor, pencereden çıkınca kapanıyor | kullanıcı derlemeyi denedi, sorun bildirmedi |
 | Uygulama kapatılıp açılınca pencere bırakıldığı boyutta | kullanıcı derlemeyi denedi, sorun bildirmedi |
+
+## Komut paleti (1.3.0)
+
+Ctrl+K ya da soldaki çubuktaki büyüteç (`docs/kararlar.md`, "1.2.4 sonrası"). `palette_probe` paleti gerçek WebKitGTK'da, demo posta kutusuyla sürer: açmak (satırdan, ileti metninden, odak boştayken), kapatmak, klasör, taşıma, arama, ayar, sayfa, yeni etkinlik ve kişi, rehber.
+
+| Gerçek pencerede, 1.3.0 | Sonuç |
+|---|---|
+| Ctrl+K ileti metnine tıkladıktan sonra da paleti açıyor | bekliyor |
+| "taşı" ve klasörün birkaç harfiyle seçili ileti taşınıyor, Geri al geliyor | bekliyor |
+| Rehberden bir ad yazınca kişi çıkıyor, Enter yeni posta açıyor | bekliyor |

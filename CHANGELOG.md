@@ -2,6 +2,18 @@
 
 Her sürümde kullanıcının göreceği değişiklikler, en yenisi üstte. Sürüm sayfasındaki notlar buradan gelir (`packaging/release-notes.sh`).
 
+## 1.3.0 (2026-12-24)
+
+### Yeni
+
+- **Komut paleti (Ctrl+K):** birkaç harfle istediğiniz işe gidin. Türkçe harfleri yazmanız gerekmez ("gonderilmis" de bulur).
+  - **Komutlar:** yeni posta, etkinlik ya da kişi; açık iletiyi yanıtlamak, iletmek, silmek, yazdırmak.
+  - **Klasörler:** adını yazıp açın ya da "taşı fatura" gibi yazıp seçili iletiyi oraya taşıyın.
+  - **Kişiler:** rehberden bir ad ya da bir adres yazıp yeni posta başlatın.
+  - **Ayarlar:** ayarın adını yazın, kartı açılsın.
+  - Son satır yazdığınızı iletilerde arar.
+- Palet, soldaki çubukta Ayarlar'ın üstündeki büyüteçten de açılır.
+
 ## 1.2.4 (2026-12-24)
 
 ### Yeni

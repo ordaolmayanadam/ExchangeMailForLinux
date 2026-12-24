@@ -13,6 +13,7 @@ pub mod font;
 pub mod font_list;
 pub mod icons;
 pub mod pages;
+pub mod palette;
 pub mod restart;
 pub mod session;
 pub mod settings;

@@ -76,4 +76,12 @@
   <data name="Common_LinuxCopied" xml:space="preserve"><value>Copied</value></data>
   <data name="Settings_PrivacyNote" xml:space="preserve"><value>Postacı sends data only to the configured Exchange server and collects no telemetry. If you allow it in the Calendar settings, agents on this computer can read your calendar; they send what they read to the AI service they use.</value></data>
   <data name="Folder_LinuxEmptyMoves" xml:space="preserve"><value>Its messages move to Deleted Items; you can get them back from there. Its subfolders stay as they are.</value></data>
+  <data name="Palette_LinuxTitle" xml:space="preserve"><value>Command palette</value></data>
+  <data name="Palette_LinuxPlaceholder" xml:space="preserve"><value>Type a command, folder, person or setting</value></data>
+  <data name="Palette_LinuxCommands" xml:space="preserve"><value>Commands</value></data>
+  <data name="Palette_LinuxFolders" xml:space="preserve"><value>Folders</value></data>
+  <data name="Palette_LinuxPeople" xml:space="preserve"><value>Write to</value></data>
+  <data name="Palette_LinuxGoToSettings" xml:space="preserve"><value>Go to Settings</value></data>
+  <data name="Palette_LinuxGoToToday" xml:space="preserve"><value>Go to today in the calendar</value></data>
+  <data name="Palette_LinuxSearchMail" xml:space="preserve"><value>Search messages: {0}</value></data>
 </root>

@@ -164,6 +164,37 @@ pub fn own_frame() -> bool {
     false
 }
 
+/// Ctrl+K pressed where the page hears no key: in the open message's text (a sandboxed frame without scripts) or with
+/// the focus on nothing. Handed to the shell as if pressed there; not under a dialog.
+const PALETTE_KEY_JS: &str = "(() => { const a = document.activeElement;
+  if (a && a !== document.body && a.tagName !== 'IFRAME') return;
+  if (document.querySelector('.scrim')) return;
+  document.querySelector('.shell')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true, bubbles: true, cancelable: true })); })();";
+
+/// Ctrl+K opens the command palette wherever the keyboard is in the window: GTK's window sees the key before the web
+/// view does. The key goes on to the page, which answers it itself when it hears it.
+pub fn palette_key_from_anywhere() {
+    #[cfg(target_os = "linux")]
+    {
+        use dioxus::desktop::tao::platform::unix::WindowExtUnix;
+        use gtk::gdk::ModifierType;
+        use gtk::prelude::WidgetExt;
+        let desktop = dioxus::desktop::window();
+        let gtk_window = desktop.window.gtk_window().clone();
+        let page = std::rc::Rc::downgrade(&desktop);
+        gtk_window.connect_key_press_event(move |_, key| {
+            let held = key.state() & (ModifierType::CONTROL_MASK | ModifierType::SHIFT_MASK | ModifierType::MOD1_MASK | ModifierType::SUPER_MASK);
+            if held == ModifierType::CONTROL_MASK
+                && matches!(key.keyval().to_unicode(), Some('k' | 'K'))
+                && let Some(page) = page.upgrade()
+            {
+                let _ = page.webview.evaluate_script(PALETTE_KEY_JS);
+            }
+            gtk::glib::Propagation::Proceed
+        });
+    }
+}
+
 /// The main window as it is made. Always hidden: Dioxus then applies the page's changes at once rather than on the
 /// next animation frame, which a hidden window never gets (WebKit stops them), so a window hidden later (closed to
 /// the tray) would hold up every task of the app, the tray's click among them. The app shows it once its page is

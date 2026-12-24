@@ -7,12 +7,13 @@ use crate::bind::use_model;
 use crate::calendar::appointment::{Editor, EditorLayer, EditorRequest};
 use crate::calendar::CalendarPage;
 use crate::contacts::card::{CardActions, CardHost, CardLayer};
-use crate::contacts::page::ContactsPage;
+use crate::contacts::page::{ContactsPage, NewContactAsked};
 use crate::icons::{svg, Icon};
 use crate::mail::MailPage;
 use crate::notices::NoticeSession;
 use crate::pages::login::LoginPage;
 use crate::pages::Shared;
+use crate::palette::{self, Palette};
 use crate::session::{first_screen, login_after_refusal, FirstScreen};
 use crate::shortcuts::{self, Command, KeyPress, Page, Pane};
 use crate::theme::{use_system_dark, LiveTheme, SystemDark};
@@ -35,12 +36,13 @@ use postaci_core::model::Model;
 use postaci_core::notifications::center::{Activation, NoticeCommand};
 use postaci_core::preferences::UserPreferences;
 use postaci_core::session::MailSession;
+use postaci_core::palette::Action;
 use postaci_core::paths::color_sets_dir;
 use postaci_core::settings::PreferenceSaver;
 use postaci_core::settings_page::layout::Section;
 use postaci_core::settings_view::{SettingsNotice, SettingsViewModel};
 use postaci_core::theme::editor::ColorSetEditor;
-use crate::settings::{SettingsPage, SettingsUi};
+use crate::settings::{linux_cards, SettingsPage, SettingsUi};
 use postaci_core::theme::library::ColorSetLibrary;
 use postaci_core::strings::{fmt, text, S};
 use postaci_ews::model::MailboxAddress;
@@ -109,6 +111,7 @@ pub fn App() -> Element {
     let maximized = crate::titlebar::use_maximized();
     // The app's own frame, before the window is first shown (below).
     use_hook(|| if own_title_bar { crate::window::own_frame(); });
+    use_hook(crate::window::palette_key_from_anywhere);
     use_hook(|| crate::window::fit_to_screen(&startup.preferences));
     crate::window::use_remembered_size(startup.live.clone());
     let mut screen = use_signal(|| match first_screen(&startup.args) {
@@ -343,11 +346,14 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
     });
     let colors = use_hook(|| Shared(Arc::new(ColorSetEditor::new(session.color_sets.clone(), session.preferences.clone()))));
     // The settings page keeps its section and open cards while another page is shown.
-    use_context_provider(|| SettingsUi::starting_at(Section::Mail));
+    let settings_ui = use_context_provider(|| SettingsUi::starting_at(Section::Mail));
     let mut page = use_signal(|| Page::Mail);
     let nav_open = use_signal(|| false);
     // Names on every page open their card here, over the page; its buttons write, send files or set up a meeting.
-    use_context_provider(|| CardHost(Signal::new(None)));
+    let cards = use_context_provider(|| CardHost(Signal::new(None)));
+    // The command palette, and what it asks of the contacts page.
+    let mut palette_open = use_signal(|| false);
+    let new_contact = use_context_provider(|| NewContactAsked(Signal::new(false)));
     let photos = use_hook(|| Shared(Arc::new(session.photos.clone())));
     // The event dialog: the calendar's grid and details open it, and a card's "Toplantı ayarla" on any page.
     let editor = use_context_provider(|| Editor(Signal::new(Option::<EditorRequest>::None)));
@@ -605,11 +611,27 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
             Command::NextPane | Command::PreviousPane => {
                 spawn(move_focus(command == Command::NextPane));
             }
+            // Not over a dialog or a card.
+            Command::Palette => {
+                if editor.0.peek().is_none() && cards.0.peek().is_none() {
+                    palette_open.set(true);
+                }
+            }
         }
     };
+    let carry_out = {
+        let (mail, calendar) = (mail.clone(), calendar.clone());
+        move |action: Action| {
+            palette_open.set(false);
+            // First: what the action opens (a dialog, a page) then takes the focus from there.
+            palette::give_focus_back();
+            carry_out(action, &mail, &calendar, Rooms { page, editor, settings: settings_ui, new_contact });
+        }
+    };
+    let account = (settings.account_email(), settings.account_description());
     rsx! {
         div { class: "shell", onkeydown: on_key,
-            Rail { page, nav_open }
+            Rail { page, nav_open, on_palette: move |_| palette_open.set(true) }
             div { class: "page-area",
                 if let Some(banner) = reply_state.banner_text() {
                     div { class: "bar warning", role: "status",
@@ -632,6 +654,88 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
             }
             EditorLayer { calendar: calendar.clone() }
             CardLayer { session: session.clone(), photos: Some(photos.clone()), actions: Some(actions) }
+            if palette_open() {
+                Palette { mail: mail.clone(), page: page(), linux: linux_cards(&settings), account, on_pick: carry_out,
+                    on_close: move |_| {
+                        palette_open.set(false);
+                        palette::give_focus_back();
+                    } }
+            }
+        }
+    }
+}
+
+/// The parts of the shell a palette's line can open.
+#[derive(Clone, Copy)]
+struct Rooms {
+    page: Signal<Page>,
+    editor: Editor,
+    settings: SettingsUi,
+    new_contact: NewContactAsked,
+}
+
+/// Does what a line of the command palette says.
+fn carry_out(action: Action, mail: &Shared<MainViewModel>, calendar: &Shared<CalendarViewModel>, rooms: Rooms) {
+    use crate::mail::{open_compose, print_open, ComposeKind};
+    let Rooms { mut page, editor, settings, new_contact } = rooms;
+    let m = mail.0.as_ref().clone();
+    let mut show = move |to: Page| {
+        if *page.peek() != to {
+            page.set(to);
+            palette::focus_when_there(".rail-item[aria-current=page]");
+        }
+    };
+    match action {
+        Action::NewMail => open_compose(mail, ComposeKind::New),
+        Action::Reply => open_compose(mail, ComposeKind::Reply),
+        Action::ReplyAll => open_compose(mail, ComposeKind::ReplyAll),
+        Action::Forward => open_compose(mail, ComposeKind::Forward),
+        Action::WriteTo(person) => crate::compose::window::open(mail.new_mail_to(&person, Vec::new())),
+        Action::Print => print_open(mail),
+        Action::Delete => {
+            spawn(async move { m.delete().await });
+        }
+        Action::MarkRead => {
+            spawn(async move { m.mark_read().await });
+        }
+        Action::MarkUnread => {
+            spawn(async move { m.mark_unread().await });
+        }
+        Action::MoveTo(folder) => {
+            spawn(async move { m.move_to(&folder).await });
+        }
+        Action::SendReceive => {
+            spawn(async move { m.send_receive().await });
+        }
+        Action::OpenFolder(folder) => {
+            page.set(Page::Mail);
+            m.select_folder(&folder);
+            // As after a click on it: the arrows go on from there.
+            palette::focus_when_there(&format!("[id={}]", crate::mail::js_string(&format!("folder-{folder}"))));
+        }
+        Action::SearchMail(words) => {
+            page.set(Page::Mail);
+            palette::focus_when_there("#mail-search");
+            spawn(async move { m.search(&words).await });
+        }
+        Action::NewEvent => editor.open_new(calendar),
+        Action::NewContact => {
+            page.set(Page::Contacts);
+            let NewContactAsked(mut asked) = new_contact;
+            asked.set(true);
+        }
+        Action::GoTo(place) => show(palette::page_of(place)),
+        Action::GoToToday => {
+            show(Page::Calendar);
+            let calendar = calendar.clone();
+            spawn(async move {
+                calendar.initialize().await;
+                calendar.go_to_today().await;
+            });
+        }
+        Action::Setting(result) => {
+            page.set(Page::Settings);
+            crate::settings::search::open(settings, &result);
         }
     }
 }
@@ -706,9 +810,9 @@ async fn show_from_panel(show: crate::desktop::calendar_dbus::Show, calendar: &S
     }
 }
 
-/// The rail at the window's left: the menu button, the pages and, at the bottom, Settings.
+/// The rail at the window's left: the menu button, the pages and, at the bottom, the command palette and Settings.
 #[component]
-pub fn Rail(page: Signal<Page>, nav_open: Signal<bool>) -> Element {
+pub fn Rail(page: Signal<Page>, nav_open: Signal<bool>, #[props(default)] on_palette: EventHandler<()>) -> Element {
     let rail_class = if nav_open() { "rail open" } else { "rail" };
     let item = move |p: Page| if page() == p { "rail-item on" } else { "rail-item" };
     let current = move |p: Page| if page() == p { "page" } else { "false" };
@@ -722,6 +826,9 @@ pub fn Rail(page: Signal<Page>, nav_open: Signal<bool>) -> Element {
                     Icon { name: icon, size: 18 } span { class: "rail-label", {text(label)} } }
             }
             div { class: "grow" }
+            button { class: "rail-item", title: "{text(S::Palette_LinuxTitle)} (Ctrl+K)", "aria-label": text(S::Palette_LinuxTitle),
+                "aria-keyshortcuts": "Control+K", "aria-haspopup": "dialog", onclick: move |_| on_palette.call(()),
+                Icon { name: "search", size: 18 } span { class: "rail-label", {text(S::Palette_LinuxTitle)} } }
             button { class: item(Page::Settings), title: text(S::Nav_Settings), "aria-current": current(Page::Settings),
                 onclick: move |_| page.set(Page::Settings),
                 Icon { name: "settings", size: 18 } span { class: "rail-label", {text(S::Nav_Settings)} } }

@@ -56,6 +56,19 @@ impl FolderViewModel {
     }
 }
 
+/// A folder's icon (C# `FolderViewModel.Glyph`).
+pub fn folder_icon(kind: WellKnownFolder) -> &'static str {
+    match kind {
+        WellKnownFolder::Inbox => "inbox",
+        WellKnownFolder::Drafts => "draft",
+        WellKnownFolder::SentItems => "send",
+        WellKnownFolder::DeletedItems => "trash",
+        WellKnownFolder::JunkEmail => "triangle-alert",
+        WellKnownFolder::Outbox => "outbox",
+        WellKnownFolder::None => "folder",
+    }
+}
+
 /// How a folder is emptied: Deleted Items, Junk Email and what is under them for good, the others into Deleted Items.
 /// None where it is not offered: the inbox, and what is still to be sent.
 pub fn emptying(folders: &[FolderViewModel], id: &str) -> Option<DeleteMode> {

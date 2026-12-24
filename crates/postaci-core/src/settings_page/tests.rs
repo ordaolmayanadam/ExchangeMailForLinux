@@ -224,11 +224,11 @@ fn no_more_than_twelve_results() {
 }
 
 #[test]
-fn the_shortcut_list_is_the_windows_one() {
+fn the_shortcut_list_is_the_windows_one_and_the_palette() {
     let groups = shortcuts();
     let titles: Vec<&str> = groups.iter().map(|g| text(g.title)).collect();
     assert_eq!(titles, [text(S::Shortcuts_GroupNavigation), text(S::Nav_Mail), text(S::Shortcuts_GroupCompose), text(S::Nav_Calendar), text(S::Nav_Settings)]);
-    assert_eq!(groups.iter().map(|g| g.items.len()).collect::<Vec<_>>(), [6, 15, 1, 1, 1]);
+    assert_eq!(groups.iter().map(|g| g.items.len()).collect::<Vec<_>>(), [7, 15, 1, 1, 1]);
     let delete = &groups[1].items[4];
     assert_eq!(delete.action, S::Common_Delete);
     assert_eq!(delete.alternatives, vec![vec!["Ctrl", "D"], vec!["Delete"]]);
