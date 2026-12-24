@@ -28,6 +28,11 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.2.4" date="2026-12-24">
+      <description>
+        <p>Files can be dropped anywhere in the window for writing, and the attachment area is always there. The window opens as large as it was left. A recipient's name is in the middle of its pill.</p>
+      </description>
+    </release>
     <release version="1.2.3" date="2026-12-24">
       <description>
         <p>The reading pane, the event details and the contacts keep one left edge. Attachments are a line each, with Save all after them. The lines between a conversation's messages are fainter. The buttons of a narrow reading pane stay in reach. Attendees are listed by their answer.</p>

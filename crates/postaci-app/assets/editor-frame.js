@@ -85,18 +85,34 @@ document.addEventListener("DOMContentLoaded", () => {
     reader.readAsDataURL(file);
   });
 
-  // Files dragged over the text: the page shows its drop area, where they are attached. Never into the text itself.
-  const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
+  // Files dragged over the text: the page (compose-drop.js) shows its drop area and attaches them. Never into the text
+  // itself. These messages have no `kind`: they are not for the bridge. `hasFiles` is as in compose-drop.js.
+  const hasFiles = (e) => {
+    const types = Array.from((e.dataTransfer && e.dataTransfer.types) || []);
+    return types.includes("Files") || (types.includes("text/uri-list") && !types.includes("text/html"));
+  };
+  let dragOver = null;
   document.addEventListener("dragenter", (e) => {
-    if (hasFiles(e)) {
-      e.preventDefault();
-      post({ kind: "drag_files" });
-    }
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragOver = e.target;
+    post({ drag: "over" });
   });
-  document.addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
+  document.addEventListener("dragover", (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+  });
+  document.addEventListener("dragleave", (e) => {
+    if (e.target !== dragOver) return;
+    dragOver = null;
+    post({ drag: "left" });
+  });
   document.addEventListener("drop", (e) => {
     if (hasFiles(e)) {
       e.preventDefault();
+      dragOver = null;
+      post({ drag: "drop" });
       return;
     }
     // Dropped HTML goes in cleaned, where it was dropped.

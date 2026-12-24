@@ -11,6 +11,7 @@ use crate::icons::Icon;
 use crate::mail::attachments::FileIcon;
 use crate::mail::ConfirmDialog;
 use crate::pages::Shared;
+use dioxus::html::HasFileData;
 use dioxus::prelude::*;
 use postaci_core::compose::reminder::AttachmentChoice;
 use postaci_core::compose::view_model::{AskAttachmentFn, BodyReaderFn, ComposeEvent, ComposeViewModel};
@@ -27,9 +28,9 @@ use tokio::sync::{mpsc, oneshot};
 /// How long the editor has to load before the window says it could not.
 const EDITOR_LOAD_WAIT: Duration = Duration::from_secs(15);
 
-/// A drag sends dragover every few dozen milliseconds while over the window; this long without one, it has left, been
-/// dropped elsewhere or ended.
-const DRAG_QUIET: Duration = Duration::from_millis(300);
+/// Watches for files dragged over the window: sends whether to show the drop area, and gives a drop anywhere in the
+/// window to `#compose-drop`.
+pub const DROP_JS: &str = include_str!("../../assets/compose-drop.js");
 
 /// A question the view model asks while sending.
 enum Question {
@@ -119,20 +120,14 @@ pub fn ComposeView(compose: Shared<ComposeViewModel>, handle: EditorHandle, save
     let on_pill_open = card_host.map(|host| EventHandler::new(move |(person, anchor): (MailboxAddress, String)| host.open(person, anchor, false)));
     let mut question = use_signal(|| Option::<Question>::None);
     let mut dragging = use_signal(|| false);
-    // The drop area shows while drags pass over the window and goes once they stop: no dragleave can be trusted to
-    // come (leaving the window, a text drag ending in the subject).
-    let mut drags = use_signal(|| 0u64);
-    let mut drag_over = move || {
-        dragging.set(true);
-        let seen = *drags.peek() + 1;
-        drags.set(seen);
+    use_hook(move || {
+        let mut drags = document::eval(DROP_JS);
         spawn(async move {
-            tokio::time::sleep(DRAG_QUIET).await;
-            if *drags.peek() == seen {
-                dragging.set(false);
+            while let Ok(over) = drags.recv::<bool>().await {
+                dragging.set(over);
             }
         });
-    };
+    });
     let mut ready = use_signal(|| false);
     let mut editor_failed = use_signal(|| false);
 
@@ -211,7 +206,6 @@ pub fn ComposeView(compose: Shared<ComposeViewModel>, handle: EditorHandle, save
             }
             EditorEvent::Key { key, ctrl: true, .. } if key == "Enter" => send(&c),
             EditorEvent::Key { key, ctrl: true, .. } if key.eq_ignore_ascii_case("s") => save(&c),
-            EditorEvent::DragFiles => drag_over(),
             _ => {}
         }
     };
@@ -269,10 +263,22 @@ pub fn ComposeView(compose: Shared<ComposeViewModel>, handle: EditorHandle, save
 
     rsx! {
         div { class: "compose", onkeydown: on_key,
-            ondragover: move |e| {
-                e.prevent_default();
-                drag_over();
-            },
+            // Where DROP_JS hands over files dropped anywhere in the window; never seen, and never a drop's own target.
+            div { id: "compose-drop", hidden: true,
+                ondrop: move |e| {
+                    // The paths the desktop gave Dioxus: the page's own list (`data_transfer().files()`) is empty in
+                    // WebKitGTK. A link that is not a file's has no path from the root.
+                    let paths: Vec<PathBuf> = e.files().iter().map(|f| f.path()).filter(|p| p.is_absolute()).collect();
+                    let compose = c_drop.clone();
+                    spawn(async move { attach(&compose, paths).await });
+                }
+            }
+            if dragging() {
+                div { class: "drop-overlay",
+                    Icon { name: "paperclip", size: 24 }
+                    span { {text(S::Compose_DropToAttach)} }
+                }
+            }
             div { class: "compose-bar",
                 // As C#'s CanSubmit: not while the original loads or a save or send is on its way.
                 button { class: "btn accent", title: "{text(S::Compose_Send)} (Ctrl+Enter)", disabled: state.is_busy, onclick: move |_| send(&c_send),
@@ -352,24 +358,6 @@ pub fn ComposeView(compose: Shared<ComposeViewModel>, handle: EditorHandle, save
             div { class: "compose-body",
                 div { class: "editor-wrap",
                     Editor { handle: handle.clone(), host: EditorHost::compose(compose.clone()), on_event: on_editor }
-                    // Where to drop files, over the editor (the attachment area shows only once there are some).
-                    if dragging() {
-                        div { class: "drop-overlay",
-                            ondragover: move |e| {
-                                e.prevent_default();
-                                drag_over();
-                            },
-                            ondrop: move |e| {
-                                e.prevent_default();
-                                dragging.set(false);
-                                let paths: Vec<PathBuf> = e.data_transfer().files().iter().map(|f| f.path()).collect();
-                                let compose = c_drop.clone();
-                                spawn(async move { attach(&compose, paths).await });
-                            },
-                            Icon { name: "paperclip", size: 24 }
-                            span { {text(S::Compose_DropToAttach)} }
-                        }
-                    }
                 }
                 if state.is_response {
                     div { class: "original-line",
@@ -378,22 +366,23 @@ pub fn ComposeView(compose: Shared<ComposeViewModel>, handle: EditorHandle, save
                     }
                 }
             }
-            if state.shows_attachment_area() {
-                div { class: "compose-atts",
-                    div { class: "compose-atts-head",
-                        Icon { name: "paperclip", size: 14 }
-                        span { class: "grow", "{state.attachments_header()}" }
-                        if state.can_add_original_attachments() {
-                            button { class: "link",
-                                onclick: move |_| {
-                                    let compose = c_orig.clone();
-                                    spawn(async move { compose.0.add_original_attachments().await });
-                                },
-                                "{state.add_original_attachments_text()}"
-                            }
+            // Always there, also without a file: it says where files go (on Windows it comes with the first one).
+            div { class: "compose-atts",
+                div { class: "compose-atts-head",
+                    Icon { name: "paperclip", size: 14 }
+                    span { "{state.attachments_header()}" }
+                    span { class: "muted compose-atts-hint", {text(S::Compose_DropHere)} }
+                    if state.can_add_original_attachments() {
+                        button { class: "link",
+                            onclick: move |_| {
+                                let compose = c_orig.clone();
+                                spawn(async move { compose.0.add_original_attachments().await });
+                            },
+                            "{state.add_original_attachments_text()}"
                         }
-                        span { class: "muted", {text(S::Compose_DropHere)} }
                     }
+                }
+                if state.has_any_attachments() {
                     div { class: "catt-list",
                         for a in state.existing_attachments.iter().cloned() {
                             div { key: "{a.id}", class: "catt", title: "{a.name}",

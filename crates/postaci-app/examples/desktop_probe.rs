@@ -173,10 +173,11 @@ fn main() {
     preferences.theme = AppTheme::Light;
     postaci_app::session::apply_locale(&preferences.language);
     let tray = postaci_app::tray::host_available();
+    let window = postaci_app::window::main_window(&preferences);
     Startup::set(Startup::new(args, preferences, postaci_app::window::button_layout()).with_tray_host(tray));
     let config = postaci_app::window::web_config()
         // The app's own window, as `main` makes it (hidden until the app shows it).
-        .with_window(postaci_app::window::main_window(false).with_title("desktop probe"))
+        .with_window(window.with_title("desktop probe"))
         .with_menu(None)
         .with_custom_head(format!("<style>{}{}</style>", postaci_app::font::font_face_css(), postaci_app::APP_CSS))
         .with_asynchronous_custom_protocol("postaci", |_id, request, responder| protocol::handle(request, responder))
@@ -508,6 +509,17 @@ async fn run() -> bool {
     dioxus::desktop::window().set_maximized(false);
     let round_again = wait_js(&format!("{radius} === '8px';"), Duration::from_secs(5)).await;
     all &= report("the_window_corners_are_round_unless_maximized", round && square && round_again, &format!("{round} {square} {round_again}"));
+
+    // The window's size is kept for the next start, in the file too.
+    let kept = || postaci_app::session::settings_store(&Startup::get().args).load_preferences();
+    dioxus::desktop::window().set_inner_size(dioxus::desktop::LogicalSize::new(1210.0, 770.0));
+    let sized = wait_for(Duration::from_secs(5), || (kept().window_width, kept().window_height) == (1210, 770)).await;
+    all &= report("the_window_size_is_kept", sized, &format!("{} x {}", kept().window_width, kept().window_height));
+    dioxus::desktop::window().set_maximized(true);
+    let maximized = wait_for(Duration::from_secs(5), || kept().window_maximized && kept().window_width == 1210).await;
+    dioxus::desktop::window().set_maximized(false);
+    let normal = wait_for(Duration::from_secs(5), || !kept().window_maximized && kept().window_width == 1210).await;
+    all &= report("a_maximized_window_keeps_the_size_it_goes_back_to", maximized && normal, &format!("{maximized} {normal}"));
 
     // Closing the window hides it in the tray, the first time with a notice.
     let before = sent_count();

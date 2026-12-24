@@ -79,12 +79,12 @@ fn main() {
         _ => {}
     }
     postaci_app::session::apply_locale(&preferences.language);
-    let system_title_bar = preferences.system_title_bar;
+    let main_window = window::main_window(&preferences);
     let tray_host = postaci_app::tray::host_available();
     Startup::set(Startup::new(args, preferences, window::button_layout()).with_tray_host(tray_host));
     let config = window::web_config()
         // Made hidden; the app shows it once its page is drawn, unless it starts in the tray.
-        .with_window(window::main_window(system_title_bar))
+        .with_window(main_window)
         .with_menu(None)
         .with_disable_context_menu(true)
         .with_custom_head(format!("<style>{}{APP_CSS}</style>", postaci_app::font::font_face_css()))

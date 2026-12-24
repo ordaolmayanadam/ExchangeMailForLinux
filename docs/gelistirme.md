@@ -696,3 +696,13 @@ Kullanıcının geri bildirimiyle bütün sayfalar demo verisiyle çizilip gözd
 | Eke tıklayınca açılıyor, ▾ ve sağ tık menüsü yerinde; "Tümünü kaydet" bütün ekleri kaydediyor | bekliyor |
 | Okuma bölmesi daraltılınca yanıt düğmeleri simgeye iniyor, sağdakiler görünüyor | bekliyor |
 | Çok katılımcılı bir toplantıda sıra: düzenleyen, kabul, belirsiz, ret, yanıtsız | bekliyor |
+
+## Yazma penceresi ve pencere boyutu (1.2.4)
+
+Kullanıcının geri bildirimiyle (`docs/kararlar.md`, "1.2.3 sonrası"). Dosya sürükleme başsız KWin'de gerçek fare hareketiyle denendi (`compose_probe -- drop`); pencere boyutu uygulama iki kez açılarak.
+
+| Gerçek pencerede, 1.2.4 | Sonuç |
+|---|---|
+| Dolphin'den sürüklenen dosya yazma penceresinin her yerine bırakılabiliyor (metnin üstü, alt çubuk) ve ekleniyor | kullanıcı derlemeyi denedi, sorun bildirmedi |
+| Fare pencerede beklerken bırakma alanı kalıyor, pencereden çıkınca kapanıyor | kullanıcı derlemeyi denedi, sorun bildirmedi |
+| Uygulama kapatılıp açılınca pencere bırakıldığı boyutta | kullanıcı derlemeyi denedi, sorun bildirmedi |
