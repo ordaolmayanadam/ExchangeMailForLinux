@@ -1,6 +1,8 @@
 //! Where the window buttons go: the desktop's own order (GNOME's `button-layout`, which KDE's GTK settings write too),
 //! so the app's title bar matches the other windows.
 
+use postaci_core::preferences::UserPreferences;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WindowButton {
     Minimize,
@@ -166,14 +168,128 @@ pub fn own_frame() -> bool {
 /// next animation frame, which a hidden window never gets (WebKit stops them), so a window hidden later (closed to
 /// the tray) would hold up every task of the app, the tray's click among them. The app shows it once its page is
 /// drawn ([`start_visibility`]).
-pub fn main_window(system_title_bar: bool) -> dioxus::desktop::WindowBuilder {
+///
+/// As large as it was left, and maximized when it was.
+pub fn main_window(preferences: &UserPreferences) -> dioxus::desktop::WindowBuilder {
     use dioxus::desktop::LogicalSize;
-    frame(dioxus::desktop::WindowBuilder::new(), system_title_bar)
+    let (width, height) = start_size(preferences);
+    frame(dioxus::desktop::WindowBuilder::new(), preferences.system_title_bar)
         .with_title(postaci_core::app_info::NAME)
         .with_visible(false)
-        .with_inner_size(LogicalSize::new(1440.0, 900.0))
-        .with_min_inner_size(LogicalSize::new(720.0, 480.0))
+        .with_inner_size(LogicalSize::new(f64::from(width), f64::from(height)))
+        .with_min_inner_size(LogicalSize::new(f64::from(MIN_SIZE.0), f64::from(MIN_SIZE.1)))
+        .with_maximized(preferences.window_maximized)
 }
+
+/// The main window's size until the person gives it one, and the smallest it gets.
+const DEFAULT_SIZE: (u32, u32) = (1440, 900);
+const MIN_SIZE: (u32, u32) = (720, 480);
+
+/// The size the main window was left at.
+fn start_size(preferences: &UserPreferences) -> (u32, u32) {
+    match (preferences.window_width, preferences.window_height) {
+        (0, _) | (_, 0) => DEFAULT_SIZE,
+        (w, h) => (w.max(MIN_SIZE.0), h.max(MIN_SIZE.1)),
+    }
+}
+
+/// `size` on a screen that may be smaller than the one the window was left on.
+fn fitted(size: (u32, u32), screen: Option<(u32, u32)>) -> (u32, u32) {
+    screen.map_or(size, |s| (size.0.min(s.0), size.1.min(s.1)))
+}
+
+/// Puts the window's size now into the preferences; false when they stay as they are. A size the window has had since
+/// `seen` is not the person's (it opened with it, or was made to fit the screen); a maximized window keeps the size
+/// it goes back to.
+fn keep_size(p: &mut UserPreferences, seen: (u32, u32), now: (u32, u32), maximized: bool) -> bool {
+    let before = (p.window_width, p.window_height, p.window_maximized);
+    p.window_maximized = maximized;
+    if !maximized && now != seen {
+        (p.window_width, p.window_height) = now;
+    }
+    before != (p.window_width, p.window_height, p.window_maximized)
+}
+
+thread_local! {
+    /// The main window's size when last looked at (not maximized).
+    static SEEN_SIZE: std::cell::Cell<(u32, u32)> = const { std::cell::Cell::new(DEFAULT_SIZE) };
+}
+
+/// Before the main window is first shown: made to fit the largest screen there is.
+pub fn fit_to_screen(preferences: &UserPreferences) {
+    use dioxus::desktop::LogicalSize;
+    let window = dioxus::desktop::window();
+    let screen = window
+        .available_monitors()
+        .map(|m| m.size().to_logical::<u32>(m.scale_factor()))
+        .map(|s| (s.width, s.height))
+        .max_by_key(|&(w, h)| u64::from(w) * u64::from(h));
+    let start = start_size(preferences);
+    let size = fitted(start, screen);
+    if size != start {
+        window.set_inner_size(LogicalSize::new(size.0, size.1));
+    }
+    SEEN_SIZE.set(size);
+}
+
+/// Keeps the main window's size and whether it is maximized for the next start. A hidden or minimized window has none.
+pub fn remember_size(live: &postaci_core::model::Model<UserPreferences>) {
+    let window = dioxus::desktop::window();
+    if !window.is_visible() || window.is_minimized() {
+        return;
+    }
+    // GTK's own size, which it takes back: without the shadow of the frame.
+    #[cfg(target_os = "linux")]
+    let now = {
+        use dioxus::desktop::tao::platform::unix::WindowExtUnix;
+        use gtk::prelude::GtkWindowExt;
+        let (width, height) = window.window.gtk_window().size();
+        (width.max(0) as u32, height.max(0) as u32)
+    };
+    #[cfg(not(target_os = "linux"))]
+    let now = {
+        let size = window.inner_size().to_logical::<u32>(window.scale_factor());
+        (size.width, size.height)
+    };
+    let maximized = window.is_maximized();
+    let seen = SEEN_SIZE.get();
+    if !maximized {
+        SEEN_SIZE.set(now);
+    }
+    // Asked on a copy: only a change wakes those who follow the preferences.
+    if keep_size(&mut live.snapshot(), seen, now, maximized) {
+        live.update(|p| {
+            keep_size(p, seen, now, maximized);
+        });
+    }
+}
+
+/// Follows the main window's size ([`remember_size`]), once it has stood still for a moment.
+pub fn use_remembered_size(live: postaci_core::model::Model<UserPreferences>) {
+    use dioxus::desktop::{tao::event::Event, use_wry_event_handler, window, WindowEvent};
+    use dioxus::prelude::*;
+    let mut changes = use_signal(|| 0u64);
+    use_wry_event_handler(move |event, _| {
+        if let Event::WindowEvent { window_id, event: WindowEvent::Resized(_), .. } = event
+            && *window_id == window().id()
+        {
+            changes += 1;
+        }
+    });
+    use_effect(move || {
+        let change = changes();
+        let live = live.clone();
+        spawn(async move {
+            tokio::time::sleep(SIZE_PAUSE).await;
+            if *changes.peek() == change {
+                remember_size(&live);
+            }
+        });
+    });
+}
+
+/// How long the window's size stands still before it is kept.
+const SIZE_PAUSE: std::time::Duration = std::time::Duration::from_millis(400);
 
 /// How the window starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -227,7 +343,7 @@ mod tests {
         assert!(!own.window.visible, "the frame is set before the window is shown");
         let system = frame(dioxus::desktop::WindowBuilder::new(), true);
         assert!(system.window.decorations && !system.window.transparent, "the desktop draws the system title bar's corners");
-        assert!(main_window(false).window.transparent);
+        assert!(main_window(&UserPreferences::default()).window.transparent);
     }
 
     #[test]
@@ -241,9 +357,46 @@ mod tests {
 
     #[test]
     fn the_main_window_is_made_hidden_so_hiding_it_later_does_not_stop_the_app() {
-        let builder = main_window(false);
+        let builder = main_window(&UserPreferences::default());
         assert!(!builder.window.visible);
-        assert!(main_window(true).window.decorations);
+        assert!(main_window(&UserPreferences { system_title_bar: true, ..Default::default() }).window.decorations);
+    }
+
+    #[test]
+    fn the_main_window_opens_as_large_as_it_was_left() {
+        use dioxus::desktop::tao::dpi::Size;
+        let size = |p: &UserPreferences| match main_window(p).window.inner_size {
+            Some(Size::Logical(s)) => (s.width, s.height),
+            other => panic!("{other:?}"),
+        };
+        let mut p = UserPreferences::default();
+        assert_eq!(size(&p), (1440.0, 900.0), "never resized");
+        assert!(!main_window(&p).window.maximized);
+        (p.window_width, p.window_height, p.window_maximized) = (2100, 1200, true);
+        assert_eq!(size(&p), (2100.0, 1200.0), "the size it goes back to");
+        assert!(main_window(&p).window.maximized);
+        (p.window_width, p.window_height) = (10, 10);
+        assert_eq!(size(&p), (720.0, 480.0), "never under its minimum");
+    }
+
+    #[test]
+    fn a_window_left_on_a_larger_screen_fits_this_one() {
+        assert_eq!(fitted((2100, 1200), Some((1920, 1080))), (1920, 1080));
+        assert_eq!(fitted((1440, 900), Some((2560, 1440))), (1440, 900));
+        assert_eq!(fitted((2100, 1200), None), (2100, 1200), "the screens are not known");
+    }
+
+    #[test]
+    fn only_a_size_the_person_gave_is_kept() {
+        let mut p = UserPreferences::default();
+        assert!(!keep_size(&mut p, (1440, 900), (1440, 900), false), "as it opened");
+        assert_eq!(p.window_width, 0);
+        assert!(keep_size(&mut p, (1440, 900), (1800, 1000), false));
+        assert_eq!((p.window_width, p.window_height), (1800, 1000));
+        assert!(keep_size(&mut p, (1800, 1000), (2560, 1440), true), "maximized: the size to go back to stays");
+        assert_eq!((p.window_width, p.window_height, p.window_maximized), (1800, 1000, true));
+        assert!(keep_size(&mut p, (1800, 1000), (1800, 1000), false), "and back");
+        assert!(!p.window_maximized);
     }
 
     #[test]

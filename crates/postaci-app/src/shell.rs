@@ -109,6 +109,8 @@ pub fn App() -> Element {
     let maximized = crate::titlebar::use_maximized();
     // The app's own frame, before the window is first shown (below).
     use_hook(|| if own_title_bar { crate::window::own_frame(); });
+    use_hook(|| crate::window::fit_to_screen(&startup.preferences));
+    crate::window::use_remembered_size(startup.live.clone());
     let mut screen = use_signal(|| match first_screen(&startup.args) {
         FirstScreen::Login(vm) => Screen::Login(Shared(Arc::new(vm))),
         FirstScreen::Signed(session) => Screen::Signed(Shared(Arc::new(session))),
@@ -250,6 +252,7 @@ pub fn App() -> Element {
 /// and the preference asks for it, the first time with a notice that the app still runs; otherwise it closes.
 fn decide_close() {
     let startup = Startup::get();
+    crate::window::remember_size(&startup.live);
     let preferences = startup.live.snapshot();
     match crate::window::close_action(&preferences, crate::tray::is_shown()) {
         CloseAction::Hide { hint } => {
@@ -290,6 +293,7 @@ fn decide_close() {
 /// changes as drafts and close, the icon goes and the program ends. A draft that could not be saved keeps its window
 /// open, and the app with it.
 async fn quit(saver: &PreferenceSaver) {
+    crate::window::remember_size(&Startup::get().live);
     if let Err(e) = saver.flush() {
         postaci_core::diagnostics::log("Quit", &format!("{:?}", e.kind()));
     }

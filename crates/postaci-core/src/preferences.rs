@@ -81,6 +81,11 @@ pub struct UserPreferences {
     pub color_set: String,
     /// Linux only: the desktop draws the title bar instead of the app (design 5.3); applies after a restart.
     pub system_title_bar: bool,
+    /// Linux only: the main window's size as it was left, in logical pixels (0 = the default), and whether it was
+    /// maximized; the size is then the one it goes back to. Where it stands is the desktop's to say (Wayland).
+    pub window_width: u32,
+    pub window_height: u32,
+    pub window_maximized: bool,
     /// Linux only: glass panels; off paints them solid, without the blur (design 6.2).
     pub transparent_panels: bool,
     /// Linux only: local agents may read the calendar (`postaci mcp`, stage 9). Off until the user turns it on.
@@ -149,6 +154,9 @@ impl Default for UserPreferences {
             language: String::new(),
             color_set: String::new(),
             system_title_bar: false,
+            window_width: 0,
+            window_height: 0,
+            window_maximized: false,
             transparent_panels: true,
             share_calendar_agents: false,
             share_calendar_panel: false,
@@ -174,6 +182,16 @@ mod tests {
         let p: UserPreferences = serde_json::from_str(r#"{ "SystemTitleBar": true }"#).unwrap();
         assert!(p.system_title_bar);
         assert!(serde_json::to_string(&p).unwrap().contains("\"SystemTitleBar\":true"));
+    }
+
+    #[test]
+    fn the_windows_size_is_kept_and_an_older_file_has_none() {
+        let old: UserPreferences = serde_json::from_str("{}").unwrap();
+        assert_eq!((old.window_width, old.window_height, old.window_maximized), (0, 0, false));
+        let p = UserPreferences { window_width: 1900, window_height: 1100, window_maximized: true, ..old };
+        let json = serde_json::to_string(&p).unwrap();
+        assert!(json.contains("\"WindowWidth\":1900") && json.contains("\"WindowMaximized\":true"));
+        assert_eq!(serde_json::from_str::<UserPreferences>(&json).unwrap(), p);
     }
 
     #[test]
