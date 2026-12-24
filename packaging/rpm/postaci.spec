@@ -56,6 +56,12 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xm
 %{_datadir}/plasma/plasmoids/%{app_id}.Calendar/
 
 %changelog
+* Thu Dec 24 2026 ordaolmayanadam - 1.2.4-1
+- Files can be dropped anywhere in the window for writing, and the attachment
+  area is always there.
+- The window opens as large as it was left; a recipient's name is in the
+  middle of its pill.
+
 * Thu Dec 24 2026 ordaolmayanadam - 1.2.3-1
 - One left edge in the reading pane, the event details and the contacts;
   attachments are a line each, with Save all after them.
