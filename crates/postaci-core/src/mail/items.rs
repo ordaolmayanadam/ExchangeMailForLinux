@@ -417,8 +417,14 @@ impl MessageDetailViewModel {
     /// The attachments' number and total size: "2 ek · 353,3 KB".
     pub fn attachment_summary(&self) -> String {
         let n = count(self.attachments.len() as i64, S::Mail_AttachmentCount_One, S::Mail_AttachmentCount);
+        let size = self.attachments_size();
+        if size.is_empty() { n } else { format!("{n} · {size}") }
+    }
+
+    /// The attachments' total size: "353,3 KB"; empty when the server gave none.
+    pub fn attachments_size(&self) -> String {
         let size: i64 = self.attachments.iter().map(|a| a.info.size.max(0)).sum();
-        if size > 0 { format!("{n} · {}", file_size(size as u64)) } else { n }
+        if size > 0 { file_size(size as u64) } else { String::new() }
     }
 
     pub fn has_several_attachments(&self) -> bool {
@@ -742,6 +748,7 @@ mod tests {
         );
         assert!(vm.has_several_attachments());
         assert_eq!(vm.attachment_summary(), "2 ek · 353,3 KB");
+        assert_eq!(vm.attachments_size(), "353,3 KB");
         assert_eq!(vm.attachments[0].size_text(), "305,1 KB");
         assert_eq!(vm.attachments[0].accessible_name(), "Program.pdf, 305,1 KB");
     }
