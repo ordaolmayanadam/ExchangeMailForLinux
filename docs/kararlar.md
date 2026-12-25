@@ -344,7 +344,7 @@ Aşama 4b, 5 ve 6'nın son incelemelerinde ertelenen küçük bulgular, 1.0.0'da
   - The words match as in the settings' search; an apostrophe need not be typed ("takvime" finds "Takvim'e git").
   - Groups go by their best line. People come from the directory after 300 ms and stand under the rest, so that no line moves under the hand; searching the mail is always last.
   - What acts on the open message is offered on the mail page only, where it is seen, and never first: Enter right after Ctrl+K does no harm.
-  - **The key is also taken from GTK's window:** the page hears no key while the focus is in the message's text (a sandboxed frame) or on nothing. Only Ctrl+K in 1.3.0; the others since ("1.3.0 sonrası").
+  - **The key is also taken from GTK's window:** the page hears no key while the focus is in the message's text (a sandboxed frame) or on nothing. Only Ctrl+K in 1.3.0; the others since ("1.3.0 sonrası", 1.3.1).
 
 ## 1.3.0 sonrası
 

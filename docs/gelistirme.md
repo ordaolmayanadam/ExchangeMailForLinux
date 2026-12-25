@@ -717,7 +717,7 @@ Ctrl+K ya da soldaki çubuktaki büyüteç (`docs/kararlar.md`, "1.2.4 sonrası"
 | "taşı" ve klasörün birkaç harfiyle seçili ileti taşınıyor, Geri al geliyor | bekliyor |
 | Rehberden bir ad yazınca kişi çıkıyor, Enter yeni posta açıyor | bekliyor |
 
-## Süzülmüş liste ve kısayollar (1.3.0 sonrası)
+## Süzülmüş liste ve kısayollar (1.3.1)
 
 | Gerçek pencerede | Sonuç |
 |---|---|
