@@ -11,6 +11,7 @@ use postaci_app::mail::protocol;
 use postaci_app::shell::{App, Startup};
 use postaci_core::preferences::AppTheme;
 use postaci_core::strings::{fmt, text, S};
+use gtk::gdk::keys::constants;
 use std::time::Duration;
 
 fn main() {
@@ -82,8 +83,8 @@ async fn press(key: &str, ctrl: bool) {
     tokio::time::sleep(Duration::from_millis(250)).await;
 }
 
-/// Ctrl+K as the desktop sends it: to GTK's window, which hands it to the web view.
-async fn press_in_gtk() {
+/// A key as the desktop sends it: to GTK's window, which hands it to the web view.
+async fn press_in_gtk(keyval: gtk::gdk::keys::Key, held: gtk::gdk::ModifierType) {
     use dioxus::desktop::tao::platform::unix::WindowExtUnix;
     use gtk::glib::translate::ToGlibPtr;
     use gtk::prelude::WidgetExt;
@@ -94,12 +95,15 @@ async fn press_in_gtk() {
         let pointer: *const gtk::gdk::ffi::GdkEvent = event.to_glib_none().0;
         let key = pointer as *mut gtk::gdk::ffi::GdkEventKey;
         (*key).window = gtk_window.window().expect("the window is shown").to_glib_full();
-        (*key).state = gtk::gdk::ffi::GDK_CONTROL_MASK;
-        (*key).keyval = *gtk::gdk::keys::constants::k;
+        (*key).state = held.bits();
+        (*key).keyval = *keyval;
     }
     gtk_window.event(&event);
     tokio::time::sleep(Duration::from_millis(400)).await;
 }
+
+const CTRL: gtk::gdk::ModifierType = gtk::gdk::ModifierType::CONTROL_MASK;
+const NONE: gtk::gdk::ModifierType = gtk::gdk::ModifierType::empty();
 
 const OPEN: &str = "return !!document.getElementById('palette-input') && document.activeElement.id === 'palette-input';";
 const CLOSED: &str = "return !document.querySelector('.palette');";
@@ -170,12 +174,37 @@ async fn run() -> bool {
         document::eval(focus);
         tokio::time::sleep(Duration::from_millis(200)).await;
         let at = js("return document.activeElement.tagName;").await;
-        press_in_gtk().await;
+        press_in_gtk(constants::k, CTRL).await;
         // On a row the page hears the key as well: still one palette, and it stays.
         let one = wait_js(OPEN).await && js("return document.querySelectorAll('.palette').length === 1;").await == serde_json::Value::Bool(true);
         all &= report(name, one, &format!("focus {at}"));
         press("Escape", false).await;
         wait_js(CLOSED).await;
+    }
+
+    // The page's other keys from the message's text, too.
+    let in_text = "const f = document.querySelector('.message-frame'); f?.focus(); return !!f && document.activeElement === f;";
+    let there = wait_js(in_text).await;
+    press_in_gtk(constants::e, CTRL).await;
+    let search = there && wait_js("return document.activeElement.id === 'mail-search';").await;
+    all &= report("ctrl_e_in_the_messages_text_goes_to_the_search", search, &format!("{}", js("return document.activeElement.tagName;").await));
+
+    let there = wait_js(in_text).await;
+    press_in_gtk(constants::F6, NONE).await;
+    let left = there && wait_js("return document.activeElement.tagName !== 'IFRAME' && !!document.activeElement.closest('[data-pane]');").await;
+    all &= report("f6_in_the_messages_text_goes_to_the_next_pane", left, "");
+
+    let selected = "document.querySelector('.mail-page .it.on')?.id";
+    for (name, focus) in [("delete_in_the_messages_text_deletes_that_message", in_text), ("delete_on_a_row_deletes_one", "const r = document.querySelector('.mail-page .it.on'); r?.focus(); return !!r && document.activeElement === r;")] {
+        let there = wait_js(focus).await;
+        let shown = js(&format!("return {selected};")).await;
+        let below = js("return document.querySelector('.mail-page .it.on ~ .it')?.id;").await;
+        press_in_gtk(constants::Delete, NONE).await;
+        let gone = there && wait_js(&format!("return !document.getElementById({shown}) && {selected} === {below};")).await;
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        let one = js(&format!("return !!document.getElementById({below});")).await == serde_json::Value::Bool(true);
+        all &= report(name, gone && one, &format!("{shown} then {below}"));
+        wait_js("return !!document.querySelector('.message-frame');").await;
     }
 
     // Ctrl+K again closes it, and the mouse does as well.
@@ -230,7 +259,7 @@ async fn run() -> bool {
     // A new event, and no palette over its dialog.
     let event = pick("yeni etk", text(S::Calendar_NewEvent)).await && wait_js("return !!document.getElementById('appt');").await;
     press("k", true).await;
-    press_in_gtk().await;
+    press_in_gtk(constants::k, CTRL).await;
     let alone = js(CLOSED).await == serde_json::Value::Bool(true);
     all &= report("a_new_event_opens_and_no_palette_over_it", event && alone, &format!("event {event}, alone {alone}"));
     press("Escape", false).await;

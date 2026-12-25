@@ -215,6 +215,13 @@ impl MergedSearch {
         self.sources.iter().any(|s| !s.waiting.is_empty() || !s.done)
     }
 
+    /// The folder's list grew (or shrank) by `by` above the results shown: its next page starts that much further.
+    pub fn shift(&mut self, folder: &str, by: i32) {
+        if let Some(source) = self.sources.iter_mut().find(|s| s.folder.id == folder) {
+            source.offset = (source.offset + by).max(0);
+        }
+    }
+
     /// The next `count` results (fewer at the end), newest first, with their folders.
     pub async fn next(&mut self, count: usize) -> Result<Vec<(MailSummary, FolderViewModel)>, EwsError> {
         let mut page = Vec::new();
@@ -364,6 +371,25 @@ mod tests {
         assert_eq!(rest.iter().map(|(m, _)| m.item_id.id.as_str()).collect::<Vec<_>>(), ["b7", "a6", "a4"]);
         assert!(!search.has_more());
         assert_eq!(*requests.lock().unwrap(), 3); // a folder is asked again only when its next result could come next
+    }
+
+    #[tokio::test]
+    async fn results_added_above_do_not_come_again_with_the_next_page() {
+        let all: Vec<MailSummary> = (0..40).map(|n| mail(&format!("M{n}"), 9)).collect();
+        let mut search = MergedSearch::new(vec![folder("a")], move |_, offset, size| {
+            // One more arrived after the first page.
+            let shift = usize::from(offset > 0);
+            let at = offset as usize - shift;
+            let items: Vec<MailSummary> = all.iter().skip(at).take(size as usize).cloned().collect();
+            let next = offset + items.len() as i32;
+            let page = MailPage { is_last_page: at + items.len() == all.len(), total_count: 40, next_offset: next, items };
+            Box::pin(async move { Ok(page) })
+        });
+        let first = search.next(25).await.unwrap();
+        search.shift("a", 1);
+        let second = search.next(25).await.unwrap();
+        assert_eq!(first.len() + second.len(), 40);
+        assert_eq!(second[0].0.item_id.id, "M25");
     }
 
     #[test]

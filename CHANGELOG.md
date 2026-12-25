@@ -2,6 +2,13 @@
 
 Her sürümde kullanıcının göreceği değişiklikler, en yenisi üstte. Sürüm sayfasındaki notlar buradan gelir (`packaging/release-notes.sh`).
 
+## 1.3.1 (2026-12-25)
+
+### Düzeltmeler
+
+- **Süzgeç açıkken yeni posta:** Okunmamış, Ekli ya da Önemli seçiliyken gelen ve süzgece uyan posta listeye kendiliğinden düşer; "Tüm klasörler"de de. Önceki sürümlerde süzgeç kapatılıp açılana kadar görünmüyordu.
+- **Kısayollar ileti metninde de çalışır:** iletinin metnine tıkladıktan sonra Ctrl+R, Ctrl+E, F6 ve ötekiler çalışmıyordu. Delete de artık orada açık iletiyi siler; Geri al her zamanki gibi çıkar.
+
 ## 1.3.0 (2026-12-24)
 
 ### Yeni

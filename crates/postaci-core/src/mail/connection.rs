@@ -17,6 +17,35 @@ fn unchanged(a: &ConversationSummary, b: &ConversationSummary) -> bool {
         && a.global_message_count == b.global_message_count
 }
 
+/// The list narrowed by filters alone, as a check found it.
+struct FilteredList {
+    filters: MailFilters,
+    all_folders: bool,
+    open: Option<String>,
+    /// Where new mail may be: the open folder; in all folders the inbox and those whose counts changed.
+    folders: Vec<FolderViewModel>,
+}
+
+impl FilteredList {
+    fn shown(s: &MailState, changed: &HashSet<String>) -> Option<FilteredList> {
+        if !s.only_filters() || s.is_loading_list {
+            return None;
+        }
+        let folders = if s.search_all_folders {
+            let looked_in = |f: &FolderViewModel| f.well_known == WellKnownFolder::Inbox || changed.contains(&f.id);
+            search::searched_folders(&s.folders).into_iter().filter(looked_in).collect()
+        } else {
+            s.selected().cloned().into_iter().collect()
+        };
+        Some(FilteredList { filters: s.filters, all_folders: s.search_all_folders, open: s.selected_folder.clone(), folders })
+    }
+
+    /// Still the list on screen, once the server answered.
+    fn is_shown(&self, s: &MailState) -> bool {
+        s.only_filters() && !s.is_loading_list && s.filters == self.filters && s.search_all_folders == self.all_folders && s.selected_folder == self.open
+    }
+}
+
 impl MainViewModel {
     /// Whether streamed changes concern mail folders (and are worth a check). Calendar and contact changes don't; an
     /// empty batch (reported after a reconnect) always does.
@@ -208,13 +237,18 @@ impl MainViewModel {
     async fn poll_once(&self) -> Result<usize, EwsError> {
         let ids: Vec<String> = self.inner.state.read(|s| s.folders.iter().map(|f| f.id.clone()).collect());
         let counts = self.client().get_folder_counts(&ids).await?;
-        self.inner.state.update(|s| {
+        let changed_folders: HashSet<String> = self.inner.state.update(|s| {
+            let mut changed = HashSet::new();
             for f in &mut s.folders {
                 if let Some(c) = counts.get(&f.id) {
+                    if (f.unread_count, f.total_count) != (c.unread, c.total) {
+                        changed.insert(f.id.clone());
+                    }
                     f.unread_count = c.unread;
                     f.total_count = c.total;
                 }
             }
+            changed
         });
         if self.inner.state.read(|s| s.selected().is_some() && s.is_loading_list) {
             self.work().poll_after_load = true;
@@ -252,6 +286,17 @@ impl MainViewModel {
                 }
             }
         }
+        if let Some(list) = self.inner.state.read(|s| FilteredList::shown(s, &changed_folders)) {
+            for folder in &list.folders {
+                let page = self.client().find_items(&folder.id, 0, POLL_SIZE, None).await?;
+                if self.inner.state.read(|s| list.is_shown(s)) {
+                    added += self.merge_filtered(&list, folder, &page);
+                }
+                if folder.well_known == WellKnownFolder::Inbox {
+                    inbox_page = Some(page);
+                }
+            }
+        }
         if let Some(inbox) = inbox {
             let page = match inbox_page {
                 Some(page) => page,
@@ -266,14 +311,15 @@ impl MainViewModel {
 
     /// Rows gone from the server's first page go, if the page covers them (the whole folder, or newer than its
     /// oldest row; older rows may just be on the next page). The open and selected rows stay, so nothing disappears
-    /// under the user.
-    fn remove_vanished_rows(&self, listed: &HashSet<String>, whole_folder: bool, oldest: Option<Time>, conversations: bool) {
+    /// under the user. In a list of several folders only `folder`'s rows are looked at. Returns how many went.
+    fn remove_vanished_rows(&self, folder: &str, listed: &HashSet<String>, whole_folder: bool, oldest: Option<Time>, conversations: bool) -> i32 {
         let gone = self.inner.state.update(|s| {
             let keep: HashSet<String> = s.selection.iter().cloned().chain(s.selected_message.clone()).collect();
             let gone: Vec<String> = s
                 .messages
                 .iter()
                 .filter(|m| m.parent_id().is_none() && !m.is_placeholder && !keep.contains(&m.key()))
+                .filter(|m| m.result_folder.as_ref().is_none_or(|f| f.id == folder))
                 .filter(|m| {
                     let (id, when) = match (&m.conversation, conversations) {
                         (Some(c), true) => (c.conversation_id.clone(), c.last_delivery),
@@ -296,13 +342,55 @@ impl MainViewModel {
         });
         let mut w = self.work();
         w.next_offset = (w.next_offset - gone).max(0);
+        gone
+    }
+
+    /// New mail in `folder` that passes the filters goes into the filtered list at its time; read state set elsewhere
+    /// follows. Mail that stops passing stays (as when it is read here) until the list loads again. The folder's plain
+    /// first page is held against the filters here: the server's search finds mail only once it is indexed, a while
+    /// after it arrives.
+    fn merge_filtered(&self, list: &FilteredList, folder: &FolderViewModel, page: &MailPage) -> usize {
+        let listed: HashSet<String> = page.items.iter().map(|i| i.item_id.id.clone()).collect();
+        let gone = self.remove_vanished_rows(&folder.id, &listed, page.is_last_page, page.items.last().map(|i| i.received), false);
+        let added = self.inner.state.update(|s| {
+            let mut added = 0;
+            // Older than the last row while there is more: it comes with its page.
+            let reaches = if s.has_more { s.messages.last().map(|m| m.summary.received) } else { None };
+            for summary in page.items.iter().rev() {
+                if let Some(row) = s.messages.iter_mut().find(|m| m.id.id == summary.item_id.id) {
+                    if row.is_read != summary.is_read {
+                        row.set_read(summary.is_read);
+                        row.id = summary.item_id.clone();
+                    }
+                    continue;
+                }
+                if !list.filters.pass(summary) || reaches.is_some_and(|oldest| summary.received < oldest) {
+                    continue;
+                }
+                let mut row = MessageItemViewModel::for_message(summary.clone(), folder.shows_recipients());
+                if list.all_folders {
+                    row.result_folder = Some(ResultFolder { id: folder.id.clone(), display_name: folder.display_name() });
+                }
+                let at = s.messages.iter().position(|m| m.summary.received <= summary.received).unwrap_or(s.messages.len());
+                s.messages.insert(at, row);
+                added += 1;
+            }
+            s.result_count = s.result_count.map(|n| (n + added - gone).max(0));
+            added
+        });
+        let mut w = self.work();
+        w.next_offset += added;
+        if let Some(merged) = w.merged.as_mut() {
+            merged.shift(&folder.id, added - gone);
+        }
+        added as usize
     }
 
     /// New messages go in where the server lists them (on top when they just arrived), read state set elsewhere
     /// follows; rows are updated in place, so the selection and the reading pane stay.
     fn merge_new_items(&self, folder: &FolderViewModel, page: &MailPage) -> usize {
         let listed: HashSet<String> = page.items.iter().map(|i| i.item_id.id.clone()).collect();
-        self.remove_vanished_rows(&listed, page.is_last_page, page.items.last().map(|i| i.received), false);
+        self.remove_vanished_rows(&folder.id, &listed, page.is_last_page, page.items.last().map(|i| i.received), false);
         let added = self.inner.state.update(|s| {
             let mut added = 0;
             let mut index = 0;
@@ -341,7 +429,7 @@ impl MainViewModel {
         counts: &HashMap<String, i32>,
     ) -> usize {
         let listed: HashSet<String> = page.items.iter().map(|c| c.conversation_id.clone()).collect();
-        self.remove_vanished_rows(&listed, page.is_last_page, page.items.last().map(|c| c.last_delivery), true);
+        self.remove_vanished_rows(&folder.id, &listed, page.is_last_page, page.items.last().map(|c| c.last_delivery), true);
         let (added, opened, changed_rows) = self.inner.state.update(|s| {
             let (mut added, mut opened, mut changed_rows) = (0, Vec::new(), Vec::new());
             let mut index = 0;
@@ -422,6 +510,7 @@ impl MainViewModel {
 #[cfg(test)]
 mod tests {
     use crate::mail::fixtures::*;
+    use crate::mail::list::MailFilter;
     use crate::mail::main::{MailEvent, MainViewModel};
     use crate::preferences::{MarkAsReadMode, UserPreferences};
     use postaci_ews::fake::{FakeEwsServer, FakeReply};
@@ -812,5 +901,125 @@ mod tests {
 
         let left: Vec<String> = vm.state().read(|s| s.messages.iter().filter_map(|m| m.conversation.as_ref().map(|c| c.conversation_id.clone())).collect());
         assert_eq!(left, ["C2"]);
+    }
+
+    /// `FindItem` with these messages (id, hour received on 2026-10-20 in UTC, read), newest first.
+    fn at_hours(list: &[(&str, u32, bool)], is_last: bool) -> String {
+        let rows: String = list
+            .iter()
+            .map(|(id, hour, read)| {
+                format!(
+                    r#"<t:Message><t:ItemId Id="{id}" ChangeKey="ck" /><t:Subject>{id}</t:Subject><t:DateTimeReceived>2026-10-20T{hour:02}:00:00Z</t:DateTimeReceived><t:IsRead>{read}</t:IsRead></t:Message>"#
+                )
+            })
+            .collect();
+        let n = list.len();
+        postaci_ews::fake::ok_body(
+            "FindItem",
+            &format!(
+                r#"<m:RootFolder IndexedPagingOffset="{n}" TotalItemsInView="{}" IncludesLastItemInRange="{is_last}"><t:Items>{rows}</t:Items></m:RootFolder>"#,
+                if is_last { n } else { n + 10 }
+            ),
+        )
+    }
+
+    /// The folder a `FindItem` looks in.
+    fn looked_in(request: &postaci_ews::xml::El) -> String {
+        request.descendants().into_iter().find(|d| d.local() == "FolderId").and_then(|d| d.attr_value("Id").map(str::to_owned)).unwrap_or_default()
+    }
+
+    /// The inbox with only its unread mail listed: B (10:00) and A (8:00); R (9:00) is read.
+    async fn open_unread(server: &FakeEwsServer) -> MainViewModel {
+        let vm = open(server).await;
+        server.on("FindItem", &at_hours(&[("B", 10, false), ("A", 8, false)], true));
+        vm.set_filter(MailFilter::Unread, true);
+        until(&vm, |s| !s.is_loading_list && s.result_count == Some(2)).await;
+        vm
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn new_mail_that_passes_the_filter_comes_into_the_filtered_list() {
+        let server = FakeEwsServer::new();
+        let vm = open_unread(&server).await;
+        show(&vm, 1).await; // A
+        // N arrived; M arrived too, but was read elsewhere already.
+        server
+            .on("GetFolder", &counts(&[("INBOX", 3, 5)]))
+            .on("FindItem", &at_hours(&[("N", 12, false), ("M", 11, true), ("B", 10, false), ("R", 9, true), ("A", 8, false)], true));
+
+        assert_eq!(vm.background_refresh().await, 1);
+
+        assert_eq!(ids(&vm), ["N", "B", "A"]);
+        vm.state().read(|s| {
+            assert_eq!(s.selected_message.as_deref(), Some("A"));
+            assert_eq!(s.list_title_detail(), "· Okunmamış · 3 sonuç");
+        });
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_filtered_list_follows_what_happens_elsewhere() {
+        let server = FakeEwsServer::new();
+        let vm = open_unread(&server).await;
+        // B read on the phone: it stays, shown read, as when it is read here. A deleted in Outlook: it goes.
+        server.on("GetFolder", &counts(&[("INBOX", 0, 2)])).on("FindItem", &at_hours(&[("B", 10, true), ("R", 9, true)], true));
+
+        assert_eq!(vm.background_refresh().await, 0);
+
+        assert_eq!(ids(&vm), ["B"]);
+        vm.state().read(|s| {
+            assert!(s.messages[0].is_read);
+            assert_eq!(s.result_count, Some(1));
+        });
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn mail_that_only_the_next_page_shows_waits_for_it() {
+        let server = FakeEwsServer::new();
+        let vm = open(&server).await;
+        server.on("FindItem", &at_hours(&[("B", 10, false)], false));
+        vm.set_filter(MailFilter::Unread, true);
+        until(&vm, |s| !s.is_loading_list && s.messages.len() == 1).await;
+        server.on("GetFolder", &counts(&[("INBOX", 2, 2)])).on("FindItem", &at_hours(&[("B", 10, false), ("A", 8, false)], true));
+
+        assert_eq!(vm.background_refresh().await, 0);
+        assert_eq!(ids(&vm), ["B"]); // "Daha fazla" brings A, once
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_filter_in_all_folders_takes_in_new_mail_from_any_of_them() {
+        let server = FakeEwsServer::new();
+        server.on("GetFolder", &well_known()).on("FindFolder", &some_folders()).on("FindItem", &items(&[("B", false)]));
+        let prefs = UserPreferences { mark_as_read: MarkAsReadMode::Never, conversation_view: false, search_all_folders: true, ..UserPreferences::default() };
+        let vm = page(&server, prefs);
+        vm.initialize().await;
+        until(&vm, |s| s.messages.len() == 1 && !s.is_loading_list).await;
+        for _ in 0..4 {
+            server.on_fn("FindItem", |request| match looked_in(request).as_str() {
+                "INBOX" => at_hours(&[("B", 10, false)], true),
+                "routes" => at_hours(&[("K", 8, false)], true),
+                _ => at_hours(&[], true),
+            });
+        }
+        vm.set_filter(MailFilter::Unread, true);
+        until(&vm, |s| !s.is_loading_list && s.messages.len() == 2).await;
+        let before = sent(&server, "FindItem");
+        // A rule put P into Projeler; something changed in Deleted Items too, which is not looked in.
+        server.on("GetFolder", &counts(&[("INBOX", 1, 10), ("SENT", 0, 10), ("DELETED", 1, 11), ("projects", 1, 11), ("routes", 0, 10)]));
+        for _ in 0..2 {
+            server.on_fn("FindItem", |request| match looked_in(request).as_str() {
+                "INBOX" => at_hours(&[("B", 10, false)], true),
+                "projects" => at_hours(&[("P", 9, false), ("Q", 7, true)], true),
+                other => panic!("not asked for: {other}"),
+            });
+        }
+
+        assert_eq!(vm.background_refresh().await, 1);
+
+        assert_eq!(sent(&server, "FindItem") - before, 2); // the inbox, and the folder whose counts changed
+        assert_eq!(ids(&vm), ["B", "P", "K"]);
+        vm.state().read(|s| {
+            assert_eq!(s.messages[1].result_folder.as_ref().map(|f| f.display_name.as_str()), Some("Projeler"));
+            assert_eq!(s.result_count, Some(3));
+        });
     }
 }

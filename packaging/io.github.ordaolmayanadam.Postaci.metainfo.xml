@@ -28,6 +28,11 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.3.1" date="2026-12-25">
+      <description>
+        <p>New mail that passes the filter comes into a filtered list as it arrives. The keyboard shortcuts work after a click in the message's text as well.</p>
+      </description>
+    </release>
     <release version="1.3.0" date="2026-12-24">
       <description>
         <p>Command palette: Ctrl+K opens a box that finds commands, folders, settings and people as you type, moves the selected message to a folder, and searches the mail. It also opens from the button above Settings.</p>

@@ -56,6 +56,10 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xm
 %{_datadir}/plasma/plasmoids/%{app_id}.Calendar/
 
 %changelog
+* Fri Dec 25 2026 ordaolmayanadam - 1.3.1-1
+- New mail that passes the filter comes into a filtered list as it arrives.
+- The keyboard shortcuts work after a click in the message's text as well.
+
 * Thu Dec 24 2026 ordaolmayanadam - 1.3.0-1
 - Command palette (Ctrl+K): finds commands, folders, settings and people as
   you type, moves the selected message to a folder, and searches the mail.

@@ -716,3 +716,10 @@ Ctrl+K ya da soldaki çubuktaki büyüteç (`docs/kararlar.md`, "1.2.4 sonrası"
 | Ctrl+K ileti metnine tıkladıktan sonra da paleti açıyor | bekliyor |
 | "taşı" ve klasörün birkaç harfiyle seçili ileti taşınıyor, Geri al geliyor | bekliyor |
 | Rehberden bir ad yazınca kişi çıkıyor, Enter yeni posta açıyor | bekliyor |
+
+## Süzülmüş liste ve kısayollar (1.3.1)
+
+| Gerçek pencerede | Sonuç |
+|---|---|
+| "Okunmamış" açıkken gelen yeni posta listeye düşüyor (Gelen Kutusu; ayrıca "Tüm klasörler") | bekliyor |
+| İleti metnine tıkladıktan sonra Ctrl+R, Ctrl+E, Delete ve F6 çalışıyor; Ctrl+C metni kopyalıyor | bekliyor |

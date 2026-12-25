@@ -8,7 +8,7 @@ use crate::calendar::band::{self, MeetingBand};
 use crate::mail::undo::UndoOffer;
 use crate::strings::{count, fmt, text, S};
 use chrono::{DateTime, TimeZone};
-use postaci_ews::model::WellKnownFolder;
+use postaci_ews::model::{Importance, MailSummary, WellKnownFolder};
 use std::ops::Range;
 
 /// What the list can be narrowed to (C# `MailFilter`); the words of a search come with Task 7.
@@ -46,6 +46,13 @@ impl MailFilters {
 
     pub fn is_empty(self) -> bool {
         self.0 == 0
+    }
+
+    /// The message passes every filter that is on.
+    pub fn pass(self, mail: &MailSummary) -> bool {
+        (!self.contains(MailFilter::Unread) || !mail.is_read)
+            && (!self.contains(MailFilter::Attachments) || mail.has_attachments)
+            && (!self.contains(MailFilter::Important) || mail.importance == Importance::High)
     }
 
     /// The one filter that is on, when only one is.
@@ -311,6 +318,12 @@ impl MailState {
     /// The search in all folders is the one shown.
     pub fn searches_all_folders(&self) -> bool {
         self.is_search_active() && self.search_all_folders
+    }
+
+    /// The filters alone narrow the list, without words: new mail can be held against them here. (Words are the
+    /// server's to look for.)
+    pub fn only_filters(&self) -> bool {
+        self.is_search_active() && self.active_query.as_deref().is_none_or(|q| q.trim().is_empty())
     }
 
     /// The words searched for, in quotes; else the folder's name ("Tüm klasörler" for filters in all folders).
