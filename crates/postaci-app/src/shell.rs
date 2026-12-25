@@ -111,7 +111,7 @@ pub fn App() -> Element {
     let maximized = crate::titlebar::use_maximized();
     // The app's own frame, before the window is first shown (below).
     use_hook(|| if own_title_bar { crate::window::own_frame(); });
-    use_hook(crate::window::palette_key_from_anywhere);
+    use_hook(crate::window::keys_from_anywhere);
     use_hook(|| crate::window::fit_to_screen(&startup.preferences));
     crate::window::use_remembered_size(startup.live.clone());
     let mut screen = use_signal(|| match first_screen(&startup.args) {

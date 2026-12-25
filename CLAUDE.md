@@ -138,7 +138,7 @@ dbus-run-session -- cargo run -q -p postaci-app --example calendar_probe        
 dbus-run-session -- cargo run -q -p postaci-app --example compose_probe          # 21 denetim
 dbus-run-session -- cargo run -q -p postaci-app --example editor_probe
 dbus-run-session -- cargo run -q -p postaci-app --example settings_probe         # 13 denetim; kendi geçici ayar klasörüyle
-dbus-run-session -- cargo run -q -p postaci-app --example palette_probe          # 17 denetim; komut paleti
+dbus-run-session -- cargo run -q -p postaci-app --example palette_probe          # 21 denetim; komut paleti, ileti metnindeyken kısayollar
 dbus-run-session -- cargo run -q -p postaci-app --example desktop_probe   # 26 denetim; sahte bildirim sunucusu ve tepsi
 cargo run -q -p postaci-app --example preview -- contacts light out.html   # sayfayı durağan HTML'e çizer
 cargo run -q -p postaci-app --example preview -- settings dark out.html fonts   # Ayarlar'ın bir bölümü

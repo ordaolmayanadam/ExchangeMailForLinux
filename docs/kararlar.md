@@ -344,4 +344,13 @@ Aşama 4b, 5 ve 6'nın son incelemelerinde ertelenen küçük bulgular, 1.0.0'da
   - The words match as in the settings' search; an apostrophe need not be typed ("takvime" finds "Takvim'e git").
   - Groups go by their best line. People come from the directory after 300 ms and stand under the rest, so that no line moves under the hand; searching the mail is always last.
   - What acts on the open message is offered on the mail page only, where it is seen, and never first: Enter right after Ctrl+K does no harm.
-  - **The key is also taken from GTK's window:** the page hears no key while the focus is in the message's text (a sandboxed frame) or on nothing. Only Ctrl+K for now; the page's other shortcuts stay silent there as before.
+  - **The key is also taken from GTK's window:** the page hears no key while the focus is in the message's text (a sandboxed frame) or on nothing. Only Ctrl+K in 1.3.0; the others since ("1.3.0 sonrası").
+
+## 1.3.0 sonrası
+
+- **A list narrowed by filters takes in new mail** (feedback: with "Okunmamış" on, mail that arrived was counted and announced but not listed). The check for new mail left every filtered or searched list alone, as on Windows.
+  - The check reads the folder's plain first page and holds it against the filters itself: the server's search finds mail only once it is indexed, a while after it arrives.
+  - In all folders it reads the inbox and the folders whose counts changed since the last check.
+  - Mail that stops passing (read elsewhere) stays, shown read, as when it is read here; mail deleted elsewhere goes.
+  - A search for words is still not kept up to date: only the server can say what matches.
+- **All shortcuts work from the message's text**, not only Ctrl+K: GTK's window hands every key that is a shortcut (`shortcuts::is_the_apps`) to the page when the focus is in a frame or on nothing, but not under a dialog, a card or a menu. Copying, selecting all and scrolling stay the text's.

@@ -1,6 +1,7 @@
 //! Where the window buttons go: the desktop's own order (GNOME's `button-layout`, which KDE's GTK settings write too),
 //! so the app's title bar matches the other windows.
 
+use crate::shortcuts::{self, KeyPress};
 use postaci_core::preferences::UserPreferences;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -164,16 +165,22 @@ pub fn own_frame() -> bool {
     false
 }
 
-/// Ctrl+K pressed where the page hears no key: in the open message's text (a sandboxed frame without scripts) or with
-/// the focus on nothing. Handed to the shell as if pressed there; not under a dialog.
-const PALETTE_KEY_JS: &str = "(() => { const a = document.activeElement;
+/// A key pressed where the page hears none: in the open message's text (a sandboxed frame without scripts) or with the
+/// focus on nothing. Given to the page as if pressed there; not under a dialog, a card or a menu.
+fn hand_over_js(press: KeyPress<'_>, code: &str) -> String {
+    format!(
+        "(() => {{ const a = document.activeElement;
   if (a && a !== document.body && a.tagName !== 'IFRAME') return;
-  if (document.querySelector('.scrim')) return;
-  document.querySelector('.shell')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true, bubbles: true, cancelable: true })); })();";
+  if (document.querySelector('.scrim, .card-scrim, .menu-scrim, .palette-scrim')) return;
+  const to = a?.closest('.shell') ? a : document.querySelector('.mail-page, .calendar-page, .contacts-page, .settings-page') || document.querySelector('.shell');
+  to?.dispatchEvent(new KeyboardEvent('keydown', {{ key: {:?}, code: {code:?}, ctrlKey: {}, shiftKey: {}, bubbles: true, cancelable: true }})); }})();",
+        press.key, press.ctrl, press.shift
+    )
+}
 
-/// Ctrl+K opens the command palette wherever the keyboard is in the window: GTK's window sees the key before the web
-/// view does. The key goes on to the page, which answers it itself when it hears it.
-pub fn palette_key_from_anywhere() {
+/// The app's shortcuts work wherever the keyboard is in the window: GTK's window sees a key before the web view does.
+/// The key goes on to the page, which answers it itself when it hears it.
+pub fn keys_from_anywhere() {
     #[cfg(target_os = "linux")]
     {
         use dioxus::desktop::tao::platform::unix::WindowExtUnix;
@@ -182,13 +189,21 @@ pub fn palette_key_from_anywhere() {
         let desktop = dioxus::desktop::window();
         let gtk_window = desktop.window.gtk_window().clone();
         let page = std::rc::Rc::downgrade(&desktop);
-        gtk_window.connect_key_press_event(move |_, key| {
-            let held = key.state() & (ModifierType::CONTROL_MASK | ModifierType::SHIFT_MASK | ModifierType::MOD1_MASK | ModifierType::SUPER_MASK);
-            if held == ModifierType::CONTROL_MASK
-                && matches!(key.keyval().to_unicode(), Some('k' | 'K'))
-                && let Some(page) = page.upgrade()
-            {
-                let _ = page.webview.evaluate_script(PALETTE_KEY_JS);
+        gtk_window.connect_key_press_event(move |_, event| {
+            let held = event.state();
+            let name = event.keyval().name();
+            if let Some((key, code)) = shortcuts::page_key(event.keyval().to_unicode(), name.as_deref().unwrap_or_default()) {
+                let press = KeyPress {
+                    key: &key,
+                    ctrl: held.contains(ModifierType::CONTROL_MASK),
+                    shift: held.contains(ModifierType::SHIFT_MASK),
+                    alt: held.intersects(ModifierType::MOD1_MASK | ModifierType::SUPER_MASK),
+                };
+                if shortcuts::is_the_apps(press)
+                    && let Some(page) = page.upgrade()
+                {
+                    let _ = page.webview.evaluate_script(&hand_over_js(press, &code));
+                }
             }
             gtk::glib::Propagation::Proceed
         });

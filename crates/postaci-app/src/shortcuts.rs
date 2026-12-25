@@ -65,6 +65,27 @@ pub fn handle(press: KeyPress<'_>) -> Option<Command> {
     }
 }
 
+/// The key is a shortcut of the app when no text is being typed. (The pages' own keys are all among the mail page's.)
+pub fn is_the_apps(press: KeyPress<'_>) -> bool {
+    handle(press).is_some() || mail(press, Focus::Other).is_some()
+}
+
+/// A key as the desktop names it (the character it types, its GTK name), as the page would report it: `key` and
+/// `code`. None for keys no shortcut uses.
+pub fn page_key(typed: Option<char>, name: &str) -> Option<(String, String)> {
+    let same = |key: &str| Some((key.to_owned(), key.to_owned()));
+    match name {
+        "Delete" | "KP_Delete" => return same("Delete"),
+        "Escape" | "F5" | "F6" | "F9" => return same(name),
+        _ => {}
+    }
+    match typed? {
+        c if c.is_ascii_alphabetic() => Some((c.to_string(), format!("Key{}", c.to_ascii_uppercase()))),
+        c if c.is_ascii_digit() => Some((c.to_string(), format!("Digit{c}"))),
+        _ => None,
+    }
+}
+
 /// The settings page's commands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingsCommand {
@@ -227,6 +248,45 @@ mod tests {
         assert_eq!(press("i", true, false), None);
         assert_eq!(handle(KeyPress { key: "1", ctrl: true, shift: false, alt: true }), None);
         assert_eq!(press("4", true, false), None);
+    }
+
+    #[test]
+    fn the_desktops_keys_are_named_as_the_page_names_them() {
+        let key = |typed, name| page_key(typed, name).map(|(key, code)| format!("{key} {code}"));
+        assert_eq!(key(Some('r'), "r").as_deref(), Some("r KeyR"));
+        assert_eq!(key(Some('R'), "R").as_deref(), Some("R KeyR"));
+        assert_eq!(key(Some('1'), "KP_1").as_deref(), Some("1 Digit1"));
+        assert_eq!(key(Some('\u{7f}'), "Delete").as_deref(), Some("Delete Delete"));
+        assert_eq!(key(Some('\u{1b}'), "Escape").as_deref(), Some("Escape Escape"));
+        assert_eq!(key(None, "F6").as_deref(), Some("F6 F6"));
+        for (typed, name) in [(None, "Control_L"), (None, "F1"), (Some('"'), "quotedbl"), (Some('ş'), "scedilla")] {
+            assert_eq!(key(typed, name), None, "{name}");
+        }
+    }
+
+    #[test]
+    fn the_apps_keys_are_told_from_the_texts() {
+        let ours = |key: &str, ctrl: bool, shift: bool| is_the_apps(KeyPress { key, ctrl, shift, alt: false });
+        for (key, ctrl, shift) in [("r", true, false), ("R", true, true), ("Delete", false, false), ("F6", false, true), ("2", true, false), ("k", true, false), ("Escape", false, false)] {
+            assert!(ours(key, ctrl, shift), "{key}");
+        }
+        // Copying, selecting all and scrolling stay the text's.
+        for (key, ctrl) in [("c", true), ("a", true), ("r", false), ("ArrowRight", false)] {
+            assert!(!ours(key, ctrl, false), "{key}");
+        }
+        assert!(!is_the_apps(KeyPress { key: "r", ctrl: true, shift: false, alt: true }));
+    }
+
+    #[test]
+    fn every_pages_keys_are_the_apps() {
+        for key in ["n", "z", "e", "F5", "Escape", "Delete", "k"] {
+            for ctrl in [false, true] {
+                let press = KeyPress { key, ctrl, shift: false, alt: false };
+                if settings(press).is_some() || calendar(press, Focus::Other).is_some() || contacts(press, Focus::Other).is_some() {
+                    assert!(is_the_apps(press), "{key}");
+                }
+            }
+        }
     }
 
     #[test]
