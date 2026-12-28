@@ -111,6 +111,26 @@ fn scroll_to_show(top: f64, bottom: f64, view_top: f64, view_h: f64) -> Option<f
     }
 }
 
+/// Scrolls the row from `top` to `bottom` into view and gives it the keyboard once it is drawn. The page measures the
+/// list itself: when the list has just been put on the page, its height is not known here yet. The search behind it
+/// may have taken a while: a text box, or whatever is open over the page, keeps the keyboard.
+fn reveal_row(key: &str, top: f64, bottom: f64) -> String {
+    let row = super::js_string(&format!("row-{key}"));
+    format!(
+        "const p = document.getElementById('mail-items'); if (!p) return;
+         if ({top} < p.scrollTop) p.scrollTop = {top}; else if ({bottom} > p.scrollTop + p.clientHeight) p.scrollTop = {bottom} - p.clientHeight;
+         let tries = 40;
+         const take = () => {{
+           const r = document.getElementById({row});
+           if (!r) {{ if (tries-- > 0) setTimeout(take, 25); return; }}
+           const a = document.activeElement;
+           if (a && a.matches('input, textarea, select, [contenteditable]') || document.querySelector('.scrim, .card-scrim, .menu-scrim, .palette-scrim')) return;
+           r.focus({{preventScroll: true}});
+         }};
+         take();"
+    )
+}
+
 #[component]
 pub fn ListPane(mail: Shared<MainViewModel>, photos: Option<Shared<DirectoryPhotos>>) -> Element {
     let state = use_model(mail.state());
@@ -156,7 +176,7 @@ pub fn ListPane(mail: Shared<MainViewModel>, photos: Option<Shared<DirectoryPhot
     });
 
     // A message opened from a person card or a notification may be far down the list, or the page not shown yet: its
-    // row comes into view and takes the keyboard.
+    // row comes into view and takes the keyboard, unless something is being typed or a dialog, card or menu is open.
     let reveal = state.reveal.as_ref().and_then(|key| {
         let index = state.row_index(key)?;
         let entry = list.iter().position(|e| *e == Entry::Row(index))?;
@@ -165,13 +185,8 @@ pub fn ListPane(mail: Shared<MainViewModel>, photos: Option<Shared<DirectoryPhot
     let reveals = mail.clone();
     use_effect(use_reactive!(|reveal| {
         let Some((key, top, bottom)) = reveal else { return };
-        let (view_top, view_h) = (*scroll_top.peek(), *viewport_h.peek());
-        if let Some(to) = scroll_to_show(top, bottom, view_top, view_h) {
-            scroll_top.set(to);
-            document::eval(&format!("document.getElementById('mail-items').scrollTop = {to};"));
-        }
-        focus_row.set(Some(key.clone()));
-        want_focus.set(Some(key));
+        document::eval(&reveal_row(&key, top, bottom));
+        focus_row.set(Some(key));
         reveals.revealed();
     }));
 

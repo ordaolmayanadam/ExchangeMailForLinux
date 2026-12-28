@@ -6,10 +6,14 @@ use postaci_ews::ops::folders::INBOX_FOLDER;
 
 impl MainViewModel {
     /// The folders a person card looks in for the person's latest messages: the inbox, and the open folder unless it
-    /// lists your own messages.
+    /// lists your own messages or a search in all folders leaves it out (Deleted Items, Junk Email): a message found
+    /// there could not be shown.
     pub fn person_mail_folders(&self) -> Vec<String> {
         let open = self.inner.state.read(|s| {
-            s.selected().filter(|f| !f.shows_recipients() && f.well_known != WellKnownFolder::Inbox).map(|f| f.id.clone())
+            s.selected()
+                .filter(|f| !f.shows_recipients() && f.well_known != WellKnownFolder::Inbox)
+                .filter(|f| search::searched_folders(&s.folders).iter().any(|searched| searched.id == f.id))
+                .map(|f| f.id.clone())
         });
         std::iter::once(INBOX_FOLDER.to_owned()).chain(open).collect()
     }
@@ -29,10 +33,11 @@ impl MainViewModel {
         self.reveal_item(item_id);
     }
 
-    /// Selects the row that has the item, if the list does.
+    /// Selects the item's row, if the list has one. A conversation counts for its newest item only: an older one would be
+    /// folded among the others.
     fn reveal_item(&self, item_id: Option<&str>) -> bool {
         let key = item_id.and_then(|id| {
-            self.inner.state.read(|s| s.messages.iter().find(|m| m.item_ids().iter().any(|i| i.id == id)).map(MessageItemViewModel::key))
+            self.inner.state.read(|s| s.messages.iter().find(|m| m.id.id == id).map(MessageItemViewModel::key))
         });
         if let Some(key) = &key {
             self.reveal_message(key);
@@ -142,6 +147,86 @@ mod tests {
         vm.set_search_scope(SearchScope::AllFolders);
         vm.search("").await;
         assert!(vm.state().read(|s| s.search_all_folders));
+    }
+
+    /// The box's ✕ and deleting the words end the search as they do while typing, not through Enter.
+    #[tokio::test(start_paused = true)]
+    async fn clearing_the_words_goes_back_to_your_own_scope() {
+        let server = FakeEwsServer::new();
+        let vm = open(&server).await;
+        for _ in 0..3 {
+            server.on("FindItem", &items(&[("P", true)]));
+        }
+        vm.show_messages_from(&ayse(), None).await;
+        assert!(vm.state().read(|s| s.search_all_folders));
+        vm.set_search_text("");
+        assert!(!vm.state().read(|s| s.search_all_folders || s.is_search_active()));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn all_folders_chosen_during_the_one_search_is_kept_for_the_next_start() {
+        let server = FakeEwsServer::new();
+        let vm = open(&server).await;
+        for _ in 0..3 {
+            server.on("FindItem", &items(&[("P", true)]));
+        }
+        vm.show_messages_from(&ayse(), None).await;
+        let asked = sent(&server, "FindItem");
+        vm.set_search_scope(SearchScope::AllFolders);
+        assert!(vm.session().preferences.read(|p| p.search_all_folders));
+        assert_eq!(sent(&server, "FindItem"), asked); // the same search: nothing to load again
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_folder_the_search_leaves_out_is_not_looked_in() {
+        let server = FakeEwsServer::new();
+        server
+            .on("GetFolder", &well_known())
+            .on("FindFolder", &folders(&[("INBOX", "ROOT", "Gelen Kutusu", 1), ("DELETED", "ROOT", "Silinmiş Öğeler", 0), ("old", "DELETED", "Eski", 0)]))
+            .on("FindItem", &items(&[("A", true)]));
+        answer_details(&server, 5);
+        let vm = page(&server, UserPreferences { mark_as_read: MarkAsReadMode::Never, conversation_view: false, ..UserPreferences::default() });
+        vm.initialize().await;
+        until(&vm, |s| s.messages.len() == 1 && !s.is_loading_list).await;
+        for folder in ["DELETED", "old"] {
+            server.on("FindItem", &items(&[("D", true)]));
+            vm.select_folder(folder);
+            assert_eq!(vm.person_mail_folders(), ["inbox"], "{folder}"); // the message could not be shown afterwards
+        }
+    }
+
+    /// The row to bring into view belongs to the list it was asked for in.
+    #[tokio::test(start_paused = true)]
+    async fn another_folder_forgets_the_row_to_bring_into_view() {
+        let server = FakeEwsServer::new();
+        let vm = open(&server).await;
+        vm.show_messages_from(&ayse(), Some("A")).await;
+        assert!(vm.state().read(|s| s.reveal.is_some()));
+        server.on("FindItem", &items(&[("P", true)]));
+        vm.select_folder("projects");
+        assert_eq!(vm.state().read(|s| s.reveal.clone()), None);
+    }
+
+    /// Its conversation would open with the message folded among the others.
+    #[tokio::test(start_paused = true)]
+    async fn an_older_message_of_a_listed_conversation_is_shown_on_its_own() {
+        let server = FakeEwsServer::new();
+        server
+            .on("GetFolder", &well_known())
+            .on("FindFolder", &folders(&[("INBOX", "ROOT", "Gelen Kutusu", 1)]))
+            .on("FindConversation", CONVERSATIONS)
+            .on("GetItem", &summaries())
+            .on("GetConversationItems", THREAD)
+            .on("GetConversationItems", THREAD);
+        let vm = page(&server, UserPreferences { mark_as_read: MarkAsReadMode::Never, conversation_view: true, ..UserPreferences::default() });
+        vm.initialize().await;
+        until(&vm, |s| s.messages.len() == 2 && !s.is_loading_list && s.messages[0].id.id == "I2").await;
+        vm.show_messages_from(&ayse(), Some("I2")).await; // its newest: the conversation
+        assert!(!vm.state().read(MailState::is_search_active));
+        server.on("FindItem", &items(&[("I1", true)]));
+        vm.show_messages_from(&ayse(), Some("I1")).await;
+        assert!(vm.state().read(MailState::is_search_active));
+        assert_eq!(open_message(&vm).as_deref(), Some("I1"));
     }
 
     #[tokio::test(start_paused = true)]

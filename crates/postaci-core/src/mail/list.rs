@@ -365,6 +365,7 @@ impl MailState {
         self.active_query = None;
         self.filters = MailFilters::NONE;
         self.search_all_folders = self.search_all_folders_chosen;
+        self.reveal = None;
         self.search_changed();
     }
 

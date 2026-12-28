@@ -389,7 +389,34 @@ async fn card_mail() -> bool {
     )
     .await;
     all &= report("the_contacts_page_opens_a_message_too", found && opened, &format!("{subjects:?}"));
-    all
+    press("#mail-search", "Escape", false).await;
+    wait_js("return document.getElementById('mail-search').value === '';", Duration::from_secs(5)).await;
+    all & far_down_the_list().await
+}
+
+/// An older message opened from the Contacts page, in a list much lower than it first counts on: its row comes into
+/// view, and the search box, where typing goes on meanwhile, keeps the keyboard.
+async fn far_down_the_list() -> bool {
+    press(".rail-item", "3", true).await;
+    let kemal = row_of("Kemal Aksoy");
+    let found = wait_js(&format!("const r = {kemal}; if (r) r.click(); return !!r;"), Duration::from_secs(8)).await
+        && wait_js("return document.querySelectorAll('.contacts-detail .pc-mail-row').length === 2;", Duration::from_secs(8)).await;
+    js("const low = document.createElement('style'); low.id = 'probe-low'; low.textContent = '#mail-items{flex:none!important;height:200px!important}'; document.head.append(low);
+        new MutationObserver((_, o) => { const q = document.getElementById('mail-search'); if (q) { o.disconnect(); q.focus(); } }).observe(document.body, { childList: true, subtree: true });
+        [...document.querySelectorAll('.contacts-detail .pc-mail-row')].pop()?.click(); return true;")
+        .await;
+    let selected = wait_js("const r = document.querySelector('.mail-page .msg-head .subject'), q = document.getElementById('mail-search'); return !!r && !!q && q.value === '' && r.textContent.includes('Yükleme');", Duration::from_secs(8)).await;
+    let in_view = wait_js(
+        "const r = document.querySelector('.mail-page .it[aria-selected=true]'), p = document.getElementById('mail-items'); if (!r || !p) return false;
+         const a = r.getBoundingClientRect(), b = p.getBoundingClientRect(); return b.height === 200 && p.scrollTop > 0 && a.top >= b.top - 1 && a.bottom <= b.bottom + 1;",
+        Duration::from_secs(3),
+    )
+    .await;
+    tokio::time::sleep(Duration::from_millis(700)).await; // the row would have taken the keyboard by now
+    let typing = js("return document.activeElement?.id || document.activeElement?.className || '';").await;
+    js("document.getElementById('probe-low')?.remove(); return true;").await;
+    let kept = typing == serde_json::Value::String("mail-search".into());
+    report("a_row_far_down_comes_into_view_and_typing_goes_on", found && selected && in_view && kept, &format!("found {found}, selected {selected}, in view {in_view}, focus {typing}"))
 }
 
 /// Someone outside the company: filled in from your contacts, and added to them from the card.

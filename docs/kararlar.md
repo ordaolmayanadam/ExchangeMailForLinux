@@ -362,7 +362,10 @@ Aşama 4b, 5 ve 6'nın son incelemelerinde ertelenen küçük bulgular, 1.0.0'da
   - The messages are searched with `from:<address>` in the inbox and the open folder, one request each. The card does not wait for them (`is_settled` leaves them out); faint lines hold their place.
   - Cards without buttons (the compose window, the event dialog) show no messages: there is no list to open them in.
 - **"Tümünü göster" searches all folders this once:** `search_all_folders_chosen` keeps your own scope, and the search goes back to it when it ends.
-- **A message selected from outside the list comes into view** (`MailState::reveal`, held until the list has drawn it, so it also works from another page). Notifications use it too.
+  - Choosing "Tüm klasörler" by hand during that search keeps it, also for the next start.
+- **The card does not look in Deleted Items or Junk Email,** even when one of them is open: the search in all folders leaves them out, so a message found there could not be shown.
+- **An older message of a listed conversation is shown by the search,** not by its conversation, where it would be folded (Windows opens the conversation).
+- **A message selected from outside the list comes into view** (`MailState::reveal`, held until the list has drawn it or another folder opens, so it also works from another page). Notifications use it too. The page measures the list: just put on the page, its height is not known to the program yet. The row takes the keyboard unless a text box has it or a dialog, card or menu is open.
 - **A closed card forgets its person:** opened again for the same one it counted as ready, showed the old parts, then emptied and filled again. Found by `contacts_probe`.
 - **Adding from a card leaves the Contacts page where it is:** the dialog opens over the page shown, and the focus goes back to the name.
 - **An invitation is over once its meeting has ended,** never for a series: Exchange gives only the first meeting's times (`calendar:CalendarItemType` is `RecurringMaster`).

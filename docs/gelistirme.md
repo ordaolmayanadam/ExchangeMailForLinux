@@ -726,7 +726,7 @@ Ctrl+K ya da soldaki çubuktaki büyüteç (`docs/kararlar.md`, "1.2.4 sonrası"
 
 ## Kişi kartı ve geçmiş davetler (1.4.0)
 
-Başsız KWin'de art arda üç koşuda `contacts_probe` 24/24. Kartın önizlemeleri açık ve koyu temada: `preview person-card light out.html [person|outside|contact]`.
+Başsız KWin'de üç koşuda `contacts_probe` 25/25. Kartın önizlemeleri açık ve koyu temada: `preview person-card light out.html [person|outside|contact]`.
 
 | Gerçek hesapla | Sonuç |
 |---|---|

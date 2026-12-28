@@ -1124,6 +1124,7 @@ impl MainViewModel {
             let ended = text.is_empty() && s.active_query.is_some();
             if ended {
                 s.active_query = None;
+                s.search_all_folders = s.search_all_folders_chosen;
                 s.search_changed();
             }
             ended
@@ -1162,15 +1163,15 @@ impl MainViewModel {
     /// Where a search looks: the open folder or all folders. Kept for the next search.
     pub fn set_search_scope(&self, scope: SearchScope) {
         let all = scope == SearchScope::AllFolders;
-        let (changed, active) = self.inner.state.update(|s| {
-            s.search_all_folders_chosen = all;
-            (std::mem::replace(&mut s.search_all_folders, all) != all, s.is_search_active())
+        let (chosen, changed, active) = self.inner.state.update(|s| {
+            let chosen = std::mem::replace(&mut s.search_all_folders_chosen, all) != all;
+            (chosen, std::mem::replace(&mut s.search_all_folders, all) != all, s.is_search_active())
         });
-        if !changed {
-            return;
+        // Chosen while a card's search already looks there: kept, with nothing to load again.
+        if chosen {
+            self.inner.session.preferences.update(|p| p.search_all_folders = all);
         }
-        self.inner.session.preferences.update(|p| p.search_all_folders = all);
-        if active {
+        if changed && active {
             self.inner.state.update(|s| s.result_count = None);
             self.reload_list();
         }
