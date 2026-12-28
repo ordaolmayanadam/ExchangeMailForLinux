@@ -6,10 +6,21 @@ use super::grid::{status_class, use_minute};
 use crate::icons::Icon;
 use crate::pages::Shared;
 use dioxus::prelude::*;
-use postaci_core::calendar::format::AttendanceKind;
+use postaci_core::calendar::format::{AttendanceKind, TimeStatus};
 use postaci_core::calendar::view_model::{CalendarState, CalendarViewModel};
 use postaci_core::strings::{text, S};
 use std::rc::Rc;
+
+/// The dot before whether a meeting's time is free: green when free, amber on a conflict, gray once it is over.
+pub fn time_dot(status: &TimeStatus) -> &'static str {
+    if status.is_over() {
+        "st-dot over"
+    } else if status.is_free() {
+        "st-dot free"
+    } else {
+        "st-dot conflict"
+    }
+}
 
 /// The class that colors an answer's dot: accepted, tentative, no answer, declined.
 pub fn attendance_class(kind: AttendanceKind) -> &'static str {

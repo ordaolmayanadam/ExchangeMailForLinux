@@ -123,7 +123,7 @@ impl MainViewModel {
             key = find();
         }
         if let Some(key) = key {
-            self.select_message(Some(&key));
+            self.reveal_message(&key);
         }
     }
 }

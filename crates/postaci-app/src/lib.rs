@@ -609,13 +609,15 @@ mod tests {
         use postaci_core::calendar::format::AttendanceKind;
         use postaci_core::clock::Clock;
         use postaci_core::contacts::card::{PersonCardState, PersonCardViewModel};
+        use postaci_core::contacts::day_strip::DayStrip;
         use postaci_core::preferences::UserPreferences;
         use postaci_core::session::MailSession;
         use postaci_core::settings::AccountSettings;
         use postaci_core::strings::{fmt, text, S};
         use postaci_ews::fake::FakeEwsServer;
         use postaci_ews::model::{
-            AutomaticReply, DirectoryPerson, DistributionListMember, DistributionListMembers, MailboxAddress,
+            AutomaticReply, BusyInterval, ContactInfo, DirectoryPerson, DistributionListMember, DistributionListMembers, FreeBusyStatus, Importance,
+            ItemId, MailSummary, MailboxAddress,
         };
         use std::sync::Arc;
 
@@ -661,6 +663,8 @@ mod tests {
                 mail: EventHandler::new(|_| {}),
                 send_file: EventHandler::new(|_| {}),
                 schedule: EventHandler::new(|_| {}),
+                add_contact: EventHandler::new(|_| {}),
+                open_mail: EventHandler::new(|_| {}),
             });
             rsx! { PersonCard { card: shown.card.clone(), photos: None, actions, embedded: shown.embedded, on_open: |_| {} } }
         }
@@ -740,6 +744,97 @@ mod tests {
             // Embedded in the Contacts page there is nothing to add.
             let embedded = render(|s| s.address = Some(address("Dış Kişi", "dis@disari.com")), true, true);
             assert!(!embedded.contains(text(S::Person_NotInDirectory)) && !embedded.contains("Dış Kişi"));
+        }
+
+        fn mail(id: &str, subject: &str, day: u32) -> MailSummary {
+            MailSummary {
+                item_id: ItemId::new(id, None),
+                subject: subject.into(),
+                from: None,
+                display_to: String::new(),
+                received: chrono::FixedOffset::east_opt(3 * 3600).unwrap().with_ymd_and_hms(2026, 12, day, 8, 30, 0).unwrap(),
+                is_read: true,
+                has_attachments: false,
+                importance: Importance::Normal,
+                preview: String::new(),
+                item_class: "IPM.Note".into(),
+            }
+        }
+
+        #[tokio::test]
+        async fn the_day_is_a_strip_under_the_status() {
+            let at = |h| chrono::FixedOffset::east_opt(3 * 3600).unwrap().with_ymd_and_hms(2026, 12, 14, h, 0, 0).unwrap();
+            let busy = [BusyInterval { start: at(9), end: at(10), status: FreeBusyStatus::Busy }];
+            let fill = move |s: &mut PersonCardState| {
+                burak(s);
+                s.today_strip = DayStrip::of(&busy, at(13));
+            };
+            for (actions, embedded) in [(true, false), (false, false), (true, true)] {
+                let html = render(fill.clone(), actions, embedded);
+                in_order(&html, &["Bugün yok", r#"class="pc-strip""#, r#"aria-label="09:00 – 10:00 Meşgul""#, "blk busy", "left:10%;width:10%", "pc-strip-now", "left:50%", ">08<", ">13<", ">18<"]);
+            }
+            // The day over, or unknown: no strip.
+            assert!(!render(burak, true, false).contains("pc-strip"));
+        }
+
+        #[tokio::test]
+        async fn the_strips_place_is_held_while_the_day_loads() {
+            let loading = |s: &mut PersonCardState| {
+                burak(s);
+                s.today = None;
+                s.is_loading_today = true;
+            };
+            let html = render(loading, true, false);
+            assert!(html.contains(r#"class="pc-strip""#) && !html.contains("blk busy") && !html.contains("pc-strip-now"), "{html}");
+        }
+
+        #[tokio::test]
+        async fn the_last_messages_open_from_the_card() {
+            let fill = |s: &mut PersonCardState| {
+                burak(s);
+                s.recent_mail = vec![mail("M1", "Depo sayımı", 14), mail("M2", "  ", 2)];
+            };
+            for embedded in [false, true] {
+                let html = render(fill, true, embedded);
+                in_order(&html, &["Yıllık izindeyim.", text(S::Person_RecentMail), "Depo sayımı", "08:30", text(S::Common_NoSubject), text(S::Person_ShowAllMail), text(S::Person_Organization)]);
+            }
+            // Nothing opens from the compose window's card, and nothing found leaves no heading.
+            assert!(!render(fill, false, false).contains(text(S::Person_RecentMail)));
+            assert!(!render(burak, true, false).contains(text(S::Person_RecentMail)));
+        }
+
+        #[tokio::test]
+        async fn faint_lines_hold_the_messages_place() {
+            let loading = |s: &mut PersonCardState| {
+                burak(s);
+                s.is_loading_recent_mail = true;
+            };
+            let html = render(loading, true, false);
+            in_order(&html, &[text(S::Person_RecentMail), "pc-mail-wait", "pc-mail-wait", "pc-mail-wait"]);
+            assert!(!html.contains(text(S::Person_ShowAllMail)));
+        }
+
+        #[tokio::test]
+        async fn your_contacts_fill_in_someone_outside_the_company() {
+            let outside = |s: &mut PersonCardState| s.address = Some(address("Kemal Aksoy", "kemal@disari.com"));
+            let html = render(outside, true, false);
+            in_order(&html, &["kemal@disari.com", text(S::Person_NotInDirectory), text(S::Contacts_AddToMine)]);
+            // Without buttons nothing can be added.
+            assert!(!render(outside, false, false).contains(text(S::Contacts_AddToMine)));
+
+            let saved = |s: &mut PersonCardState| {
+                s.address = Some(address("Kemal Aksoy", "kemal@disari.com"));
+                s.contact = Some(ContactInfo {
+                    display_name: "Kemal Aksoy".into(),
+                    job_title: Some("Satın Alma Müdürü".into()),
+                    company: Some("Denizyolu".into()),
+                    mobile_phone: Some("+90 555 000 00 00".into()),
+                    ..ContactInfo::default()
+                });
+            };
+            let html = render(saved, true, false);
+            in_order(&html, &["Kemal Aksoy", "Satın Alma Müdürü", "Denizyolu", "+90 555 000 00 00", text(S::Person_InContacts)]);
+            assert!(!html.contains(text(S::Person_NotInDirectory)) && !html.contains(text(S::Contacts_AddToMine)));
         }
 
         #[tokio::test]
@@ -962,6 +1057,8 @@ mod tests {
                 mail: EventHandler::new(|_| {}),
                 send_file: EventHandler::new(|_| {}),
                 schedule: EventHandler::new(|_| {}),
+                add_contact: EventHandler::new(|_| {}),
+                open_mail: EventHandler::new(|_| {}),
             };
             rsx! { ContactsPage { contacts, photos: None, actions } }
         }

@@ -274,10 +274,11 @@ impl DemoMailbox {
             office: String::new(),
         };
         let company = mailbox.company.clone();
+        let kemal = outside("Kemal Aksoy", "Ethan Reed", "kemal.aksoy@denizyolu.example", "ethan.reed@bluewave.example", "Satın Alma Müdürü", "Purchasing Manager", "0142");
         let mut contacts: Vec<(DemoPerson, String)> =
             mailbox.people.iter().filter(|p| **p != mailbox.me).map(|p| (p.clone(), company.clone())).collect();
         contacts.push((
-            outside("Kemal Aksoy", "Ethan Reed", "kemal.aksoy@denizyolu.example", "ethan.reed@bluewave.example", "Satın Alma Müdürü", "Purchasing Manager", "0142"),
+            kemal.clone(),
             t("Denizyolu Taşımacılık", "Bluewave Shipping"),
         ));
         contacts.push((
@@ -291,7 +292,7 @@ impl DemoMailbox {
         let culture = mailbox.culture();
         mailbox.contacts.sort_by(|a, b| culture.compare_text(&a.person.name, &b.person.name));
         let cast = [elif.clone(), mert.clone(), can.clone(), ayse.clone(), burak.clone(), selin.clone(), zeynep.clone()];
-        mailbox.messages = mailbox.build_messages([elif, mert, zeynep, can, ayse, burak, selin, emre]);
+        mailbox.messages = mailbox.build_messages([elif, mert, zeynep, can, ayse, burak, selin, emre, kemal]);
         mailbox.events = mailbox.build_events(cast, first_day);
         // The invitation is for the client prep meeting, which waits in the calendar for an answer.
         if let Some(i) = mailbox.messages.iter().position(|m| m.item_class == "IPM.Schedule.Meeting.Request") {
@@ -591,8 +592,8 @@ impl DemoMailbox {
         events
     }
 
-    fn build_messages(&mut self, people: [DemoPerson; 8]) -> Vec<DemoMessage> {
-        let [elif, mert, zeynep, can, ayse, burak, selin, emre] = people;
+    fn build_messages(&mut self, people: [DemoPerson; 9]) -> Vec<DemoMessage> {
+        let [elif, mert, zeynep, can, ayse, burak, selin, emre, kemal] = people;
         let me = self.me.clone();
         let ops = self.groups[0].0.clone();
         let xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -747,6 +748,19 @@ impl DemoMailbox {
             ("Yılbaşı etkinliği anketi", "End-of-year party survey"),
             ("Yılbaşı etkinliği için tarih ve mekân tercihlerinizi soruyoruz. Anket cuma gününe kadar açık.",
              "We would like your preferences for the end-of-year party date and venue. The survey is open until Friday."),
+            Extra::default());
+        // From outside the company; the sender is in the contacts.
+        let at = self.ago(9, 10, 15);
+        self.add(&mut list, "inbox", &kemal, &[&me], at,
+            ("Aralık sevkiyat adetleri", "December shipment volumes"),
+            ("Merhaba Deniz Bey,\n\nAralık ayı için kesinleşen sevkiyat adetlerini hafta sonuna kadar paylaşacağız.",
+             "Hi Alex,\n\nWe will share the confirmed shipment volumes for December by the end of the week."),
+            Extra::default());
+        let at = self.ago(12, 14, 30);
+        self.add(&mut list, "inbox", &kemal, &[&me], at,
+            ("Yükleme rampası saatleri", "Loading dock hours"),
+            ("Merhaba, yükleme rampası için yeni çalışma saatlerimizi bilginize sunarız.",
+             "Hello, please note our new opening hours for the loading dock."),
             Extra::default());
         let at = self.ago(2, 17, 15);
         self.add(&mut list, "sentitems", &me, &[&selin], at,

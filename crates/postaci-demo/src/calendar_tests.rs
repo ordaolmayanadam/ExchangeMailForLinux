@@ -166,14 +166,14 @@ async fn the_demo_invitation_is_for_a_meeting_in_the_calendar_and_answering_it_f
     let item = demo.mailbox().events.iter().find(|e| Some(&e.id) == meeting.calendar_item_id.as_ref().map(|i| &i.id)).unwrap().clone();
     assert_eq!((item.start, item.end, item.location.clone()), (meeting.start, meeting.end, meeting.location.clone()));
     assert_eq!(meeting.organizer.as_ref().map(|o| o.address.clone()), Some(item.organizer.address.clone()));
-    let band = MeetingBand::new(meeting.clone(), &client.find_appointments(meeting.start, meeting.end).await.unwrap(), false, None);
+    let band = MeetingBand::new(meeting.clone(), &client.find_appointments(meeting.start, meeting.end).await.unwrap(), false, None, now.fixed_offset());
     assert!(band.show_buttons());
 
     client.respond_to_meeting(&invitation, MeetingResponse::Accept, true).await.unwrap();
 
     let inbox = client.find_items("inbox", 0, 100, None).await.unwrap();
     assert!(!inbox.items.iter().any(|m| m.item_id.id == invitation.id));
-    let answered = MeetingBand::new(meeting.clone(), &client.find_appointments(meeting.start, meeting.end).await.unwrap(), false, None);
+    let answered = MeetingBand::new(meeting.clone(), &client.find_appointments(meeting.start, meeting.end).await.unwrap(), false, None, now.fixed_offset());
     assert!(answered.is_answered());
     assert_eq!(answered.answered_text(), "Kabul ettiniz, takviminizde");
 }

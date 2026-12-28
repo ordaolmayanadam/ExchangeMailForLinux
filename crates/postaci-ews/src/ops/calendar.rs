@@ -438,12 +438,13 @@ impl EwsClient {
             location: item.t_str("Location").unwrap_or_default(),
             organizer: parse_mailbox(item.get(ns::T, "Organizer").and_then(|o| o.get(ns::T, "Mailbox"))),
             calendar_item_id: calendar_item,
+            is_series: item.t_str("CalendarItemType").as_deref() == Some("RecurringMaster"),
         }))
     }
 
     /// A meeting message's or calendar item's times, place and organizer (the fields its type has).
     async fn meeting_fields(&self, id: &ItemId, more: &[&str]) -> Result<Option<El>, EwsError> {
-        let fields = ["calendar:Start", "calendar:End", "calendar:IsAllDayEvent", "calendar:Location", "calendar:Organizer"];
+        let fields = ["calendar:Start", "calendar:End", "calendar:IsAllDayEvent", "calendar:Location", "calendar:Organizer", "calendar:CalendarItemType"];
         let request = m("GetItem")
             .child(
                 m("ItemShape")
@@ -877,6 +878,26 @@ mod tests {
         assert_eq!(meeting.location, "Toplantı Odası 2");
         assert_eq!(meeting.organizer.unwrap().address, "burak@sirket.com");
         assert_eq!(meeting.calendar_item_id.unwrap().id, "CAL1");
+    }
+
+    #[tokio::test]
+    async fn an_invitation_to_a_series_says_so() {
+        for (kind, series) in [("RecurringMaster", true), ("Single", false), ("Occurrence", false)] {
+            let server = FakeEwsServer::new();
+            server.on(
+                "GetItem",
+                &ok_body(
+                    "GetItem",
+                    &format!(
+                        r#"<m:Items><t:MeetingRequest><t:ItemId Id="M" ChangeKey="k" /><t:Start>2026-10-29T11:00:00Z</t:Start>
+                          <t:End>2026-10-29T12:00:00Z</t:End><t:CalendarItemType>{kind}</t:CalendarItemType></t:MeetingRequest></m:Items>"#
+                    ),
+                ),
+            );
+            let meeting = server.client().get_meeting_invitation(&ItemId::new("M", None)).await.unwrap().unwrap();
+            assert_eq!(meeting.is_series, series, "{kind}");
+            assert!(format!("{:?}", server.request("GetItem")).contains("calendar:CalendarItemType"));
+        }
     }
 
     #[tokio::test]

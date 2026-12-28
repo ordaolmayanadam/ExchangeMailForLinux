@@ -44,6 +44,10 @@ mod connection;
 #[path = "from_notification.rs"]
 mod from_notification;
 
+/// What a person card shows and opens here.
+#[path = "from_person.rs"]
+mod from_person;
+
 /// A question asked before what cannot be undone ("Kalıcı olarak sil"): its title, the question, and the words on
 /// the button that goes ahead.
 #[derive(Debug, Clone, PartialEq)]
@@ -163,7 +167,8 @@ async fn wait_done(coming: Option<watch::Receiver<bool>>) {
 impl MainViewModel {
     pub fn new(session: Arc<MailSession>) -> MainViewModel {
         let (conversation_view, search_all_folders) = session.preferences.read(|p| (p.conversation_view, p.search_all_folders));
-        let state = MailState { account_email: session.account.email.clone(), is_conversation_view: conversation_view, search_all_folders, ..MailState::default() };
+        let state = MailState { account_email: session.account.email.clone(), is_conversation_view: conversation_view, search_all_folders,
+            search_all_folders_chosen: search_all_folders, ..MailState::default() };
         MainViewModel {
             inner: Arc::new(Inner {
                 session,
@@ -912,8 +917,9 @@ impl MainViewModel {
         let read = async {
             let Some(meeting) = self.client().get_meeting_invitation(id).await? else { return Ok(None) };
             let calendar = self.client().find_appointments(meeting.start, meeting.end).await?;
+            let now = self.inner.session.clock.now().fixed_offset();
             let reply = band::reply_response_of(class).map(|response| MeetingReply { responder: from.map(|f| f.display().to_owned()).unwrap_or_default(), response });
-            Ok::<_, EwsError>(Some(MeetingBand::new(meeting, &calendar, band::is_cancellation(class), reply)))
+            Ok::<_, EwsError>(Some(MeetingBand::new(meeting, &calendar, band::is_cancellation(class), reply, now)))
         };
         match read.await {
             Ok(band) => band,
@@ -1118,6 +1124,7 @@ impl MainViewModel {
             let ended = text.is_empty() && s.active_query.is_some();
             if ended {
                 s.active_query = None;
+                s.search_all_folders = s.search_all_folders_chosen;
                 s.search_changed();
             }
             ended
@@ -1133,6 +1140,9 @@ impl MainViewModel {
             s.search_text = words.to_owned();
             let words = words.trim();
             s.active_query = (!words.is_empty()).then(|| words.to_owned());
+            if s.active_query.is_none() {
+                s.search_all_folders = s.search_all_folders_chosen;
+            }
             s.search_changed();
         });
         let _ = self.spawn_list(true).await;
@@ -1153,12 +1163,15 @@ impl MainViewModel {
     /// Where a search looks: the open folder or all folders. Kept for the next search.
     pub fn set_search_scope(&self, scope: SearchScope) {
         let all = scope == SearchScope::AllFolders;
-        let (changed, active) = self.inner.state.update(|s| (std::mem::replace(&mut s.search_all_folders, all) != all, s.is_search_active()));
-        if !changed {
-            return;
+        let (chosen, changed, active) = self.inner.state.update(|s| {
+            let chosen = std::mem::replace(&mut s.search_all_folders_chosen, all) != all;
+            (chosen, std::mem::replace(&mut s.search_all_folders, all) != all, s.is_search_active())
+        });
+        // Chosen while a card's search already looks there: kept, with nothing to load again.
+        if chosen {
+            self.inner.session.preferences.update(|p| p.search_all_folders = all);
         }
-        self.inner.session.preferences.update(|p| p.search_all_folders = all);
-        if active {
+        if changed && active {
             self.inner.state.update(|s| s.result_count = None);
             self.reload_list();
         }

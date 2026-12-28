@@ -112,8 +112,13 @@ pub struct MailState {
     pub is_offline: bool,
     /// The words to mark in the results' rows (none when not searching).
     pub highlight_terms: Vec<String>,
-    /// A search looks in all folders, else in the open one (kept in the preferences).
+    /// A search looks in all folders, else in the open one.
     pub search_all_folders: bool,
+    /// Where you chose to search (kept in the preferences): a search that looked in all folders just this once goes
+    /// back to it when it ends.
+    pub search_all_folders_chosen: bool,
+    /// The row of a message selected from outside the list, until the list has brought it into view.
+    pub reveal: Option<String>,
     /// Results of the search shown; none while it loads or when not searching.
     pub result_count: Option<i32>,
     /// "… taşındı · Geri al" after a move or delete, while it can be undone.
@@ -359,6 +364,8 @@ impl MailState {
         self.search_text.clear();
         self.active_query = None;
         self.filters = MailFilters::NONE;
+        self.search_all_folders = self.search_all_folders_chosen;
+        self.reveal = None;
         self.search_changed();
     }
 

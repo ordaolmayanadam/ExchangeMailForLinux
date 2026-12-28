@@ -188,6 +188,8 @@ pub struct MeetingInvitation {
     pub location: String,
     pub organizer: Option<MailboxAddress>,
     pub calendar_item_id: Option<ItemId>,
+    /// An invitation to a whole series: the times are its first meeting's.
+    pub is_series: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -379,6 +381,9 @@ pub struct ContactInfo {
     pub is_distribution_list: bool,
     pub given_name: Option<String>,
     pub surname: Option<String>,
+    /// Your own contact's other addresses.
+    pub email2: Option<String>,
+    pub email3: Option<String>,
 }
 
 impl ContactInfo {

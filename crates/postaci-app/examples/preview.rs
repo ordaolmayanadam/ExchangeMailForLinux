@@ -5,7 +5,7 @@
 //! `cargo run -p postaci-app --example preview -- calendar light|dark out.html [day|month|detail|empty|error]`
 //! `cargo run -p postaci-app --example preview -- contacts|contacts-directory light|dark out.html`
 //! `cargo run -p postaci-app --example preview -- contact-dialog light|dark out.html [new|edit|error]`
-//! `cargo run -p postaci-app --example preview -- person-card light|dark out.html [person|group|outside]`
+//! `cargo run -p postaci-app --example preview -- person-card light|dark out.html [person|group|outside|contact]`
 //! (`mail … invite|cancel|reply`: the meeting band of an invitation, a cancellation or an answer.)
 //! `cargo run -p postaci-app --example preview -- settings light|dark out.html [mail|calendar|auto-replies|appearance|fonts|application|application-desktop|account|about]`
 //! (`application-desktop`: with starting at login, on a desktop without a tray.)
@@ -18,7 +18,7 @@ use dioxus::prelude::*;
 use postaci_app::contacts::card::{CardActions, PersonCard};
 use postaci_app::contacts::dialog::ContactDialog;
 use postaci_app::contacts::page::ContactsPage;
-use postaci_core::contacts::card::PersonCardViewModel;
+use postaci_core::contacts::card::{CardOptions, PersonCardViewModel};
 use postaci_core::contacts::view_model::{ContactSource, ContactsViewModel};
 use postaci_ews::model::MailboxAddress;
 use postaci_app::pages::login::LoginPage;
@@ -103,7 +103,8 @@ fn SettingsHost(preview: SettingsPreview) -> Element {
 fn Preview(root: Root) -> Element {
     let saved_html = use_signal(String::new);
     let handle = use_hook(EditorHandle::new);
-    let actions = use_hook(|| CardActions { mail: EventHandler::new(|_| {}), send_file: EventHandler::new(|_| {}), schedule: EventHandler::new(|_| {}) });
+    let actions = use_hook(|| CardActions { mail: EventHandler::new(|_| {}), send_file: EventHandler::new(|_| {}), schedule: EventHandler::new(|_| {}),
+        add_contact: EventHandler::new(|_| {}), open_mail: EventHandler::new(|_| {}) });
     if let Some(compose) = root.compose.clone() {
         let title = compose.0.state().read(|s| s.window_title());
         return rsx! {
@@ -377,18 +378,28 @@ async fn person_card(state: Option<&str>, dark: bool) -> PersonCardViewModel {
     let (name, local) = match state {
         Some("group") => (if turkish { "Operasyon Ekibi" } else { "Operations Team" }, if turkish { "operasyon" } else { "operations" }),
         Some("outside") => ("Jane Doe", "jane.doe"),
+        Some("contact") => (if turkish { "Kemal Aksoy" } else { "Ethan Reed" }, ""),
         _ => (if turkish { "Burak Şahin" } else { "Liam Foster" }, ""),
     };
     let address = match (state, local) {
         (Some("outside"), local) => format!("{local}@partner.example"),
         (_, "") => {
+            let saved = mail.session().client.find_contacts(0, 100, Some(name)).await.ok().and_then(|p| p.items.into_iter().find_map(|c| c.email));
+            if let Some(address) = saved.filter(|_| state == Some("contact")) {
+                return card_for(&mail, name, address).await;
+            }
             let person = mail.session().client.resolve_names(name).await.ok().and_then(|r| r.into_iter().next());
             person.map(|p| p.address).unwrap_or_default()
         }
         (_, local) => format!("{local}@{domain}"),
     };
+    card_for(&mail, name, address).await
+}
+
+async fn card_for(mail: &MainViewModel, name: &str, address: String) -> PersonCardViewModel {
     let card = PersonCardViewModel::new(mail.session().clone());
-    card.load(MailboxAddress { name: Some(name.into()), address }).await;
+    let options = CardOptions { mail_folders: mail.person_mail_folders(), ..CardOptions::default() };
+    card.load_with(MailboxAddress { name: Some(name.into()), address }, options).await;
     card
 }
 

@@ -3,7 +3,7 @@
 //! cancellation the same said in red with the time struck through, then "Takvimden kaldır"; for an answer, who said
 //! what. Without the meeting (it could not be read) an invitation offers the answers alone.
 
-use crate::calendar::list::attendance_class;
+use crate::calendar::list::{attendance_class, time_dot};
 use crate::icons::Icon;
 use crate::pages::Shared;
 use dioxus::prelude::*;
@@ -41,6 +41,8 @@ pub fn MeetingBandView(mail: Shared<MainViewModel>, state: std::rc::Rc<MailState
         move |_| m.show_in_calendar()
     };
     let (change, remove) = (mail.clone(), mail.clone());
+    // Once the meeting has ended, accepting is not the suggested answer.
+    let over = band.as_ref().is_some_and(|b| b.is_over());
     let buttons = band.as_ref().map_or(state.is_meeting_request(), |b| b.show_buttons());
     rsx! {
         div { class: "meeting-band", role: "group", "aria-label": state.meeting_band_name(),
@@ -74,7 +76,7 @@ pub fn MeetingBandView(mail: Shared<MainViewModel>, state: std::rc::Rc<MailState
                 }
                 if b.show_status() {
                     div { class: "cd-status",
-                        span { class: if b.status().is_free() { "st-dot free" } else { "st-dot conflict" } }
+                        span { class: time_dot(b.status()) }
                         span { {b.status().status_text()} " " b { {b.status().conflict_subject()} } {b.status().conflict_detail(zone)} }
                     }
                 }
@@ -82,7 +84,7 @@ pub fn MeetingBandView(mail: Shared<MainViewModel>, state: std::rc::Rc<MailState
             if buttons {
                 div { class: "mb-row",
                     div { class: "mb-answers", title: text(S::Mail_MeetingInvitationHint),
-                        button { class: "btn accent", disabled: state.is_answering_meeting, onclick: respond(MeetingResponse::Accept), Icon { name: "check", size: 14 } span { {text(S::Meeting_Accept)} } }
+                        button { class: if over { "btn" } else { "btn accent" }, disabled: state.is_answering_meeting, onclick: respond(MeetingResponse::Accept), Icon { name: "check", size: 14 } span { {text(S::Meeting_Accept)} } }
                         button { class: "btn", disabled: state.is_answering_meeting, onclick: respond(MeetingResponse::Tentative), Icon { name: "help", size: 14 } span { {text(S::Response_Tentative)} } }
                         button { class: "btn", disabled: state.is_answering_meeting, onclick: respond(MeetingResponse::Decline), Icon { name: "x", size: 14 } span { {text(S::Meeting_Decline)} } }
                     }
@@ -113,5 +115,67 @@ pub fn MeetingBandView(mail: Shared<MainViewModel>, state: std::rc::Rc<MailState
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::{FixedOffset, TimeZone};
+    use postaci_core::calendar::band::MeetingBand;
+    use postaci_core::clock::Clock;
+    use postaci_core::mail::items::MessageDetailViewModel;
+    use postaci_core::preferences::UserPreferences;
+    use postaci_core::session::MailSession;
+    use postaci_core::settings::AccountSettings;
+    use postaci_ews::fake::FakeEwsServer;
+    use postaci_ews::model::{Importance, ItemId, MailDetail, MeetingInvitation};
+    use std::sync::Arc;
+
+    #[component]
+    fn Host(mail: Shared<MainViewModel>) -> Element {
+        let state = std::rc::Rc::new(mail.state().snapshot());
+        rsx! { MeetingBandView { mail, state } }
+    }
+
+    /// The band of an invitation to a meeting from 14:00 to 15:00, read at `hour`.
+    fn band_at(hour: u32) -> String {
+        let at = |h| FixedOffset::east_opt(3 * 3600).unwrap().with_ymd_and_hms(2026, 12, 14, h, 0, 0).unwrap();
+        let session = MailSession::new(FakeEwsServer::new().client(), AccountSettings::default(), UserPreferences::default(), Clock::fixed(at(hour)));
+        let mail = MainViewModel::new(Arc::new(session));
+        let open = MailDetail {
+            item_id: ItemId::new("M", None),
+            subject: "Bütçe".into(),
+            from: None,
+            to: Vec::new(),
+            cc: Vec::new(),
+            bcc: Vec::new(),
+            sent: None,
+            received: Some(at(9)),
+            body: String::new(),
+            is_html: false,
+            is_read: true,
+            attachments: Vec::new(),
+            importance: Importance::Normal,
+            item_class: Some("IPM.Schedule.Meeting.Request".into()),
+        };
+        let meeting =
+            MeetingInvitation { start: at(14), end: at(15), is_all_day: false, location: String::new(), organizer: None, calendar_item_id: None, is_series: false };
+        mail.state().update(|s| {
+            s.current = Some(MessageDetailViewModel::new(open, None));
+            s.invitation = Some(MeetingBand::new(meeting, &[], false, None, at(hour)));
+        });
+        let mut dom = VirtualDom::new_with_props(Host, HostProps { mail: Shared(Arc::new(mail)) });
+        dom.rebuild_in_place();
+        dioxus_ssr::render(&dom)
+    }
+
+    #[tokio::test]
+    async fn accepting_is_not_suggested_once_the_meeting_has_ended() {
+        let ahead = band_at(10);
+        assert!(ahead.contains("st-dot free") && ahead.contains("btn accent"), "{ahead}");
+        let over = band_at(16);
+        assert!(over.contains("st-dot over") && over.contains(text(S::Invite_Over)), "{over}");
+        assert!(!over.contains("btn accent") && over.contains(text(S::Meeting_Accept)));
     }
 }

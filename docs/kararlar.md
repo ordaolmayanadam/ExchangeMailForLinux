@@ -354,3 +354,19 @@ Aşama 4b, 5 ve 6'nın son incelemelerinde ertelenen küçük bulgular, 1.0.0'da
   - Mail that stops passing (read elsewhere) stays, shown read, as when it is read here; mail deleted elsewhere goes.
   - A search for words is still not kept up to date: only the server can say what matches.
 - **All shortcuts work from the message's text**, not only Ctrl+K: GTK's window hands every key that is a shortcut (`shortcuts::is_the_apps`) to the page when the focus is in a frame or on nothing, but not under a dialog, a card or a menu. Copying, selecting all and scrolling stay the text's.
+
+## 1.3.1 sonrası
+
+- **The person card shows the day and the latest messages** (the Windows version's 0.9.2; `docs/superpowers/specs/2026-12-28-kisi-karti-design.md`). Only received messages, as on Windows (the user's choice).
+  - The strip is drawn from the free/busy the status line reads anyway; from 18:00 on there is none.
+  - The messages are searched with `from:<address>` in the inbox and the open folder, one request each. The card does not wait for them (`is_settled` leaves them out); faint lines hold their place.
+  - Cards without buttons (the compose window, the event dialog) show no messages: there is no list to open them in.
+- **"Tümünü göster" searches all folders this once:** `search_all_folders_chosen` keeps your own scope, and the search goes back to it when it ends.
+  - Choosing "Tüm klasörler" by hand during that search keeps it, also for the next start.
+- **The card does not look in Deleted Items or Junk Email,** even when one of them is open: the search in all folders leaves them out, so a message found there could not be shown.
+- **An older message of a listed conversation is shown by the search,** not by its conversation, where it would be folded (Windows opens the conversation).
+- **A message selected from outside the list comes into view** (`MailState::reveal`, held until the list has drawn it or another folder opens, so it also works from another page). Notifications use it too. The page measures the list: just put on the page, its height is not known to the program yet. The row takes the keyboard unless a text box has it or a dialog, card or menu is open.
+- **A closed card forgets its person:** opened again for the same one it counted as ready, showed the old parts, then emptied and filled again. Found by `contacts_probe`.
+- **Adding from a card leaves the Contacts page where it is:** the dialog opens over the page shown, and the focus goes back to the name.
+- **An invitation is over once its meeting has ended,** never for a series: Exchange gives only the first meeting's times (`calendar:CalendarItemType` is `RecurringMaster`).
+- Not taken from the same Windows commits: the small month's background, the day headings' indent (both WinUI layout) and the example text in the box for replies outside the company.

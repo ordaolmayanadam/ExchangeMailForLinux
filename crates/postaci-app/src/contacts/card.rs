@@ -1,21 +1,28 @@
-//! The person card (C# `PersonCard`): directory details, today's free/busy, the automatic reply, the manager chain
-//! above the person (top first, each level further in), direct reports, and a distribution list's members. It floats
+//! The person card (C# `PersonCard`): directory details, today's free/busy, the automatic reply, the person's latest
+//! messages, the manager chain above the person (top first, each level further in), direct reports, and a distribution
+//! list's members; for someone outside the company what your contacts have. It floats
 //! under the name it opened from ([`CardLayer`]); embedded in the Contacts page it leaves out what the page shows
 //! itself (photo, name, addresses, buttons).
 
 use crate::bind::use_model;
+use crate::calendar::grid::status_class;
 use crate::calendar::list::attendance_class;
 use crate::icons::Icon;
 use crate::mail::row::{photo_url, Avatar};
 use crate::pages::Shared;
 use dioxus::prelude::*;
-use postaci_core::contacts::card::{PersonCardState, PersonCardViewModel};
+use postaci_core::calendar::format::StatusKind;
+use postaci_core::clock::Zone;
+use postaci_core::contacts::card::{CardOptions, PersonCardState, PersonCardViewModel, RECENT_MAIL};
+use postaci_core::contacts::day_strip::{DayStrip, FIRST_HOUR, LAST_HOUR};
 use postaci_core::contacts::text::phone_uri;
 use postaci_core::format::avatar::{color_index, initials};
 use postaci_core::format::compare_text;
+use postaci_core::format::mail_format::list_date;
+use postaci_core::mail::main::MainViewModel;
 use postaci_core::session::{DirectoryPhotos, MailSession};
 use postaci_core::strings::{fmt, text, S};
-use postaci_ews::model::{DirectoryPerson, MailboxAddress};
+use postaci_ews::model::{DirectoryPerson, MailSummary, MailboxAddress};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -32,6 +39,10 @@ pub struct CardActions {
     pub mail: EventHandler<MailboxAddress>,
     pub send_file: EventHandler<MailboxAddress>,
     pub schedule: EventHandler<MailboxAddress>,
+    /// "Kişilerime ekle" for someone in neither the directory nor your contacts.
+    pub add_contact: EventHandler<MailboxAddress>,
+    /// One of the person's messages (by its id), or without one all of them.
+    pub open_mail: EventHandler<(MailboxAddress, Option<String>)>,
 }
 
 #[component]
@@ -39,7 +50,7 @@ pub fn PersonCard(
     card: Shared<PersonCardViewModel>,
     photos: Option<Shared<DirectoryPhotos>>,
     actions: Option<CardActions>,
-    /// Part of the Contacts page: no header, contact lines or buttons.
+    /// Part of the Contacts page: no header, contact lines or buttons; the messages open all the same.
     #[props(default)]
     embedded: bool,
     /// A name in the chain, the reports or the members.
@@ -60,6 +71,12 @@ pub fn PersonCard(
         if is_person && !chain_loading { person.map(|p| p.direct_reports.clone()).unwrap_or_default() } else { Vec::new() };
     reports.sort_by(|a, b| compare_text(a.display(), b.display()));
     let reply = (listed && s.automatic_reply.is_some()).then(|| (s.automatic_reply_title(), s.automatic_reply_text()));
+    let now = card.session().clock.now();
+    // The strip holds its place too, unless the day is over.
+    let strip = if expects_status { DayStrip::of(&[], now.fixed_offset()).map(|s| DayStrip { now: None, ..s }) } else { s.today_strip.clone().filter(|_| listed) };
+    let open_mail = actions
+        .filter(|_| !s.is_loading && !failed && !is_list && (s.is_loading_recent_mail || !s.recent_mail.is_empty()))
+        .and_then(|a| s.address.clone().map(|person| (a.open_mail, person)));
     let today = s.today.as_ref().filter(|_| listed).map(|(kind, status)| (format!("att-dot {}", attendance_class(*kind)), status.clone()));
 
     rsx! {
@@ -78,6 +95,9 @@ pub fn PersonCard(
                     }
                 }
             }
+            if let Some(strip) = strip {
+                Strip { strip, zone: now.timezone() }
+            }
             if !embedded {
                 CardDetails { state: s.clone(), actions }
             }
@@ -85,6 +105,26 @@ pub fn PersonCard(
                 div { class: "info-bar pc-reply", role: "note",
                     Icon { name: "info", size: 16 }
                     div { b { "{title}" } p { "{message}" } }
+                }
+            }
+            if let Some((open, person)) = open_mail {
+                div { class: "pc-part pc-mail",
+                    h3 { class: "pc-section", {text(S::Person_RecentMail)} }
+                    div { class: "pc-names",
+                        if s.is_loading_recent_mail {
+                            for i in 0..RECENT_MAIL {
+                                div { key: "{i}", class: "pc-mail-wait", Placeholder { width: 280 - i * 50, height: 12, indent: 0 } }
+                            }
+                        } else {
+                            for mail in s.recent_mail.iter() {
+                                MailRow { key: "{mail.item_id.id}", mail: mail.clone(), date: list_date(&mail.received, &now, false),
+                                    on_open: { let person = person.clone(); move |id: String| open.call((person.clone(), Some(id))) } }
+                            }
+                        }
+                    }
+                    if !s.is_loading_recent_mail {
+                        button { class: "link small", onclick: move |_| open.call((person.clone(), None)), {text(S::Person_ShowAllMail)} }
+                    }
                 }
             }
             if shows_chain {
@@ -140,6 +180,48 @@ pub fn PersonCard(
     }
 }
 
+/// Today from 8 to 18: the busy times in the calendar's colors, and a line where now is.
+#[component]
+fn Strip(strip: DayStrip, zone: Zone) -> Element {
+    let label = strip.describe(zone);
+    let hours = [FIRST_HOUR, (FIRST_HOUR + LAST_HOUR) / 2, LAST_HOUR];
+    rsx! {
+        div { class: "pc-strip", role: "img", "aria-label": (!label.is_empty()).then_some(label), "aria-hidden": strip.blocks.is_empty().then_some("true"),
+            div { class: "pc-strip-track",
+                span { class: "pc-strip-noon" }
+                for (i, b) in strip.blocks.iter().enumerate() {
+                    span { key: "{i}", class: "blk {status_class(StatusKind::of(b.interval.status, false))}", title: b.describe(zone),
+                        style: "left:{percent(b.from)}%;width:{percent(b.to - b.from)}%" }
+                }
+                if let Some(now) = strip.now {
+                    span { class: "pc-strip-now", style: "left:{percent(now)}%" }
+                }
+            }
+            div { class: "pc-strip-hours", "aria-hidden": "true",
+                for h in hours { span { key: "{h}", "{h:02}" } }
+            }
+        }
+    }
+}
+
+/// A part of the strip in percent, to a hundredth.
+fn percent(part: f64) -> f64 {
+    (part * 10_000.0).round() / 100.0
+}
+
+/// One of the person's messages: the subject, then when it came.
+#[component]
+fn MailRow(mail: MailSummary, date: String, on_open: EventHandler<String>) -> Element {
+    let subject = if mail.subject.trim().is_empty() { text(S::Common_NoSubject).to_owned() } else { mail.subject.clone() };
+    let id = mail.item_id.id.clone();
+    rsx! {
+        button { class: "pc-mail-row", title: "{subject}", onclick: move |_| on_open.call(id.clone()),
+            span { class: "pc-link-name", "{subject}" }
+            span { class: "pc-secondary", "{date}" }
+        }
+    }
+}
+
 /// "Elif Yıldız · Operasyon Müdürü": a manager's line in the chain.
 fn chain_text(p: &DirectoryPerson) -> String {
     match &p.job_title {
@@ -178,7 +260,7 @@ fn CardHeader(state: std::rc::Rc<PersonCardState>, photos: Option<Shared<Directo
 }
 
 /// The address (with its copy button beside it), office and phones (links that call), then the buttons; while
-/// loading their faint bars, and outside the directory a line saying so.
+/// loading their faint bars, and outside the directory a line saying whether your contacts have the person.
 #[component]
 fn CardDetails(state: std::rc::Rc<PersonCardState>, actions: Option<CardActions>) -> Element {
     if state.is_loading {
@@ -203,8 +285,9 @@ fn CardDetails(state: std::rc::Rc<PersonCardState>, actions: Option<CardActions>
         address: email.clone(),
     };
     let office = person.and_then(|p| p.office.clone()).filter(|o| !o.trim().is_empty());
-    let business = person.and_then(|p| p.business_phone.clone()).filter(|n| !n.trim().is_empty());
-    let mobile = person.and_then(|p| p.mobile_phone.clone()).filter(|n| !n.trim().is_empty());
+    let contact = state.contact.as_ref().filter(|_| person.is_none());
+    let business = person.and_then(|p| p.business_phone.clone()).or_else(|| contact.and_then(|c| c.business_phone.clone())).filter(|n| !n.trim().is_empty());
+    let mobile = person.and_then(|p| p.mobile_phone.clone()).or_else(|| contact.and_then(|c| c.mobile_phone.clone())).filter(|n| !n.trim().is_empty());
     let buttons = actions.filter(|_| can_write);
     rsx! {
         div { class: "pc-part",
@@ -241,8 +324,16 @@ fn CardDetails(state: std::rc::Rc<PersonCardState>, actions: Option<CardActions>
                         Icon { name: "calendar-days", size: 14 } span { {text(S::Person_ScheduleMeeting)} } }
                 }
             }
-            if person.is_none() {
-                p { class: "pc-secondary", {text(S::Person_NotInDirectory)} }
+            if contact.is_some() {
+                p { class: "pc-secondary", {text(S::Person_InContacts)} }
+            } else if person.is_none() {
+                div { class: "pc-outside",
+                    span { class: "pc-secondary", {text(S::Person_NotInDirectory)} }
+                    if let Some(actions) = buttons {
+                        button { class: "link small", onclick: move |_| actions.add_contact.call(target.clone()),
+                            Icon { name: "user-plus", size: 14 } span { {text(S::Contacts_AddToMine)} } }
+                    }
+                }
             }
         }
     }
@@ -424,15 +515,34 @@ if (card) {{
 /// The floating card of a window: shown while its [`CardHost`] has a request. A click outside or Esc closes it; a
 /// name in it opens that person's card in its place.
 #[component]
-pub fn CardLayer(session: Shared<MailSession>, photos: Option<Shared<DirectoryPhotos>>, actions: Option<CardActions>) -> Element {
+pub fn CardLayer(
+    session: Shared<MailSession>,
+    photos: Option<Shared<DirectoryPhotos>>,
+    actions: Option<CardActions>,
+    /// The mail page, whose folders the person's latest messages come from; without it a card shows none.
+    #[props(default)]
+    mail: Option<Shared<MainViewModel>>,
+) -> Element {
     let host = use_card_host().expect("a CardLayer sits under a CardHost");
     let card = use_hook(|| Shared(Arc::new(PersonCardViewModel::new(session.0.clone()))));
     let loads = card.clone();
+    let options = move |with_actions: bool| match mail.as_ref().filter(|_| with_actions) {
+        Some(mail) => CardOptions {
+            mail_folders: mail.person_mail_folders(),
+            except_message: mail.state().read(|s| s.current.as_ref().map(|c| c.detail.item_id.id.clone())),
+            ..CardOptions::default()
+        },
+        None => CardOptions::default(),
+    };
+    let followed = options.clone();
     use_effect(move || {
         if let Some(request) = host.0() {
             let card = loads.clone();
-            spawn(async move { card.load(request.address).await });
+            let options = options(request.actions);
+            spawn(async move { card.load_with(request.address, options).await });
             document::eval(&place_js(&request.anchor_id));
+        } else {
+            loads.clear();
         }
     });
     let state = use_model(card.state());
@@ -454,6 +564,14 @@ pub fn CardLayer(session: Shared<MailSession>, photos: Option<Shared<DirectoryPh
             host.close();
             a.schedule.call(p);
         }),
+        add_contact: EventHandler::new(move |p| {
+            host.close();
+            a.add_contact.call(p);
+        }),
+        open_mail: EventHandler::new(move |m| {
+            host.close();
+            a.open_mail.call(m);
+        }),
     });
     rsx! {
         div { class: "card-scrim", onclick: move |_| host.close() }
@@ -470,8 +588,8 @@ pub fn CardLayer(session: Shared<MailSession>, photos: Option<Shared<DirectoryPh
                     // The name pressed goes with the old person's parts: the card keeps the focus, so Esc and Tab
                     // still work in it.
                     document::eval("document.getElementById('person-card')?.focus();");
-                    let card = card.clone();
-                    spawn(async move { card.load(a).await });
+                    let (card, options) = (card.clone(), followed(request.actions));
+                    spawn(async move { card.load_with(a, options).await });
                 } } }
         }
     }

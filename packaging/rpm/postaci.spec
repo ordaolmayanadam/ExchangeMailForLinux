@@ -56,6 +56,11 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xm
 %{_datadir}/plasma/plasmoids/%{app_id}.Calendar/
 
 %changelog
+* Mon Dec 28 2026 ordaolmayanadam - 1.4.0-1
+- A person's card shows their day as a strip and their last three messages.
+- Someone outside the company is looked up in your contacts, or added to them.
+- An invitation to a meeting that has ended says so.
+
 * Fri Dec 25 2026 ordaolmayanadam - 1.3.1-1
 - New mail that passes the filter comes into a filtered list as it arrives.
 - The keyboard shortcuts work after a click in the message's text as well.

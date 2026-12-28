@@ -513,6 +513,7 @@ impl Server<'_> {
             t("IsAllDayEvent").text(e.is_all_day.to_string()),
             t("Location").text(e.location.clone()),
             t("Organizer").child(self.mailbox_element(&e.organizer)),
+            t("CalendarItemType").text(if e.is_recurring() { "RecurringMaster" } else { "Single" }),
         ]
     }
 
@@ -1208,6 +1209,7 @@ fn message_matches(query: Option<&str>, msg: &DemoMessage) -> bool {
         "isread:true" => msg.is_read,
         "hasattachment:true" | "hasattachment:yes" => msg.has_files(),
         "importance:high" => msg.importance == "High",
+        from if from.starts_with("from:") => matches(Some(&from["from:".len()..]), &[&msg.from.name, &msg.from.address]),
         _ => matches(Some(term.trim_matches('"')), &[&msg.subject, &msg.from.name, &preview]),
     })
 }

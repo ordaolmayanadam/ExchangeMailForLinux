@@ -86,6 +86,8 @@ fn parse_contact(item: &El) -> Result<ContactInfo, EwsError> {
         is_distribution_list: item.local() == "DistributionList",
         given_name: item.t_str("GivenName"),
         surname: item.t_str("Surname"),
+        email2: entry(item.get(ns::T, "EmailAddresses"), "EmailAddress2"),
+        email3: entry(item.get(ns::T, "EmailAddresses"), "EmailAddress3"),
     })
 }
 
@@ -129,6 +131,18 @@ fn mail_tips_request(sending_as: &str, recipients: &[String], requested: &str) -
 }
 
 impl EwsClient {
+    /// Your personal contact with this address (any of its three); none when there is none.
+    pub async fn find_contact_by_address(&self, address: &str) -> Result<Option<ContactInfo>, EwsError> {
+        let address = address.trim();
+        if address.is_empty() {
+            return Ok(None);
+        }
+        // The search also finds similar addresses and names: only the same address counts.
+        let page = self.find_contacts(0, 25, Some(address)).await?;
+        let same = |a: &Option<String>| a.as_deref().is_some_and(|a| a.trim().eq_ignore_ascii_case(address));
+        Ok(page.items.into_iter().find(|c| same(&c.email) || same(&c.email2) || same(&c.email3)))
+    }
+
     /// The personal Contacts folder, sorted by name. `query` is an AQS string.
     pub async fn find_contacts(&self, offset: i32, page_size: i32, query: Option<&str>) -> Result<ContactPage, EwsError> {
         let query = query.map(str::trim).filter(|q| !q.is_empty());
@@ -145,6 +159,8 @@ impl EwsClient {
                         .child(field("contacts:Department"))
                         .child(indexed_field("contacts:EmailAddress", "EmailAddress1"))
                         .child(email1_smtp_field())
+                        .child(indexed_field("contacts:EmailAddress", "EmailAddress2"))
+                        .child(indexed_field("contacts:EmailAddress", "EmailAddress3"))
                         .child(indexed_field("contacts:PhoneNumber", "BusinessPhone"))
                         .child(indexed_field("contacts:PhoneNumber", "MobilePhone")),
                 ),
@@ -267,8 +283,7 @@ impl EwsClient {
                     business_phone: entry(phones, "BusinessPhone"),
                     mobile_phone: entry(phones, "MobilePhone"),
                     is_distribution_list: is_group(r.get(ns::T, "Mailbox")),
-                    given_name: None,
-                    surname: None,
+                    ..ContactInfo::default()
                 }
             })
             .collect())
@@ -498,6 +513,32 @@ mod tests {
         let req = server.request("FindItem");
         assert!(all(&req, "IndexedFieldURI").iter().any(|e| e.attr_value("FieldIndex") == Some("EmailAddress1")));
         assert!(req.get(ns::M, "QueryString").is_none());
+    }
+
+    #[tokio::test]
+    async fn a_contact_is_found_by_any_of_its_addresses_and_never_by_a_mere_resemblance() {
+        let contact = |email1: &str, email2: &str| {
+            ok_body(
+                "FindItem",
+                &format!(
+                    r#"<m:RootFolder TotalItemsInView="1" IncludesLastItemInRange="true"><t:Items><t:Contact><t:ItemId Id="C1" ChangeKey="k" />
+                      <t:DisplayName>Ali Veli</t:DisplayName><t:EmailAddresses><t:Entry Key="EmailAddress1">{email1}</t:Entry>
+                      <t:Entry Key="EmailAddress3">{email2}</t:Entry></t:EmailAddresses></t:Contact></t:Items></m:RootFolder>"#
+                ),
+            )
+        };
+        let server = FakeEwsServer::new();
+        server.on("FindItem", &contact("ali@is.example", "Ali@ev.example")).on("FindItem", &contact("ali@ev.example.org", ""));
+        let client = server.client();
+        let found = client.find_contact_by_address(" ali@ev.example ").await.unwrap();
+        assert_eq!(found.map(|c| c.display_name).as_deref(), Some("Ali Veli"));
+        assert_eq!(client.find_contact_by_address("ali@ev.example").await.unwrap(), None);
+        // Nothing to look for: nothing is asked.
+        assert_eq!(client.find_contact_by_address("  ").await.unwrap(), None);
+        assert_eq!(server.operations().len(), 2);
+        let req = &server.requests()[0];
+        assert_eq!(req.child_value(ns::M, "QueryString").as_deref(), Some("ali@ev.example"));
+        assert!(all(req, "IndexedFieldURI").iter().any(|e| e.attr_value("FieldIndex") == Some("EmailAddress3")));
     }
 
     #[tokio::test]

@@ -66,10 +66,12 @@ pub struct MeetingBand {
 }
 
 impl MeetingBand {
-    /// `calendar` holds the calendar's events in the meeting's time.
-    pub fn new(meeting: MeetingInvitation, calendar: &[CalendarEvent], is_cancellation: bool, reply: Option<MeetingReply>) -> MeetingBand {
+    /// `calendar` holds the calendar's events in the meeting's time; `now` is when the message is read.
+    pub fn new(meeting: MeetingInvitation, calendar: &[CalendarEvent], is_cancellation: bool, reply: Option<MeetingReply>, now: Time) -> MeetingBand {
         let calendar_item = calendar_item_of(&meeting, calendar);
-        let status = TimeStatus::of(calendar, &meeting.start, &meeting.end, calendar_item.as_ref());
+        // Never over for a series, whose first meeting's times are all an invitation gives.
+        let is_over = !meeting.is_series && meeting.end <= now;
+        let status = if is_over { TimeStatus::over() } else { TimeStatus::of(calendar, &meeting.start, &meeting.end, calendar_item.as_ref()) };
         MeetingBand {
             is_removed_from_calendar: is_cancellation && calendar_item.is_none(),
             meeting,
@@ -141,6 +143,11 @@ impl MeetingBand {
     /// Whether the time is free in the calendar (the meeting's own calendar item aside).
     pub fn status(&self) -> &TimeStatus {
         &self.status
+    }
+
+    /// The meeting has ended: accepting is no longer the suggested answer.
+    pub fn is_over(&self) -> bool {
+        self.status.is_over()
     }
 
     /// A cancelled meeting's calendar page is faded.
@@ -249,6 +256,11 @@ mod tests {
         MailboxAddress { name: Some("Can Öztürk".into()), address: "can@sirket.com".into() }
     }
 
+    /// The day before the meeting.
+    fn before() -> Time {
+        at(2026, 10, 28, 9, 0)
+    }
+
     fn me() -> MailboxAddress {
         MailboxAddress { name: Some("Deniz Kaya".into()), address: "deniz@sirket.com".into() }
     }
@@ -261,6 +273,7 @@ mod tests {
             location: "Toplantı Odası 2".into(),
             organizer: Some(organizer),
             calendar_item_id: Some(ItemId::new("CAL1", Some("k".into()))),
+            is_series: false,
         }
     }
 
@@ -285,7 +298,7 @@ mod tests {
     #[test]
     fn an_answer_given_elsewhere_shows_instead_of_the_buttons_until_changed() {
         // A recurring meeting's calendar shows an occurrence (another id): it is found by its times and organizer.
-        let mut band = MeetingBand::new(meeting(can()), &[item("OCC7", ResponseType::Tentative, can(), false)], false, None);
+        let mut band = MeetingBand::new(meeting(can()), &[item("OCC7", ResponseType::Tentative, can(), false)], false, None, before());
         assert!(band.is_answered());
         assert!(!band.show_buttons());
         assert_eq!(band.answered_text(), "Belki dediniz, takviminizde");
@@ -298,7 +311,7 @@ mod tests {
 
     #[test]
     fn not_answered_yet_shows_the_buttons() {
-        let band = MeetingBand::new(meeting(can()), &[item("CAL1", ResponseType::NoResponseReceived, can(), false)], false, None);
+        let band = MeetingBand::new(meeting(can()), &[item("CAL1", ResponseType::NoResponseReceived, can(), false)], false, None, before());
         assert!(!band.is_answered());
         assert!(band.show_buttons());
         assert_eq!(band.response(), ResponseType::NoResponseReceived);
@@ -308,20 +321,20 @@ mod tests {
     fn a_recurring_meetings_calendar_item_is_found_by_time_and_organizer() {
         let other = MailboxAddress { name: None, address: "baska@sirket.com".into() };
         let calendar = [item("X", ResponseType::Accept, other, false), item("OCC2", ResponseType::Accept, MailboxAddress { address: "CAN@sirket.com".into(), ..can() }, false)];
-        let band = MeetingBand::new(meeting(can()), &calendar, false, None);
+        let band = MeetingBand::new(meeting(can()), &calendar, false, None, before());
         assert_eq!(band.calendar_item_id(), "OCC2");
         assert_eq!(band.calendar_start(), at(2026, 10, 29, 14, 0));
         // By id first, wherever it is in the list.
-        let by_id = MeetingBand::new(meeting(can()), &[item("OCC2", ResponseType::Accept, can(), false), item("CAL1", ResponseType::Tentative, can(), false)], false, None);
+        let by_id = MeetingBand::new(meeting(can()), &[item("OCC2", ResponseType::Accept, can(), false), item("CAL1", ResponseType::Tentative, can(), false)], false, None, before());
         assert_eq!(by_id.calendar_item_id(), "CAL1");
         // Nothing in the calendar: the meeting's own time.
-        let none = MeetingBand::new(MeetingInvitation { start: at(2026, 10, 29, 9, 0), ..meeting(can()) }, &[], false, None);
+        let none = MeetingBand::new(MeetingInvitation { start: at(2026, 10, 29, 9, 0), ..meeting(can()) }, &[], false, None, before());
         assert_eq!((none.calendar_item_id(), none.calendar_start()), (String::new(), at(2026, 10, 29, 9, 0)));
     }
 
     #[test]
     fn while_the_meeting_is_in_the_calendar_the_band_offers_to_remove_it() {
-        let mut band = MeetingBand::new(meeting(can()), &[item("CAL1", ResponseType::Accept, can(), true)], true, None);
+        let mut band = MeetingBand::new(meeting(can()), &[item("CAL1", ResponseType::Accept, can(), true)], true, None, before());
         assert!(band.is_cancellation());
         assert!(band.can_remove_from_calendar());
         assert!(!band.is_removed_from_calendar());
@@ -339,14 +352,14 @@ mod tests {
 
     #[test]
     fn a_meeting_already_off_the_calendar_shows_as_removed() {
-        let band = MeetingBand::new(meeting(can()), &[], true, None);
+        let band = MeetingBand::new(meeting(can()), &[], true, None, before());
         assert!(!band.can_remove_from_calendar());
         assert!(band.is_removed_from_calendar());
     }
 
     #[test]
     fn an_invitation_still_asks_for_an_answer() {
-        let band = MeetingBand::new(meeting(can()), &[], false, None);
+        let band = MeetingBand::new(meeting(can()), &[], false, None, before());
         assert!(band.is_invitation());
         assert!(!band.is_cancellation());
         assert!(!band.can_remove_from_calendar());
@@ -379,7 +392,7 @@ mod tests {
     #[test]
     fn the_band_says_who_answered_what_and_offers_nothing_to_do() {
         let reply = MeetingReply { responder: "Burak Şahin".into(), response: ResponseType::Accept };
-        let band = MeetingBand::new(meeting(me()), &[item("CAL1", ResponseType::Organizer, me(), false)], false, Some(reply));
+        let band = MeetingBand::new(meeting(me()), &[item("CAL1", ResponseType::Organizer, me(), false)], false, Some(reply), before());
         assert!(band.is_reply());
         assert!(!band.is_invitation());
         assert_eq!(band.reply_text(), fmt(S::Meeting_ReplyAccepted, &[&"Burak Şahin"]));
@@ -402,7 +415,7 @@ mod tests {
             (ResponseType::Tentative, S::Meeting_ReplyTentative, AttendanceKind::Tentative),
             (ResponseType::Decline, S::Meeting_ReplyDeclined, AttendanceKind::Declined),
         ] {
-            let band = MeetingBand::new(meeting(me()), &[], false, Some(MeetingReply { responder: "Burak Şahin".into(), response }));
+            let band = MeetingBand::new(meeting(me()), &[], false, Some(MeetingReply { responder: "Burak Şahin".into(), response }), before());
             assert_eq!(band.reply_text(), fmt(key, &[&"Burak Şahin"]));
             assert_eq!(band.reply_kind(), kind);
         }
@@ -410,10 +423,25 @@ mod tests {
 
     #[test]
     fn the_band_reads_when_and_how_long() {
-        let band = MeetingBand::new(MeetingInvitation { end: at(2026, 10, 29, 15, 30), ..meeting(can()) }, &[], false, None);
+        let band = MeetingBand::new(MeetingInvitation { end: at(2026, 10, 29, 15, 30), ..meeting(can()) }, &[], false, None, before());
         assert_eq!(band.when_text(zone()).replace('\u{202f}', " "), "Perşembe 29 Ekim · 14:00 – 15:30");
         assert_eq!(band.duration_text(zone()), "(1\u{a0}sa\u{a0}30\u{a0}dk)"); // wraps whole
         let name = band.accessible_name(zone());
         assert!(name.contains(text(S::Invite_Free)), "{name}");
+    }
+
+    #[test]
+    fn once_the_meeting_has_ended_the_band_says_so_and_can_still_be_answered() {
+        let busy = CalendarEvent { is_meeting: false, organizer: None, ..item("O", ResponseType::Accept, me(), false) };
+        let end = at(2026, 10, 29, 15, 0);
+        let running = MeetingBand::new(meeting(can()), std::slice::from_ref(&busy), false, None, end - chrono::Duration::minutes(1));
+        assert!(!running.is_over() && running.status().status_text() == text(S::Invite_Conflict));
+        let over = MeetingBand::new(meeting(can()), std::slice::from_ref(&busy), false, None, end);
+        assert!(over.is_over() && over.show_buttons());
+        assert_eq!(over.status().describe(zone()), text(S::Invite_Over));
+        assert!(over.accessible_name(zone()).contains(text(S::Invite_Over)));
+        // An invitation to a series carries only its first meeting's times.
+        let series = MeetingBand::new(MeetingInvitation { is_series: true, ..meeting(can()) }, &[], false, None, end);
+        assert!(!series.is_over() && series.status().is_free());
     }
 }

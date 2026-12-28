@@ -4,7 +4,7 @@
 //! the description in the reading pane's message frame.
 
 use super::appointment::use_editor;
-use super::list::attendance_class;
+use super::list::{attendance_class, time_dot};
 use crate::bind::use_model;
 use crate::desktop;
 use crate::icons::Icon;
@@ -124,7 +124,7 @@ pub fn DetailPane(calendar: Shared<CalendarViewModel>) -> Element {
                     }
                     if let Some(status) = detail.status() {
                         div { class: "cd-status",
-                            span { class: if status.is_free() { "st-dot free" } else { "st-dot conflict" } }
+                            span { class: time_dot(status) }
                             span { {status.status_text()} " " b { {status.conflict_subject()} } {status.conflict_detail(zone)} }
                         }
                     }

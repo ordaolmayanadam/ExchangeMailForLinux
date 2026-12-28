@@ -1601,6 +1601,21 @@ Windows deposunda `96d1e71`'den sonra gelen içerik commit'leri: `b5bcf5c`, `83a
 | `83adac3` iz satırında null olabilirlik uyarısı | yok: C# derleyici uyarısı |
 | `1730e37` liste saati testleri bilgisayarın saat dilimine göre | yok: Rust testleri saati ve saat dilimini kendisi verir |
 
+## Windows 0.9.2 (1.4.0)
+
+Windows deposunun `4c34cea` ve `50eb377` commit'lerinden taşınanlar.
+
+| C# üyesi ya da testi | Rust karşılığı |
+|---|---|
+| `DayStrip`, `DayStripBlock`; `The_strip_places_todays_blocks_between_8_and_18`, `The_strip_has_no_mark_before_8_and_is_gone_after_18` | `core/contacts/day_strip.rs`: `the_strip_places_todays_blocks_between_8_and_18`, `the_strip_has_no_mark_before_8_and_is_gone_from_18_on` |
+| `PersonCardViewModel.MailFolders`, `ExceptMessageId`, `LooksInContacts` | `CardOptions`, `load_with()` (`core/contacts/card.rs`) |
+| `RecentMail`; `The_card_shows_the_last_three_messages_but_not_the_open_one`, `Without_folders_no_messages_are_looked_for` | `core/contacts/card.rs`: `the_last_three_messages_come_from_every_folder_without_the_open_one`, `no_messages_are_looked_for_without_folders_nor_from_yourself`, `the_card_does_not_wait_for_the_messages`; `postaci-demo/src/contacts_tests.rs` |
+| `Contact`; `Someone_outside_the_company_is_filled_in_from_your_contacts`, `Someone_added_to_your_contacts_is_known_the_next_time` | `core/contacts/card.rs`: `someone_outside_the_company_is_filled_in_from_your_contacts`; `postaci-demo/src/contacts_tests.rs`: `someone_added_to_your_contacts_is_known_the_next_time` |
+| `PersonMailFolders`, `ShowMessagesFromAsync`, `RestoreScope`; testleri | `core/mail/from_person.rs`: hepsi. Windows'tan farkı: Silinmiş Öğeler ve Önemsiz'e bakılmaz, konuşmanın eski iletisi aramayla açılır |
+| `SearchQuery.From` | `core/mail/search.rs`: `a_persons_messages_are_searched_by_address` |
+| `TimeStatus.IsOver`, `MeetingInvitationViewModel.IsOver` | `core/calendar/format.rs`: `a_time_that_has_passed_is_neither_free_nor_in_conflict`; `core/calendar/band.rs`: `once_the_meeting_has_ended_the_band_says_so_and_can_still_be_answered`; `core/calendar/view_model.rs`: `an_unanswered_meeting_that_has_ended_says_so` |
+| `Save_is_ready_when_a_contact_dialog_opens_filled_in` | WinUI'ye özgü hata; burada Kaydet formun durumundan hesaplanır (`core/contacts/form.rs`: `someone_on_a_card_fills_in_a_new_contact`) |
+
 ## Bu tabloyu çıkarırken bulunanlar
 
 Tablo çıkarılırken karşılığı olmayan C# senaryoları Rust'a taşındı; üçü kırmızı geldi ve düzeltildi:

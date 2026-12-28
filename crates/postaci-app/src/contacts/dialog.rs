@@ -10,7 +10,7 @@ use postaci_core::contacts::form::ContactForm;
 use postaci_core::contacts::view_model::{ContactSource, ContactsState, ContactsViewModel};
 use postaci_core::format::avatar::{color_index, initials};
 use postaci_core::strings::{text, S};
-use postaci_ews::model::ContactInfo;
+use postaci_ews::model::{ContactInfo, MailboxAddress};
 
 /// Which of the form's fields an input edits.
 #[derive(Clone, Copy, PartialEq)]
@@ -71,13 +71,20 @@ pub fn ContactDialog(
     contacts: Shared<ContactsViewModel>,
     /// The contact being edited, as it was when the dialog opened; none for a new contact.
     editing: Option<ContactInfo>,
+    /// The person a new contact is for ("Kişilerime ekle" on a person card).
+    #[props(default)]
+    person: Option<MailboxAddress>,
     on_close: EventHandler<()>,
     /// An error to open with, for the preview.
     #[props(default)]
     error: Option<String>,
 ) -> Element {
     let mut form = use_signal(|| {
-        let mut form = editing.as_ref().map_or_else(ContactForm::new, ContactForm::edit);
+        let mut form = match (&editing, &person) {
+            (Some(contact), _) => ContactForm::edit(contact),
+            (None, Some(person)) => ContactForm::for_person(person),
+            (None, None) => ContactForm::new(),
+        };
         form.error = error.clone();
         form
     });
@@ -86,6 +93,8 @@ pub fn ContactDialog(
     let (name, key) = f.preview();
     let can_save = f.can_save();
 
+    // Added from a card, the list stays on what it shows.
+    let from_card = person.is_some();
     // Saved to the contact the dialog opened on, by its id: the list may reload while the dialog is open.
     let target = editing.as_ref().map(|c| c.item_id.clone());
     let mut save = {
@@ -104,7 +113,7 @@ pub fn ContactDialog(
                     Some(None) => false,
                     None => {
                         // A new contact is one of yours: the list goes there first (C# `SourceIndex = 0`).
-                        if c.state().read(ContactsState::is_directory) {
+                        if !from_card && c.state().read(ContactsState::is_directory) {
                             c.set_source(ContactSource::Mine).await;
                         }
                         c.create(built).await

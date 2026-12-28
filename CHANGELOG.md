@@ -2,6 +2,20 @@
 
 Her sürümde kullanıcının göreceği değişiklikler, en yenisi üstte. Sürüm sayfasındaki notlar buradan gelir (`packaging/release-notes.sh`).
 
+## 1.4.0 (2026-12-28)
+
+### Yeni
+
+- **Kişi kartında günün şeridi:** kişinin bugün 08 ile 18 arasındaki dolu saatleri, durumunun altında bir şeritte görünür.
+- **Kişi kartında son yazışmalar:** kişiden gelen son üç ileti kartta listelenir, tıklayınca ileti açılır. "Tümünü göster" o kişiden gelen iletileri bütün klasörlerde arar. Kişiler sayfasında da var.
+- **Şirket dışından kişiler:** rehberde olmayan biri kişilerinizde kayıtlıysa kartında unvanı, şirketi ve telefonları görünür. Kayıtlı değilse "Kişilerime ekle" adı ve adresi dolu yeni kişi penceresini açar.
+
+### Düzeltmeler
+
+- **Zamanı geçmiş davetler:** biten bir toplantının davetinde "Bu saatte takviminiz boş" yerine "Bu toplantının zamanı geçti" yazar. Davet yine yanıtlanabilir.
+- **Kişi kartı:** aynı kişinin kartı yeniden açılınca bir an eski içeriğiyle görünmez.
+- **Bildirimden açılan ileti** listede görünmeyen bir yerdeyse liste oraya kayar.
+
 ## 1.3.1 (2026-12-25)
 
 ### Düzeltmeler

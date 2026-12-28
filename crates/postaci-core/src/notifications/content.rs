@@ -237,6 +237,7 @@ mod tests {
             location: "Salon\u{1} 2".into(),
             organizer: None,
             calendar_item_id: None,
+            is_series: false,
         };
         let n = new_mail(&[mail("1", Some("Can Öztürk"), "Müşteri ziyareti", "")], Some(&invitation), zone(), false);
         assert_eq!(n.title, "Can Öztürk · Toplantı daveti");

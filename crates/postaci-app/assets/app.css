@@ -424,6 +424,7 @@ button:disabled{opacity:.45}
 .st-dot{width:8px;height:8px;border-radius:50%;flex:none}
 .st-dot.free{background:var(--success)}
 .st-dot.conflict{background:var(--status-tentative)}
+.st-dot.over{background:var(--muted)}
 .cd-card{margin-top:4px;padding:12px;border-radius:var(--ir);border:1px solid var(--line);background:var(--field);display:flex;flex-direction:column;gap:12px}
 .cd-people{display:flex;flex-direction:column;gap:4px}
 .cd-people-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
@@ -581,7 +582,7 @@ button:disabled{opacity:.45}
 .rcp-name.link:hover{text-decoration:underline}
 /* The person card (C# PersonCard): 440 px floating, the page's width embedded. */
 .card-scrim{position:fixed;inset:0;z-index:80}
-.card-float{position:fixed;left:0;top:0;z-index:81;visibility:hidden;max-height:560px;overflow:auto;padding:16px 12px 16px 16px;border-radius:10px;background:var(--panel-solid);border:1px solid var(--panel-edge);box-shadow:0 12px 32px -12px color-mix(in srgb,var(--text) 35%,transparent);outline:none}
+.card-float{position:fixed;left:0;top:0;z-index:81;visibility:hidden;max-height:min(680px,calc(100vh - 16px));overflow:auto;padding:16px 12px 16px 16px;border-radius:10px;background:var(--panel-solid);border:1px solid var(--panel-edge);box-shadow:0 12px 32px -12px color-mix(in srgb,var(--text) 35%,transparent);outline:none}
 .person-card{width:440px;display:flex;flex-direction:column;gap:12px;font-size:calc(14px*var(--ui-scale,1))}
 .person-card.embedded{width:auto;gap:16px}
 .pc-part{display:flex;flex-direction:column;gap:12px}
@@ -590,6 +591,7 @@ button:disabled{opacity:.45}
 .pc-name{font-size:calc(16px*var(--ui-scale,1));user-select:text;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pc-title{font-size:calc(14px*var(--ui-scale,1))}
 .pc-secondary{font-size:calc(12px*var(--ui-scale,1));color:var(--muted)}
+.person-card p.pc-secondary{margin:0}
 .pc-error{font-size:calc(12px*var(--ui-scale,1))}
 .pc-lines{display:flex;flex-direction:column;gap:6px}
 .pc-line{display:flex;align-items:center;gap:12px;min-width:0}
@@ -612,6 +614,19 @@ button:disabled{opacity:.45}
 .pc-self{display:flex;align-items:center;gap:8px;margin:4px 0}
 .pc-self-text{display:flex;flex-direction:column}
 .pc-av{width:20px;height:20px;font-size:calc(8px*var(--ui-scale,1))}
+.pc-strip{margin:-4px 0 0 28px}
+.pc-strip-track{position:relative;height:18px;border-radius:4px;overflow:hidden;background:var(--hover)}
+.pc-strip-track .blk{top:0;bottom:0;border-radius:3px;min-width:3px;padding:0}
+.pc-strip-noon{position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--line)}
+.pc-strip-now{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--now-line)}
+.pc-strip-hours{display:flex;justify-content:space-between;margin-top:2px;font-size:calc(11px*var(--ui-scale,1));line-height:14px;color:var(--muted)}
+.pc-mail{gap:6px}
+.pc-mail-row,.pc-mail-wait{height:28px;margin:0 -4px;padding:0 4px;display:flex;align-items:center;gap:12px}
+.pc-mail-row{border-radius:6px;text-align:left;color:var(--text)}
+.pc-mail-row:hover{background:var(--hover)}
+.pc-mail-row .pc-link-name{flex:1;min-width:0}
+.pc-mail-row .pc-secondary{flex:none}
+.pc-outside{display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px}
 .pc-ph{margin-top:2px;margin-bottom:2px}
 /* The Contacts page (C# ContactsPage): the list column, then the selected contact. */
 .contacts-page{flex:1;min-width:0;min-height:0;display:grid;position:relative}
