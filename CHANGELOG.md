@@ -2,6 +2,13 @@
 
 Her sürümde kullanıcının göreceği değişiklikler, en yenisi üstte. Sürüm sayfasındaki notlar buradan gelir (`packaging/release-notes.sh`).
 
+## 1.5.0 (2026-12-28)
+
+### Yeni
+
+- **Bağlantıları etkisizleştir:** açıkken iletideki bir bağlantı tarayıcıda `noclick_` eklenmiş adresle açılır (`https://ornek.com.noclick_tr` gibi) ve sayfa yüklenmez. Gitmek istediğiniz adresse adres çubuğundan `noclick_` yazısını silin. Etkinlik açıklamalarında da geçerlidir. "Toplantıya katıl" düğmesi, yanıtlar ve iletme etkilenmez.
+- Ayar kapalı gelir: Ayarlar › Posta › "Bağlantıları etkisizleştir".
+
 ## 1.4.0 (2026-12-28)
 
 ### Yeni

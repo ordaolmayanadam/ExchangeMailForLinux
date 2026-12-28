@@ -44,6 +44,7 @@ Bu proje 2026-12-18'de Windows'taki geliştirme makinesinden (WSL 2) ofisteki Fe
 - **1.3.0** (`degisiklik-gunlugu`, 2026-12-24): komut paleti (Ctrl+K): komut, klasör, taşıma, ayar, rehberden kişi, iletilerde arama; mantığı `postaci_core::palette`. Windows'ta olmayan ilk büyük işlev. Sürüm notları `CHANGELOG.md`'den; README'de ekran görüntüsü.
 - **1.3.1** (`filtre-ve-kisayollar`, 2026-12-25): geri bildirimden: süzgeç açıkken gelen yeni posta listeye düşer (kelimeyle aramada düşmez); bütün kısayollar ileti metnindeyken de çalışır.
 - **1.4.0** (`kisi-karti`, 2026-12-28): Windows'un 0.9.2'sinden: kişi kartında günün şeridi ve kişiden gelen son üç ileti (kullanıcı yalnız gelenleri seçti), şirket dışından kişiler kişilerden tamamlanır ya da eklenir; geçmiş davette "Bu toplantının zamanı geçti".
+- **1.5.0** (`noclick`, 2026-12-28): kullanıcının isteği: iletideki bağlantılar tarayıcıda `noclick_` eklenmiş adresle açılır (`…com.noclick_tr`), sayfa yüklenmez. Ayar kapalı gelir (`disarm_links`); `postaci_core::message_html::links`.
 - **Sürüm çıkarmak:** `[workspace.package]` sürümü, `plasma/package/metadata.json` sürümü, AppStream kaydına yeni `<release>` (en üste), RPM `%changelog`'a yeni satır ve `CHANGELOG.md`'ye yeni bölüm (en üste, Türkçe, kullanıcının göreceği değişiklikler; sürüm sayfasının notları buradan gelir, `packaging/release-notes.sh`); testler beşinin aynı sürümde olduğunu denetler. Bir PR ile main'e, sonra `vX.Y.Z` etiketi.
 - **Sırada:** paketlerin kullanıcı denetimi (`docs/gelistirme.md`, Aşama 8) ve kullanıcının bulduğu hatalar (1.0.x). GNOME'da denetim yapılmaz (kullanıcının kararı).
 - **Gerçek masaüstü ve sunucu denetimi:** Aşama 7'nin iki kontrol listesi `docs/gelistirme.md`'de "bekliyor"; tepsi, bildirim ve yazdırma pencereleri kullanıcının ekranında denenir.
@@ -138,7 +139,7 @@ dbus-run-session -- cargo run -q -p postaci-app --example contacts_probe        
 dbus-run-session -- cargo run -q -p postaci-app --example calendar_probe         # 23 denetim
 dbus-run-session -- cargo run -q -p postaci-app --example compose_probe          # 21 denetim
 dbus-run-session -- cargo run -q -p postaci-app --example editor_probe
-dbus-run-session -- cargo run -q -p postaci-app --example settings_probe         # 13 denetim; kendi geçici ayar klasörüyle
+dbus-run-session -- cargo run -q -p postaci-app --example settings_probe         # 14 denetim; kendi geçici ayar klasörüyle
 dbus-run-session -- cargo run -q -p postaci-app --example palette_probe          # 21 denetim; komut paleti, ileti metnindeyken kısayollar
 dbus-run-session -- cargo run -q -p postaci-app --example desktop_probe   # 26 denetim; sahte bildirim sunucusu ve tepsi
 cargo run -q -p postaci-app --example preview -- contacts light out.html   # sayfayı durağan HTML'e çizer

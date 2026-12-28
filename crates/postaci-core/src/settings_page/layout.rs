@@ -71,6 +71,7 @@ impl Section {
 pub enum CardId {
     MarkRead,
     RemoteImages,
+    DisarmLinks,
     RefreshInterval,
     Notifications,
     QuietHours,
@@ -193,6 +194,7 @@ pub fn section(s: Section, linux: LinuxCards) -> Vec<Entry> {
             G(S::Settings_GroupReading),
             K(card(C::MarkRead, S::Settings_MarkRead, Some(S::Settings_MarkReadHint), "mail-open")),
             K(card(C::RemoteImages, S::Settings_RemoteImages, Some(S::Settings_RemoteImagesHint), "image")),
+            K(card(C::DisarmLinks, S::Settings_LinuxDisarmLinks, Some(S::Settings_LinuxDisarmLinksHint), "link")),
             G(S::Settings_GroupNewMail),
             K(card(C::RefreshInterval, S::Settings_RefreshInterval, Some(S::Settings_RefreshIntervalHint), "refresh-cw")),
             K(card(C::Notifications, S::Settings_Notifications, Some(S::Settings_NotificationsHint), "bell")),

@@ -19,6 +19,12 @@ fn main() {
     std::fs::create_dir_all(&home).expect("a settings folder for the probe");
     // SAFETY: before any other thread runs; every path the app uses is read from here on.
     unsafe { std::env::set_var("POSTACI_HOME", &home) };
+    // The browser links open in: a script that writes down the address it is given.
+    let browser = home.join("browser");
+    std::fs::write(&browser, format!("#!/bin/sh\nprintf '%s\\n' \"$1\" >> '{}'\n", home.join("opened").display())).expect("a browser for the probe");
+    std::fs::set_permissions(&browser, std::os::unix::fs::PermissionsExt::from_mode(0o755)).expect("a browser that runs");
+    // SAFETY: as above.
+    unsafe { std::env::set_var("BROWSER", &browser) };
     postaci_app::window::tune_web_view();
     let args = Args { demo: true, demo_language: Some("tr".into()), demo_latency: Duration::from_millis(60), ..Args::default() };
     let mut preferences = postaci_app::session::settings_store(&args).load_preferences();
@@ -210,6 +216,40 @@ async fn run() -> bool {
     section(5, text(S::Settings_Application)).await;
     let shortcuts = click("#card-Shortcuts").await && wait_js("return document.querySelectorAll('.shortcut-row').length > 20;", Duration::from_secs(3)).await;
     all &= report("the_shortcut_list_opens", shortcuts, "");
+    all & disarmed_links().await
+}
 
-    all
+/// "Bağlantıları etkisizleştir": the open message's link carries the mark, and that is the address the browser gets.
+async fn disarmed_links() -> bool {
+    let mail = format!(".rail-item[title={}]", q(text(S::Nav_Mail)));
+    let link = "return document.querySelector('.message-frame')?.srcdoc.match(/href=\"(https:[^\"]*)\"/)?.[1] ?? '';";
+    click(&mail).await;
+    click("#folder-newsletters").await;
+    let listed = wait_js("const r = document.querySelector('.mail-page .it[id^=row-]'); return !!r && document.getElementById('folder-newsletters').getAttribute('aria-selected') === 'true' && r.textContent.includes('bülten');", Duration::from_secs(8)).await;
+    click(".mail-page .it[id^=row-]").await;
+    let before = wait_js("return !!document.querySelector('.message-frame')?.srcdoc.includes('href=\"https://example.com/\"');", Duration::from_secs(8)).await;
+
+    click(&format!(".rail-item[title={}]", q(text(S::Nav_Settings)))).await;
+    section(0, text(S::Nav_Mail)).await;
+    let switched = click("#card-DisarmLinks .sw").await;
+    click(&mail).await;
+    let marked = wait_js("return !!document.querySelector('.message-frame')?.srcdoc.includes('href=\"https://example.noclick_com/\"');", Duration::from_secs(8)).await;
+    let address = js(link).await;
+    // The message's own frame lets no script in; another goes to the address the same way a clicked link does.
+    js(&format!("const f = document.createElement('iframe'); f.setAttribute('sandbox', ''); f.src = {address}; document.body.append(f); return true;")).await;
+    let opened = std::path::Path::new(&std::env::var("POSTACI_HOME").unwrap_or_default()).join("opened");
+    let mut got = String::new();
+    for _ in 0..50 {
+        got = std::fs::read_to_string(&opened).unwrap_or_default();
+        if !got.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let stayed = js("return !!document.querySelector('.mail-page .message-frame');").await == serde_json::Value::Bool(true);
+    report(
+        "a_disarmed_link_opens_with_the_mark",
+        listed && before && switched && marked && stayed && got == "https://example.noclick_com/\n",
+        &format!("listed {listed}, before {before}, switched {switched}, {address}, the browser got {got:?}"),
+    )
 }

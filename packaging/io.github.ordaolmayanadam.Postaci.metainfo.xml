@@ -28,6 +28,11 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.5.0" date="2026-12-28">
+      <description>
+        <p>Disarm links, in Settings, Mail: a link in a message opens in the browser with noclick_ in its address, so its page does not load until you take that out. Off until you turn it on.</p>
+      </description>
+    </release>
     <release version="1.4.0" date="2026-12-28">
       <description>
         <p>A person's card shows their day from 8 to 18 and their last three messages, which open with a click. For someone outside the company it shows what your contacts have, or offers to add them. An invitation to a meeting that has ended says so.</p>

@@ -273,6 +273,7 @@ mod tests {
     fn the_invitation_body_goes_through_the_message_frame() {
         let options = BodyOptions {
             allow_remote: false,
+            disarm_links: false,
             dark: false,
             light_background: true,
             font_family: String::new(),

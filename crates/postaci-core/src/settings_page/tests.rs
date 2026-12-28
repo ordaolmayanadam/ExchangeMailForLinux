@@ -87,6 +87,7 @@ fn every_card_of_the_xaml_is_in_its_section() {
             g(S::Settings_GroupReading),
             t(S::Settings_MarkRead),
             t(S::Settings_RemoteImages),
+            t(S::Settings_LinuxDisarmLinks),
             g(S::Settings_GroupNewMail),
             t(S::Settings_RefreshInterval),
             t(S::Settings_Notifications),

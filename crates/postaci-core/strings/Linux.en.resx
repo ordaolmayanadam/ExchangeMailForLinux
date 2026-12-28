@@ -84,4 +84,6 @@
   <data name="Palette_LinuxGoToSettings" xml:space="preserve"><value>Go to Settings</value></data>
   <data name="Palette_LinuxGoToToday" xml:space="preserve"><value>Go to today in the calendar</value></data>
   <data name="Palette_LinuxSearchMail" xml:space="preserve"><value>Search messages: {0}</value></data>
+  <data name="Settings_LinuxDisarmLinks" xml:space="preserve"><value>Disarm links</value></data>
+  <data name="Settings_LinuxDisarmLinksHint" xml:space="preserve"><value>A link in a message opens in the browser with noclick_ in its address (as in https://example.noclick_com), and the page does not load. To go there, delete noclick_ in the address bar. Links stay as they are in replies and forwards.</value></data>
 </root>

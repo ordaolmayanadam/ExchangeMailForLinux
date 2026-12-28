@@ -370,3 +370,14 @@ Aşama 4b, 5 ve 6'nın son incelemelerinde ertelenen küçük bulgular, 1.0.0'da
 - **Adding from a card leaves the Contacts page where it is:** the dialog opens over the page shown, and the focus goes back to the name.
 - **An invitation is over once its meeting has ended,** never for a series: Exchange gives only the first meeting's times (`calendar:CalendarItemType` is `RecurringMaster`).
 - Not taken from the same Windows commits: the small month's background, the day headings' indent (both WinUI layout) and the example text in the box for replies outside the company.
+
+## 1.4.0 sonrası
+
+- **Links can be disarmed** (the user's idea and form: `https://portal.ornek.com.noclick_tr/…`; `docs/superpowers/specs/2026-12-28-noclick-design.md`). Off by default: the repository is public, and an update must not break anyone's links unasked.
+  - Done in `message_html::prepare`, last, for the reading pane, event descriptions and printing. Dioxus hands `http` addresses to the browser without asking the app, so it cannot be done at the click. Replies and forwards take the message's own body.
+  - `message_html::links` looks at every `href=` that could start an attribute instead of taking tags apart: a body can be written so that a simple reading of its tags misses a link the browser sees.
+  - An address is read as the browser reads it (character references, tabs and line ends, `https:\\`). One that cannot be read (IPv6, more than 2048 characters before the path) opens nothing.
+  - SVG animations of attributes, `xml:base` and `srcdoc` are taken out: the first two can give a link its address, the third holds a document whose links are not seen (only the content policy kept those from opening).
+  - Checked before release with 14,000 generated bodies in Chrome and real clicks in WebKitGTK: none reached the original host.
+  - Cost: with remote pictures allowed, a message's `<link>` style sheets and SVG pictures from the web do not load while this is on. An international host is shown in its `xn--` form; one written with a named reference (`m&uuml;ller`) opens nothing. HTML code shown as text (`<a href="https://…">`) gets the mark too.
+  - The browser still asks the name server for the marked host, which does not exist. The path stays on the computer, unless the browser goes through a proxy that takes whole addresses.

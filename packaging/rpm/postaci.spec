@@ -56,6 +56,10 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xm
 %{_datadir}/plasma/plasmoids/%{app_id}.Calendar/
 
 %changelog
+* Mon Dec 28 2026 ordaolmayanadam - 1.5.0-1
+- Disarm links (Settings, Mail): links in messages open with noclick_ in
+  their address, so the page does not load. Off until turned on.
+
 * Mon Dec 28 2026 ordaolmayanadam - 1.4.0-1
 - A person's card shows their day as a strip and their last three messages.
 - Someone outside the company is looked up in your contacts, or added to them.
