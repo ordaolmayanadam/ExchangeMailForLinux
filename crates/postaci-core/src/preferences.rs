@@ -27,6 +27,8 @@ pub struct UserPreferences {
     pub mark_as_read_delay_seconds: u32,
     pub refresh_interval_seconds: u32,
     pub always_show_remote_images: bool,
+    /// Linux only: a web link in a message opens with "noclick_" in its host, so its page does not load.
+    pub disarm_links: bool,
     /// Plain-text signature from earlier versions; superseded by `signature_html`.
     pub signature: String,
     pub signature_html: String,
@@ -114,6 +116,7 @@ impl Default for UserPreferences {
             mark_as_read_delay_seconds: 5,
             refresh_interval_seconds: 60,
             always_show_remote_images: false,
+            disarm_links: false,
             signature: String::new(),
             signature_html: String::new(),
             theme: AppTheme::System,

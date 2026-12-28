@@ -28,6 +28,7 @@ pub fn step_zoom(current: u32, direction: i32) -> u32 {
 pub fn body_options(p: &UserPreferences, app_dark: bool, allow_remote: bool, light_background: bool, dark_background: &str) -> BodyOptions {
     BodyOptions {
         allow_remote,
+        disarm_links: p.disarm_links,
         dark: app_dark,
         light_background: light_background || !p.dark_message_bodies,
         font_family: p.reading_font_family.clone(),
@@ -82,6 +83,14 @@ mod tests {
         p.dark_message_bodies = false;
         let o = body_options(&p, true, false, false, "#3A3A42");
         assert!(o.dark && !shown_dark(&o));
+    }
+
+    #[test]
+    fn links_are_disarmed_only_when_chosen() {
+        let link = r#"<a href="https://portal.ornek.com.tr/x">x</a>"#;
+        let shown = |p: &UserPreferences| postaci_core::message_html::prepare(link, &body_options(p, false, false, false, ""));
+        assert!(shown(&UserPreferences::default()).contains(link));
+        assert!(shown(&UserPreferences { disarm_links: true, ..UserPreferences::default() }).contains("https://portal.ornek.com.noclick_tr/x"));
     }
 
     #[test]

@@ -736,3 +736,14 @@ Başsız KWin'de üç koşuda `contacts_probe` 25/25. Kartın önizlemeleri aç�
 | Kişilerde kayıtlı, şirket dışından birinin unvanı ve telefonu kartta | bekliyor |
 | "Kişilerime ekle" ile eklenen kişi kartta "Kişilerinizde kayıtlı." diye görünüyor | bekliyor |
 | Zamanı geçmiş bir davette "Bu toplantının zamanı geçti" yazıyor | bekliyor |
+
+## Bağlantıları etkisizleştirme (1.5.0)
+
+`settings_probe` ayarı açar, örnek bültendeki bağlantıyı sahte bir tarayıcıya gönderir ve aldığı adresi denetler.
+
+| Gerçek hesapla | Sonuç |
+|---|---|
+| Ayar açıkken iletideki bağlantı tarayıcıda `noclick_` ile açılıyor, sayfa yüklenmiyor | bekliyor |
+| Adres çubuğundan `noclick_` silinince doğru sayfa açılıyor | bekliyor |
+| Yanıtta ve iletmede bağlantı özgün hâliyle gidiyor | bekliyor |
+| "Toplantıya katıl" eskisi gibi çalışıyor | bekliyor |

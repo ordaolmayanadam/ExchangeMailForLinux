@@ -3,6 +3,7 @@
 //! own protocol, and the conversation document.
 
 pub mod dark;
+mod links;
 
 /// Whether the body shows the inline picture with this content id ("cid:logo@01"), whatever the case.
 pub fn references_content_id(html: &str, content_id: Option<&str>) -> bool {
@@ -15,6 +16,8 @@ pub fn references_content_id(html: &str, content_id: Option<&str>) -> bool {
 pub struct BodyOptions {
     /// Remote pictures and styles load ("Resimleri göster", or always in Settings).
     pub allow_remote: bool,
+    /// Web links open with "noclick_" in their host ("Bağlantıları etkisizleştir").
+    pub disarm_links: bool,
     /// Messages are shown dark: the app is dark and "Koyu ileti gövdeleri" is on.
     pub dark: bool,
     /// "Açık arka plan": this message light although messages are dark.
@@ -33,6 +36,7 @@ impl Default for BodyOptions {
     fn default() -> BodyOptions {
         BodyOptions {
             allow_remote: false,
+            disarm_links: false,
             dark: false,
             light_background: false,
             font_family: String::new(),
@@ -61,6 +65,8 @@ pub fn prepare(body: &str, opts: &BodyOptions) -> String {
     let body = if opts.allow_remote { body } else { LINK.replace_all(&body, "<x-blocked-link").into_owned() };
     // A link opens through the frame, where the app catches it: a target of its own would ask for a window.
     let body = TARGET.replace_all(&body, "${open}");
+    // Last, over all the rest has made of the body.
+    let body = if opts.disarm_links { links::disarm(&body).into() } else { body };
 
     let remote = if opts.allow_remote { " https: http:" } else { "" };
     let mut head = format!(

@@ -18,6 +18,7 @@ type PickFont = fn(&SettingsViewModel, &str);
 fn switch(id: CardId) -> Option<(Get, Set)> {
     Some(match id {
         CardId::RemoteImages => (|p| p.always_show_remote_images, |p, v| p.always_show_remote_images = v),
+        CardId::DisarmLinks => (|p| p.disarm_links, |p, v| p.disarm_links = v),
         CardId::Notifications => (|p| p.show_notifications, |p, v| p.show_notifications = v),
         CardId::QuietWeekends => (|p| p.quiet_weekends, |p, v| p.quiet_weekends = v),
         CardId::QuietInMeetings => (|p| p.quiet_in_meetings, |p, v| p.quiet_in_meetings = v),
