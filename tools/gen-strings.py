@@ -6,7 +6,7 @@ texts that name Linux's parts instead of Windows' (the keyring), and texts only 
 Run from anywhere, with the Windows version's Localization folder or its repository and commit:
 
     python3 tools/gen-strings.py --source <ExchangeMail>/src/ExchangeMail.Core/Localization
-    python3 tools/gen-strings.py --source-git <ExchangeMail> --commit 96d1e71
+    python3 tools/gen-strings.py --source-git <ExchangeMail> --commit 99749a6
 
 Strings.resx is Turkish (the neutral culture), Strings.en.resx English. A key missing from one file takes the other
 file's text, and the script says so.
@@ -50,7 +50,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--source", help="the Windows version's Localization folder")
     parser.add_argument("--source-git", help="the Windows version's repository, read at --commit")
-    parser.add_argument("--commit", default="96d1e71")
+    parser.add_argument("--commit", default="99749a6")
     args = parser.parse_args()
     if args.source_git:
         def show(name):

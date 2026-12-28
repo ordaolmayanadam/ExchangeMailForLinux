@@ -7,6 +7,7 @@ use crate::bind::use_model;
 use crate::calendar::appointment::{Editor, EditorLayer, EditorRequest};
 use crate::calendar::CalendarPage;
 use crate::contacts::card::{CardActions, CardHost, CardLayer};
+use crate::contacts::dialog::ContactDialog;
 use crate::contacts::page::{ContactsPage, NewContactAsked};
 use crate::icons::{svg, Icon};
 use crate::mail::MailPage;
@@ -357,7 +358,9 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
     let photos = use_hook(|| Shared(Arc::new(session.photos.clone())));
     // The event dialog: the calendar's grid and details open it, and a card's "Toplantı ayarla" on any page.
     let editor = use_context_provider(|| Editor(Signal::new(Option::<EditorRequest>::None)));
-    let actions = use_hook(|| card_actions(mail.clone(), calendar.clone(), editor));
+    // "Kişilerime ekle" on a card: whom the contact dialog opens for, over any page.
+    let mut adding = use_signal(|| Option::<MailboxAddress>::None);
+    let actions = use_hook(|| card_actions(mail.clone(), calendar.clone(), editor, page, adding));
     let (m, a, s, c, k) = (mail.clone(), auto_reply.clone(), session.clone(), calendar.clone(), contacts.clone());
     let (told_settings, saver_for_restart) = (settings.clone(), saver.clone());
     // The calendar for other programs on this computer (local agents, the panel), as far as the preferences allow: on the bus
@@ -653,7 +656,14 @@ fn ShellView(session: Shared<MailSession>, on_password_refused: EventHandler<()>
                 }
             }
             EditorLayer { calendar: calendar.clone() }
-            CardLayer { session: session.clone(), photos: Some(photos.clone()), actions: Some(actions) }
+            CardLayer { session: session.clone(), photos: Some(photos.clone()), actions: Some(actions), mail: Some(mail.clone()) }
+            if let Some(person) = adding() {
+                ContactDialog { contacts: contacts.clone(), editing: None, person: Some(person),
+                    on_close: move |_| {
+                        adding.set(None);
+                        document::eval(FOCUS_AFTER_ADDING);
+                    } }
+            }
             if palette_open() {
                 Palette { mail: mail.clone(), page: page(), linux: linux_cards(&settings), account, on_pick: carry_out,
                     on_close: move |_| {
@@ -836,9 +846,19 @@ pub fn Rail(page: Signal<Page>, nav_open: Signal<bool>, #[props(default)] on_pal
     }
 }
 
+/// The focus goes back to the name the card was opened from once the contact dialog closes.
+const BEFORE_ADDING: &str = "window.__addingFrom = document.activeElement;";
+const FOCUS_AFTER_ADDING: &str = "const b = window.__addingFrom; window.__addingFrom = null; if (b && b.isConnected && b !== document.body) b.focus({ preventScroll: true });";
+
 /// What a person card's buttons do (C# `MailPage.ShowPersonCard`, `ShellPage.SendFileToAsync`/`ScheduleWithAsync`).
-fn card_actions(mail: Shared<MainViewModel>, calendar: Shared<CalendarViewModel>, editor: Editor) -> CardActions {
-    let writes = mail.clone();
+fn card_actions(
+    mail: Shared<MainViewModel>,
+    calendar: Shared<CalendarViewModel>,
+    editor: Editor,
+    mut page: Signal<Page>,
+    mut adding: Signal<Option<MailboxAddress>>,
+) -> CardActions {
+    let (writes, shows) = (mail.clone(), mail.clone());
     CardActions {
         mail: EventHandler::new(move |person: MailboxAddress| crate::compose::window::open(writes.new_mail_to(&person, Vec::new()))),
         send_file: EventHandler::new(move |person: MailboxAddress| {
@@ -849,6 +869,15 @@ fn card_actions(mail: Shared<MainViewModel>, calendar: Shared<CalendarViewModel>
         schedule: EventHandler::new(move |person: MailboxAddress| {
             let start = round_up_to_half_hour(calendar.session().clock.now().naive_local());
             editor.open(EditorRequest::New { start, attendees: Some(format!("{}; ", format_recipient(&person))) });
+        }),
+        add_contact: EventHandler::new(move |person: MailboxAddress| {
+            document::eval(BEFORE_ADDING);
+            adding.set(Some(person));
+        }),
+        open_mail: EventHandler::new(move |(person, item): (MailboxAddress, Option<String>)| {
+            page.set(Page::Mail);
+            let mail = shows.clone();
+            spawn(async move { mail.show_messages_from(&person, item.as_deref()).await });
         }),
     }
 }

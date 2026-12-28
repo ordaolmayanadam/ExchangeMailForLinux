@@ -177,10 +177,12 @@ pub fn relative_day(start: &Time, now: &DateTime<Zone>) -> &'static str {
 }
 
 /// Whether a meeting's time is free in the calendar, as the invitation band and an unanswered meeting's details say
-/// it: "Bu saatte takviminiz boş", or "Çakışıyor: Bütçe toplantısı 14:00 – 15:30 ve 1 etkinlik daha".
+/// it: "Bu saatte takviminiz boş", or "Çakışıyor: Bütçe toplantısı 14:00 – 15:30 ve 1 etkinlik daha"; "Bu toplantının
+/// zamanı geçti" once it is over.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TimeStatus {
     conflicts: Vec<CalendarEvent>,
+    is_over: bool,
 }
 
 impl TimeStatus {
@@ -200,16 +202,31 @@ impl TimeStatus {
             .cloned()
             .collect();
         conflicts.sort_by_key(|e| e.start);
-        TimeStatus { conflicts }
+        TimeStatus { conflicts, is_over: false }
+    }
+
+    /// The meeting has ended: what else was in the calendar no longer matters.
+    pub fn over() -> TimeStatus {
+        TimeStatus { conflicts: Vec::new(), is_over: true }
+    }
+
+    pub fn is_over(&self) -> bool {
+        self.is_over
     }
 
     pub fn is_free(&self) -> bool {
-        self.conflicts.is_empty()
+        !self.is_over && self.conflicts.is_empty()
     }
 
-    /// "Bu saatte takviminiz boş", or the start of "Çakışıyor: …".
+    /// "Bu toplantının zamanı geçti", "Bu saatte takviminiz boş", or the start of "Çakışıyor: …".
     pub fn status_text(&self) -> &'static str {
-        text(if self.is_free() { S::Invite_Free } else { S::Invite_Conflict })
+        text(if self.is_over {
+            S::Invite_Over
+        } else if self.is_free() {
+            S::Invite_Free
+        } else {
+            S::Invite_Conflict
+        })
     }
 
     /// The first conflicting event's subject (shown in bold), empty when free.
@@ -238,7 +255,7 @@ impl TimeStatus {
 
     /// The whole line, as screen readers say it.
     pub fn describe(&self, zone: Zone) -> String {
-        if self.is_free() {
+        if self.conflicts.is_empty() {
             self.status_text().to_owned()
         } else {
             format!("{} {}{}", self.status_text(), self.conflict_subject(), self.conflict_detail(zone))
@@ -432,5 +449,14 @@ mod tests {
     #[test]
     fn the_day_starts_at_local_midnight() {
         assert_eq!(crate::calendar::day_start(date(2026, 12, 14), zone()), at(2026, 12, 14, 0, 0));
+    }
+
+    #[test]
+    fn a_time_that_has_passed_is_neither_free_nor_in_conflict() {
+        let over = TimeStatus::over();
+        assert!(over.is_over() && !over.is_free());
+        assert_eq!(over.status_text(), "Bu toplantının zamanı geçti");
+        assert_eq!((over.conflict_subject(), over.conflict_detail(zone())), (String::new(), String::new()));
+        assert_eq!(over.describe(zone()), "Bu toplantının zamanı geçti");
     }
 }

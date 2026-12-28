@@ -415,7 +415,11 @@ impl CalendarViewModel {
         let (allow_remote, hosts) = self.inner.session.preferences.read(|p| (p.always_show_remote_images, parse_hosts(&p.meeting_hosts)));
         let join_url = find_meeting_link(detail.join_url.as_deref(), Some(&detail.event.location), Some(&detail.body), &hosts);
         // From the events already listed: the selected one is among them, and so is whatever overlaps it.
+        let is_over = detail.event.end <= self.inner.session.clock.now();
         let status = (!is_series).then(|| {
+            if is_over {
+                return TimeStatus::over();
+            }
             self.inner.state.read(|s| {
                 let listed: Vec<CalendarEvent> = s.events.iter().map(|e| e.event.clone()).collect();
                 TimeStatus::of(&listed, &detail.event.start, &detail.event.end, Some(&detail.event))
@@ -1095,6 +1099,17 @@ mod tests {
         vm.select(Some(id)).await;
         assert!(vm.state().read(|s| s.detail.is_some()));
         vm
+    }
+
+    #[tokio::test]
+    async fn an_unanswered_meeting_that_has_ended_says_so() {
+        // The clock stands at 10:00 on the 16th: one ends at that minute, the other an hour later.
+        for (end, key) in [(at(2026, 12, 16, 10, 0), S::Invite_Over), (at(2026, 12, 16, 11, 0), S::Invite_Free)] {
+            let server = FakeEwsServer::new();
+            let waiting = CalendarEvent { my_response: ResponseType::NoResponseReceived, start: at(2026, 12, 16, 9, 0), end, ..review() };
+            let vm = selected(&server, &[waiting], "R").await;
+            assert_eq!(vm.state().read(|s| s.detail.as_ref().and_then(|d| d.status()).map(TimeStatus::status_text)), Some(text(key)));
+        }
     }
 
     #[tokio::test]

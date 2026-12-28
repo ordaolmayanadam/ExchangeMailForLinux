@@ -1,7 +1,9 @@
 //! The small card shown for a sender or recipient (C# `PersonCardViewModel`): the directory entry, the chain of
-//! managers above it (top first) and its direct reports; for a person also today's free/busy and their automatic
-//! reply, for a distribution list its members. Everything comes from the user's own Exchange server.
+//! managers above it (top first) and its direct reports; for a person also today's free/busy, their automatic reply and
+//! their latest messages, for a distribution list its members; for someone outside the company what your contacts have.
+//! Everything comes from the user's own Exchange server.
 
+use super::day_strip::DayStrip;
 use super::text::organization;
 use crate::calendar::day_start;
 use crate::calendar::format::AttendanceKind;
@@ -9,13 +11,14 @@ use crate::diagnostics;
 use crate::error_text::{describe, kind};
 use crate::format::culture;
 use crate::format::mail_format::{date_time, short_time};
+use crate::mail::search;
 use crate::message_html::html_to_plain_text;
 use crate::model::Model;
 use crate::session::MailSession;
 use crate::strings::{fmt, text, S};
 use postaci_ews::model::{
-    AutomaticReply, BusyInterval, DirectoryPerson, DistributionListMember, DistributionListMembers, FreeBusyStatus,
-    MailboxAddress, Time,
+    AutomaticReply, BusyInterval, ContactInfo, DirectoryPerson, DistributionListMember, DistributionListMembers, FreeBusyStatus,
+    MailSummary, MailboxAddress, Time,
 };
 use chrono::NaiveDateTime;
 use std::collections::HashSet;
@@ -28,22 +31,50 @@ pub const MAX_MANAGER_LEVELS: usize = 10;
 /// A distribution list's card lists this many members; a line counts the rest.
 pub const SHOWN_MEMBERS: usize = 100;
 
+/// The card shows this many of the person's latest messages.
+pub const RECENT_MAIL: usize = 3;
+
+/// What a card looks for besides the person, by where it opens.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CardOptions {
+    /// The folders the person's latest messages are looked for in; without any the card shows no messages.
+    pub mail_folders: Vec<String>,
+    /// The message the card opens from, left out of the latest ones.
+    pub except_message: Option<String>,
+    /// Someone not in the directory is looked for in your contacts (not where those are shown already).
+    pub looks_in_contacts: bool,
+}
+
+impl Default for CardOptions {
+    fn default() -> CardOptions {
+        CardOptions { mail_folders: Vec::new(), except_message: None, looks_in_contacts: true }
+    }
+}
+
 /// What the card shows.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PersonCardState {
     /// The address that was clicked, shown while loading and when it is not in the directory.
     pub address: Option<MailboxAddress>,
     pub person: Option<DirectoryPerson>,
+    /// Your own contact for someone who is not in the directory.
+    pub contact: Option<ContactInfo>,
     /// Managers from the top of the organization down to the person's own manager.
     pub managers: Vec<DirectoryPerson>,
     /// "Busy now · free after 15:00" and its color, from today's free/busy; none when unknown.
     pub today: Option<(AttendanceKind, String)>,
+    /// The same day as a strip; none when unknown or the day is over.
+    pub today_strip: Option<DayStrip>,
     /// The automatic reply a message would get now.
     pub automatic_reply: Option<AutomaticReply>,
     /// When it stops, on the session's clock.
     pub automatic_reply_until: Option<NaiveDateTime>,
     /// A distribution list's members, once loaded.
     pub members: Option<DistributionListMembers>,
+    /// The person's latest messages, newest first.
+    pub recent_mail: Vec<MailSummary>,
+    /// They are on their way; the card does not wait for them.
+    pub is_loading_recent_mail: bool,
     pub is_loading: bool,
     pub is_loading_managers: bool,
     /// Today's free/busy is on its way: the card keeps its status line's place meanwhile.
@@ -56,7 +87,7 @@ pub struct PersonCardState {
 
 impl PersonCardState {
     /// Every part is in (or failed): the window shows the card then, or after a moment at most, so it does not grow
-    /// and move as its parts come in one by one.
+    /// and move as its parts come in one by one. The latest messages are not waited for: a search may take long.
     pub fn is_settled(&self) -> bool {
         !(self.is_loading || self.is_loading_managers || self.is_loading_today || self.is_loading_reply || self.is_loading_members)
     }
@@ -67,12 +98,21 @@ impl PersonCardState {
 
     /// The job title, the card's second line.
     pub fn title(&self) -> String {
-        self.person.as_ref().and_then(|p| p.job_title.clone()).unwrap_or_default()
+        match (&self.person, &self.contact) {
+            (Some(p), _) => p.job_title.clone(),
+            (None, Some(c)) => c.job_title.clone(),
+            _ => None,
+        }
+        .unwrap_or_default()
     }
 
     /// "Department · Company", whichever are known: the line under the title.
     pub fn organization(&self) -> String {
-        self.person.as_ref().map(|p| organization(p.department.as_deref(), p.company.as_deref())).unwrap_or_default()
+        match (&self.person, &self.contact) {
+            (Some(p), _) => organization(p.department.as_deref(), p.company.as_deref()),
+            (None, Some(c)) => organization(c.department.as_deref(), c.company.as_deref()),
+            _ => String::new(),
+        }
     }
 
     /// "Otomatik yanıt · 5.12.2026 20:00 tarihine kadar", or without an end "Otomatik yanıt".
@@ -139,6 +179,12 @@ impl PersonCardViewModel {
         &self.inner.session
     }
 
+    /// The card closed: nothing of it shows when it opens again, even for the same person.
+    pub fn clear(&self) {
+        self.inner.generation.fetch_add(1, Ordering::SeqCst);
+        self.inner.state.update(|s| *s = PersonCardState::default());
+    }
+
     fn is_current(&self, generation: u64) -> bool {
         self.inner.generation.load(Ordering::SeqCst) == generation
     }
@@ -152,14 +198,36 @@ impl PersonCardViewModel {
         });
     }
 
-    /// Shows `address`: its directory entry first, then (alongside each other) the manager chain, today and the
-    /// automatic reply; for a distribution list its members.
+    /// [`load_with`](Self::load_with) without messages, for the windows that only show who it is.
     pub async fn load(&self, address: MailboxAddress) {
+        self.load_with(address, CardOptions::default()).await;
+    }
+
+    /// Shows `address`: its directory entry first, then (alongside each other) the manager chain, today and the
+    /// automatic reply; for a distribution list its members; for someone outside the company your own contact. The
+    /// latest messages are looked for meanwhile.
+    pub async fn load_with(&self, address: MailboxAddress, options: CardOptions) {
         let generation = self.inner.generation.fetch_add(1, Ordering::SeqCst) + 1;
-        let key = if address.address.trim().is_empty() { address.display().to_owned() } else { address.address.clone() };
+        let me = self.inner.session.account.email.trim();
+        let own = address.address.trim().eq_ignore_ascii_case(me);
+        let query = search::from(&address.address).filter(|_| !own && !options.mail_folders.is_empty());
         self.inner.state.update(|s| {
-            *s = PersonCardState { address: Some(address), is_loading: true, ..PersonCardState::default() };
+            *s = PersonCardState {
+                address: Some(address.clone()),
+                is_loading: true,
+                is_loading_recent_mail: query.is_some(),
+                ..PersonCardState::default()
+            };
         });
+        tokio::join!(self.load_person(generation, &address, options.looks_in_contacts), async {
+            if let Some(query) = query {
+                self.load_recent_mail(generation, &query, &options).await;
+            }
+        });
+    }
+
+    async fn load_person(&self, generation: u64, address: &MailboxAddress, looks_in_contacts: bool) {
+        let key = if address.address.trim().is_empty() { address.display().to_owned() } else { address.address.clone() };
         let person = match self.inner.session.client.get_directory_person(&key).await {
             Ok(person) => person,
             Err(e) => {
@@ -172,8 +240,12 @@ impl PersonCardViewModel {
             }
         };
         let Some(person) = person else {
-            // Outside the company: the directory, free/busy and MailTips know nothing.
-            self.update(generation, |s| s.is_loading = false);
+            // Outside the company: the directory, free/busy and MailTips know nothing; your contacts may.
+            let contact = if looks_in_contacts && self.is_current(generation) { self.find_contact(&address.address).await } else { None };
+            self.update(generation, |s| {
+                s.contact = contact;
+                s.is_loading = false;
+            });
             return;
         };
         let list = person.is_distribution_list.then(|| person.email.clone()).flatten();
@@ -194,6 +266,42 @@ impl PersonCardViewModel {
             return;
         }
         tokio::join!(self.load_managers(generation, &person), self.load_today(generation, &person), self.load_automatic_reply(generation, &person));
+    }
+
+    async fn find_contact(&self, address: &str) -> Option<ContactInfo> {
+        if !address.contains('@') {
+            return None;
+        }
+        self.inner.session.client.find_contact_by_address(address).await.unwrap_or_else(|e| {
+            diagnostics::log("Person card contact", &kind(&e)); // the card still shows the address
+            None
+        })
+    }
+
+    async fn load_recent_mail(&self, generation: u64, query: &str, options: &CardOptions) {
+        let client = &self.inner.session.client;
+        // One more than shown, for the open message left out.
+        let size = RECENT_MAIL as i32 + 1;
+        let mut searches = tokio::task::JoinSet::new();
+        for folder in &options.mail_folders {
+            let (client, folder, query) = (client.clone(), folder.clone(), query.to_owned());
+            searches.spawn(async move { client.find_items(&folder, 0, size, Some(&query)).await });
+        }
+        let mut mail: Vec<MailSummary> = Vec::new();
+        while let Some(found) = searches.join_next().await {
+            match found {
+                Ok(Ok(page)) => mail.extend(page.items),
+                Ok(Err(e)) => diagnostics::log("Person card messages", &kind(&e)), // the other folder's still show
+                Err(_) => {}
+            }
+        }
+        mail.retain(|m| options.except_message.as_deref() != Some(m.item_id.id.as_str()));
+        mail.sort_by_key(|m| std::cmp::Reverse(m.received));
+        mail.truncate(RECENT_MAIL);
+        self.update(generation, |s| {
+            s.recent_mail = mail;
+            s.is_loading_recent_mail = false;
+        });
     }
 
     async fn load_members(&self, generation: u64, list: &str) {
@@ -244,7 +352,7 @@ impl PersonCardViewModel {
             Ok(answers) => match answers.into_iter().next() {
                 Some(a) if a.error.is_none() => {
                     let now = now.fixed_offset();
-                    Some((today_status_kind(&a.busy, now), today_status_text(&a.busy, now, end)))
+                    Some((today_status_kind(&a.busy, now), today_status_text(&a.busy, now, end), DayStrip::of(&a.busy, now)))
                 }
                 Some(_) => {
                     // The server answered for the request but not for this person (no access, unknown mailbox).
@@ -259,7 +367,10 @@ impl PersonCardViewModel {
             }
         };
         self.update(generation, |s| {
-            s.today = today;
+            if let Some((kind, status, strip)) = today {
+                s.today = Some((kind, status));
+                s.today_strip = strip;
+            }
             s.is_loading_today = false;
         });
     }
@@ -463,7 +574,105 @@ mod tests {
             assert_eq!(s.address.as_ref().map(|a| a.address.as_str()), Some("biri@disari.com"));
             assert_eq!(s.today, None);
         });
-        assert_eq!(server.operations(), ["ResolveNames"]); // free/busy and MailTips know nothing of outsiders
+        // Free/busy and MailTips know nothing of outsiders; your contacts may.
+        assert_eq!(server.operations(), ["ResolveNames", "FindItem"]);
+        assert!(card.state().read(|s| s.contact.is_none() && s.is_settled()));
+    }
+
+    /// Kemal in your contacts, by his second address.
+    fn saved_contact() -> String {
+        ok_body(
+            "FindItem",
+            r#"<m:RootFolder TotalItemsInView="1" IncludesLastItemInRange="true"><t:Items><t:Contact><t:ItemId Id="C1" ChangeKey="k" />
+              <t:DisplayName>Kemal Aksoy</t:DisplayName><t:CompanyName>Denizyolu</t:CompanyName>
+              <t:EmailAddresses><t:Entry Key="EmailAddress1">kemal@ev.example</t:Entry><t:Entry Key="EmailAddress2">Kemal@disari.com</t:Entry></t:EmailAddresses>
+              <t:PhoneNumbers><t:Entry Key="MobilePhone">+90 555 000 00 00</t:Entry></t:PhoneNumbers>
+              <t:JobTitle>Satın Alma Müdürü</t:JobTitle></t:Contact></t:Items></m:RootFolder>"#,
+        )
+    }
+
+    #[tokio::test]
+    async fn someone_outside_the_company_is_filled_in_from_your_contacts() {
+        let server = FakeEwsServer::new();
+        server.on("ResolveNames", &no_person()).on("FindItem", &saved_contact()).on("ResolveNames", &no_person());
+        let card = view(&server);
+        card.load(mailbox("Kemal", "kemal@disari.com")).await;
+        card.state().read(|s| {
+            assert!(!s.is_in_directory() && s.shows_not_in_directory());
+            assert_eq!((s.title().as_str(), s.organization().as_str()), ("Satın Alma Müdürü", "Denizyolu"));
+            assert_eq!(s.contact.as_ref().and_then(|c| c.mobile_phone.as_deref()), Some("+90 555 000 00 00"));
+        });
+        // The Contacts page shows them itself: not looked for there.
+        card.load_with(mailbox("Kemal", "kemal@disari.com"), CardOptions { looks_in_contacts: false, ..CardOptions::default() }).await;
+        assert!(card.state().read(|s| s.contact.is_none() && s.title().is_empty()));
+        assert_eq!(server.operations(), ["ResolveNames", "FindItem", "ResolveNames"]);
+    }
+
+    /// Messages (id, day, hour) of October 2026.
+    fn mail(list: &[(&str, u32, u32)]) -> String {
+        let items: String = list
+            .iter()
+            .map(|(id, day, hour)| {
+                format!(
+                    r#"<t:Message><t:ItemId Id="{id}" ChangeKey="k" /><t:Subject>{id}</t:Subject><t:DateTimeReceived>2026-10-{day:02}T{hour:02}:00:00Z</t:DateTimeReceived></t:Message>"#
+                )
+            })
+            .collect();
+        ok_body("FindItem", &format!(r#"<m:RootFolder TotalItemsInView="9" IncludesLastItemInRange="false"><t:Items>{items}</t:Items></m:RootFolder>"#))
+    }
+
+    #[tokio::test]
+    async fn the_last_three_messages_come_from_every_folder_without_the_open_one() {
+        let server = FakeEwsServer::new();
+        server
+            .on("ResolveNames", &person("Ayşe Kaya", "ayse@sirket.com", "Mailbox", None))
+            .on("GetUserAvailabilityRequest", NO_FREE_BUSY)
+            .on("FindItem", &mail(&[("I1", 20, 9), ("I2", 18, 9), ("I3", 12, 9), ("I4", 11, 9)]))
+            .on("FindItem", &mail(&[("P1", 19, 9), ("P2", 10, 9)]));
+        let card = view(&server);
+        let options = CardOptions { mail_folders: vec!["inbox".into(), "projects".into()], except_message: Some("I1".into()), ..CardOptions::default() };
+        card.load_with(mailbox("Ayşe Kaya", "ayse@sirket.com"), options).await;
+        card.state().read(|s| {
+            assert_eq!(s.recent_mail.iter().map(|m| m.item_id.id.as_str()).collect::<Vec<_>>(), ["P1", "I2", "I3"]);
+            assert!(!s.is_loading_recent_mail);
+        });
+        let searches: Vec<_> = server.requests().into_iter().filter(|r| r.local() == "FindItem").collect();
+        assert_eq!(searches.len(), 2);
+        for r in searches {
+            assert_eq!(r.elements().find(|e| e.local() == "QueryString").map(|q| q.value()).as_deref(), Some("from:ayse@sirket.com"));
+        }
+    }
+
+    #[tokio::test]
+    async fn no_messages_are_looked_for_without_folders_nor_from_yourself() {
+        let server = FakeEwsServer::new();
+        for _ in 0..2 {
+            server.on("ResolveNames", &person("Ben", ME, "Mailbox", None)).on("GetUserAvailabilityRequest", NO_FREE_BUSY);
+        }
+        let card = view(&server);
+        card.load(mailbox("Ayşe Kaya", "ayse@sirket.com")).await;
+        let options = CardOptions { mail_folders: vec!["inbox".into()], ..CardOptions::default() };
+        card.load_with(mailbox("Ben", &ME.to_uppercase()), options).await;
+        assert!(!server.operations().iter().any(|o| o == "FindItem"));
+        assert!(!card.state().read(|s| s.is_loading_recent_mail));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_card_does_not_wait_for_the_messages() {
+        let server = FakeEwsServer::new();
+        server
+            .on("ResolveNames", &person("Ayşe Kaya", "ayse@sirket.com", "Mailbox", None))
+            .on("GetUserAvailabilityRequest", NO_FREE_BUSY)
+            .on("GetMailTips", &mail_tips(""))
+            .on_reply("FindItem", FakeReply::After(Duration::from_secs(5), Box::new(FakeReply::Status(200, envelope(&mail(&[("I1", 20, 9)]))))));
+        let card = view(&server);
+        let slow = card.clone();
+        let options = CardOptions { mail_folders: vec!["inbox".into()], ..CardOptions::default() };
+        let load = tokio::spawn(async move { slow.load_with(mailbox("Ayşe Kaya", "ayse@sirket.com"), options).await });
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert!(card.state().read(|s| s.is_settled() && s.is_in_directory() && s.is_loading_recent_mail));
+        load.await.unwrap();
+        assert_eq!(card.state().read(|s| s.recent_mail.len()), 1);
     }
 
     #[tokio::test]
@@ -559,6 +768,10 @@ mod tests {
         let (kind, text) = card.state().read(|s| s.today.clone()).unwrap();
         assert_eq!(kind, AttendanceKind::Declined);
         assert_eq!(text, "Şu an meşgul · 15:30 sonrası müsait");
+        // The strip is drawn from the same answer: 13:00 to 15:30.
+        let strip = card.state().read(|s| s.today_strip.clone()).unwrap();
+        assert_eq!(strip.blocks.iter().map(|b| (b.from, b.to)).collect::<Vec<_>>(), [(0.5, 0.75)]);
+        assert_eq!(server.operations().iter().filter(|o| *o == "GetUserAvailabilityRequest").count(), 1);
     }
 
     #[tokio::test(start_paused = true)]
@@ -586,6 +799,23 @@ mod tests {
             assert_eq!(s.address.as_ref().unwrap().address, "can@sirket.com");
             assert!(!s.is_loading_managers);
         });
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_closed_card_keeps_nothing_for_the_next_time() {
+        // Opened again for the same person, it showed the old parts for a moment, then emptied and filled again.
+        let server = FakeEwsServer::new();
+        server
+            .on("ResolveNames", &no_person())
+            .on_reply("FindItem", FakeReply::After(Duration::from_secs(1), Box::new(FakeReply::Status(200, envelope(&saved_contact())))));
+        let card = view(&server);
+        let loading = card.clone();
+        let load = tokio::spawn(async move { loading.load(mailbox("Kemal", "kemal@disari.com")).await });
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        card.clear();
+        assert_eq!(card.state().snapshot(), PersonCardState::default());
+        load.await.unwrap(); // an answer still on its way is dropped
+        assert_eq!(card.state().snapshot(), PersonCardState::default());
     }
 
     #[tokio::test]

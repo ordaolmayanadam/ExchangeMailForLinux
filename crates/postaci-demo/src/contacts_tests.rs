@@ -4,9 +4,11 @@
 use crate::{DemoMailbox, DemoTransport, EWS_URL};
 use chrono::{Local, TimeZone};
 use postaci_core::clock::Clock;
-use postaci_core::contacts::card::PersonCardViewModel;
+use postaci_core::contacts::card::{CardOptions, PersonCardViewModel};
+use postaci_core::contacts::form::ContactForm;
 use postaci_core::contacts::item::ContactItem;
 use postaci_core::contacts::view_model::{ContactSource, ContactsViewModel};
+use postaci_core::mail::main::MainViewModel;
 use postaci_core::preferences::UserPreferences;
 use postaci_core::session::MailSession;
 use postaci_core::settings::AccountSettings;
@@ -139,6 +141,67 @@ async fn a_directory_entry_added_to_your_contacts_is_there() {
     assert_eq!(vm.state().read(|s| s.status_text.clone()), "Emre Çelik kişilerinize eklendi.");
     let added = demo.mailbox().contacts.iter().filter(|c| c.person.name == "Emre Çelik").count();
     assert_eq!(added, 2); // already a contact, and now again
+}
+
+#[tokio::test]
+async fn the_card_shows_the_last_three_messages_but_not_the_open_one() {
+    let (session, demo) = session(Lang::Tr);
+    let (elif, mut mail) = {
+        let mailbox = demo.mailbox();
+        let elif = mailbox.people.iter().find(|p| p.name == "Elif Yıldız").unwrap().address.clone();
+        let mail: Vec<_> =
+            mailbox.messages.iter().filter(|m| m.from.address == elif && ["inbox", "routes"].contains(&m.folder_id.as_str())).map(|m| (m.received, m.id.clone())).collect();
+        (elif, mail)
+    };
+    mail.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+    let card = PersonCardViewModel::new(session);
+    let options = CardOptions { mail_folders: vec!["inbox".into(), "routes".into()], except_message: Some(mail[0].1.clone()), ..CardOptions::default() };
+
+    card.load_with(MailboxAddress { name: None, address: elif }, options).await;
+
+    let expected: Vec<_> = mail.iter().skip(1).take(3).map(|(_, id)| id.clone()).collect();
+    assert!(!expected.is_empty());
+    card.state().read(|s| {
+        assert_eq!(s.recent_mail.iter().map(|m| m.item_id.id.clone()).collect::<Vec<_>>(), expected);
+        assert!(s.today_strip.is_some());
+    });
+}
+
+#[tokio::test]
+async fn someone_added_to_your_contacts_is_known_the_next_time() {
+    let (session, _demo) = session(Lang::Tr);
+    let card = PersonCardViewModel::new(session.clone());
+    let kemal = MailboxAddress { name: Some("Kemal Aksoy".into()), address: "kemal.aksoy@denizyolu.example".into() };
+    card.load(kemal).await;
+    assert_eq!(card.state().read(|s| (s.is_in_directory(), s.title(), s.organization())), (false, "Satın Alma Müdürü".to_owned(), "Denizyolu Taşımacılık".to_owned()));
+
+    let ece = MailboxAddress { name: Some("Ece Tan".into()), address: "ece.tan@baska.example".into() };
+    card.load(ece.clone()).await;
+    assert!(card.state().read(|s| s.contact.is_none()));
+    session.client.create_contact(&ContactForm::for_person(&ece).build().unwrap()).await.unwrap();
+    card.load(ece).await;
+    assert_eq!(card.state().read(|s| s.contact.as_ref().map(|c| c.display_name.clone())).as_deref(), Some("Ece Tan"));
+}
+
+#[tokio::test]
+async fn a_persons_messages_are_found_in_every_folder() {
+    let (session, demo) = session(Lang::Tr);
+    let (elif, elsewhere) = {
+        let mailbox = demo.mailbox();
+        let elif = mailbox.people.iter().find(|p| p.name == "Elif Yıldız").unwrap().address.clone();
+        let elsewhere = mailbox.messages.iter().find(|m| m.folder_id == "routes" && m.from.address == elif).unwrap().id.clone();
+        (elif, elsewhere)
+    };
+    let vm = MainViewModel::new(session);
+    vm.initialize().await;
+
+    vm.show_messages_from(&MailboxAddress { name: None, address: elif.clone() }, Some(&elsewhere)).await;
+
+    vm.state().read(|s| {
+        assert!(!s.messages.is_empty());
+        assert!(s.messages.iter().all(|m| m.summary.from.as_ref().is_some_and(|f| f.address == elif)));
+        assert_eq!(s.selected_message.as_deref().and_then(|k| s.row(k)).map(|r| r.id.id.as_str()), Some(elsewhere.as_str()));
+    });
 }
 
 #[tokio::test]

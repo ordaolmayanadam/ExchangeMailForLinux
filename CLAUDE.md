@@ -43,6 +43,7 @@ Bu proje 2026-12-18'de Windows'taki geliştirme makinesinden (WSL 2) ofisteki Fe
 - **1.2.4** (`yazma-ekleri`, 2026-12-24): geri bildirimden: dosyalar yazma penceresinin her yerine bırakılabilir (önce hiç çalışmıyordu), ek alanı hep görünür, ana pencere bırakıldığı boyutta açılır, alıcı hapındaki ad ortada. Kullanıcı derlemeyi denedi.
 - **1.3.0** (`degisiklik-gunlugu`, 2026-12-24): komut paleti (Ctrl+K): komut, klasör, taşıma, ayar, rehberden kişi, iletilerde arama; mantığı `postaci_core::palette`. Windows'ta olmayan ilk büyük işlev. Sürüm notları `CHANGELOG.md`'den; README'de ekran görüntüsü.
 - **1.3.1** (`filtre-ve-kisayollar`, 2026-12-25): geri bildirimden: süzgeç açıkken gelen yeni posta listeye düşer (kelimeyle aramada düşmez); bütün kısayollar ileti metnindeyken de çalışır.
+- **1.4.0** (`kisi-karti`, 2026-12-28): Windows'un 0.9.2'sinden: kişi kartında günün şeridi ve kişiden gelen son üç ileti (kullanıcı yalnız gelenleri seçti), şirket dışından kişiler kişilerden tamamlanır ya da eklenir; geçmiş davette "Bu toplantının zamanı geçti".
 - **Sürüm çıkarmak:** `[workspace.package]` sürümü, `plasma/package/metadata.json` sürümü, AppStream kaydına yeni `<release>` (en üste), RPM `%changelog`'a yeni satır ve `CHANGELOG.md`'ye yeni bölüm (en üste, Türkçe, kullanıcının göreceği değişiklikler; sürüm sayfasının notları buradan gelir, `packaging/release-notes.sh`); testler beşinin aynı sürümde olduğunu denetler. Bir PR ile main'e, sonra `vX.Y.Z` etiketi.
 - **Sırada:** paketlerin kullanıcı denetimi (`docs/gelistirme.md`, Aşama 8) ve kullanıcının bulduğu hatalar (1.0.x). GNOME'da denetim yapılmaz (kullanıcının kararı).
 - **Gerçek masaüstü ve sunucu denetimi:** Aşama 7'nin iki kontrol listesi `docs/gelistirme.md`'de "bekliyor"; tepsi, bildirim ve yazdırma pencereleri kullanıcının ekranında denenir.
@@ -86,8 +87,7 @@ Bu proje 2026-12-18'de Windows'taki geliştirme makinesinden (WSL 2) ofisteki Fe
   - Her PR'dan önce `cargo test --workspace --all-targets` ve `cargo clippy --workspace --all-targets -- -D warnings` temiz olmalı. CI de bu ikisini çalıştırır.
 - **Git ve GitHub:**
   - Her aşama kendi dalında (`asama-N`); main'e doğrudan commit yok.
-  - Commit mesajları Türkçe; sonunda oturumun verdiği Co-Authored-By satırı olur.
-  - PR açıklaması Claude Code satırıyla biter.
+  - Commit mesajları ve PR açıklamaları Türkçe; Co-Authored-By ya da araç adı satırı eklenmez.
   - PR'ları kullanıcı birleştirir; Claude birleştirmez, otomatik birleştirmeyi açmaz.
   - `.github/workflows/` altındaki bir dosyayı göndermek için `gh` belirtecinde `workflow` kapsamı gerekir. Kapsamı kullanıcı kendisi verir: `gh auth refresh -h github.com -s workflow`.
 - **İzin gerekenler:**
@@ -119,7 +119,7 @@ Bu proje 2026-12-18'de Windows'taki geliştirme makinesinden (WSL 2) ofisteki Fe
   - `postaci-core`'da `Model<S>` (oku / güncelle / abone ol) kullanılır.
   - Görünüm modelleri `Arc<Inner>` üstünde `Clone`'dur.
   - Arayüzdeki `Shared<T>` işaretçiyle karşılaştırılır.
-- **Metinler:** `crates/postaci-core/src/strings/generated.rs` elle düzenlenmez. Windows'un `Strings.resx` dosyalarından `tools/gen-strings.py` ile üretilir: `python3 tools/gen-strings.py --source-git <C# deposu> --commit 96d1e71`. Linux'a özgü metinler `crates/postaci-core/strings/Linux*.resx`'te.
+- **Metinler:** `crates/postaci-core/src/strings/generated.rs` elle düzenlenmez. Windows'un `Strings.resx` dosyalarından `tools/gen-strings.py` ile üretilir: `python3 tools/gen-strings.py --source-git <C# deposu> --commit 99749a6` (Windows 0.9.2). Linux'a özgü metinler `crates/postaci-core/strings/Linux*.resx`'te.
 - **Dioxus tuzakları:**
   - rsx'te `&'static str` beklenen bir özelliğe verilen `if` ifadesi String olur; değer önce bir değişkende hesaplanır.
   - Seçimli öznitelik `Option` ile verilir; `None` olunca hiç yazılmaz.
@@ -134,7 +134,7 @@ cargo test --workspace --all-targets
 cargo clippy --workspace --all-targets -- -D warnings
 cargo run -p postaci-app --release -- --demo                 # örnek posta kutusu
 cargo run -p postaci-app --release                           # gerçek hesap (kullanıcı açar)
-dbus-run-session -- cargo run -q -p postaci-app --example contacts_probe         # 18 denetim
+dbus-run-session -- cargo run -q -p postaci-app --example contacts_probe         # 24 denetim
 dbus-run-session -- cargo run -q -p postaci-app --example calendar_probe         # 23 denetim
 dbus-run-session -- cargo run -q -p postaci-app --example compose_probe          # 21 denetim
 dbus-run-session -- cargo run -q -p postaci-app --example editor_probe

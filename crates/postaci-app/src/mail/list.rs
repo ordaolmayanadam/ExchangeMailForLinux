@@ -100,6 +100,17 @@ fn empty_icon(state: &MailState) -> &'static str {
     }
 }
 
+/// How far to scroll so the row from `top` to `bottom` shows; none when it does.
+fn scroll_to_show(top: f64, bottom: f64, view_top: f64, view_h: f64) -> Option<f64> {
+    if top < view_top {
+        Some(top)
+    } else if bottom > view_top + view_h {
+        Some(bottom - view_h)
+    } else {
+        None
+    }
+}
+
 #[component]
 pub fn ListPane(mail: Shared<MainViewModel>, photos: Option<Shared<DirectoryPhotos>>) -> Element {
     let state = use_model(mail.state());
@@ -143,6 +154,26 @@ pub fn ListPane(mail: Shared<MainViewModel>, photos: Option<Shared<DirectoryPhot
             document::eval(&format!("const r = document.getElementById('row-' + {key}); if (r) r.focus({{preventScroll: true}});"));
         }
     });
+
+    // A message opened from a person card or a notification may be far down the list, or the page not shown yet: its
+    // row comes into view and takes the keyboard.
+    let reveal = state.reveal.as_ref().and_then(|key| {
+        let index = state.row_index(key)?;
+        let entry = list.iter().position(|e| *e == Entry::Row(index))?;
+        Some((key.clone(), t[entry], t[entry + 1]))
+    });
+    let reveals = mail.clone();
+    use_effect(use_reactive!(|reveal| {
+        let Some((key, top, bottom)) = reveal else { return };
+        let (view_top, view_h) = (*scroll_top.peek(), *viewport_h.peek());
+        if let Some(to) = scroll_to_show(top, bottom, view_top, view_h) {
+            scroll_top.set(to);
+            document::eval(&format!("document.getElementById('mail-items').scrollTop = {to};"));
+        }
+        focus_row.set(Some(key.clone()));
+        want_focus.set(Some(key));
+        reveals.revealed();
+    }));
 
     // A row that leaves the list (deleted, moved) takes the keyboard's focus with it, and then no key reaches the page:
     // the focus goes on to the message selected next, as WinUI's list keeps it. Only a lost focus is taken, never the
@@ -254,8 +285,7 @@ pub fn ListPane(mail: Shared<MainViewModel>, photos: Option<Shared<DirectoryPhot
             {
                 let (top, bottom) = (keys_layout.tops[entry], keys_layout.tops[entry + 1]);
                 let (view_top, view_h) = (*scroll_top.peek(), *viewport_h.peek());
-                let to = if top < view_top { Some(top) } else if bottom > view_top + view_h { Some(bottom - view_h) } else { None };
-                if let Some(to) = to {
+                if let Some(to) = scroll_to_show(top, bottom, view_top, view_h) {
                     scroll_top.set(to);
                     document::eval(&format!("document.getElementById('mail-items').scrollTop = {to};"));
                 }

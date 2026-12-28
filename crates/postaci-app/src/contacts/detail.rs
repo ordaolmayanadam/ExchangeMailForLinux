@@ -8,12 +8,13 @@ use crate::icons::Icon;
 use crate::mail::row::Avatar;
 use crate::pages::Shared;
 use dioxus::prelude::*;
-use postaci_core::contacts::card::PersonCardViewModel;
+use postaci_core::contacts::card::{CardOptions, PersonCardViewModel};
 use postaci_core::contacts::item::ContactItem;
 use postaci_core::contacts::view_model::{ContactsState, ContactsViewModel};
 use postaci_core::session::DirectoryPhotos;
 use postaci_core::strings::{text, S};
 use postaci_ews::model::MailboxAddress;
+use postaci_ews::ops::folders::INBOX_FOLDER;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -32,7 +33,9 @@ pub fn ContactDetail(
     use_effect(use_reactive!(|mailbox| {
         if let Some(person) = mailbox {
             let card = loads.clone();
-            spawn(async move { card.load(person).await });
+            // The page shows your contacts itself.
+            let options = CardOptions { mail_folders: vec![INBOX_FOLDER.to_owned()], looks_in_contacts: false, ..CardOptions::default() };
+            spawn(async move { card.load_with(person, options).await });
         }
     }));
 
@@ -110,7 +113,7 @@ pub fn ContactDetail(
                     }
                 }
                 if item.has_email() {
-                    PersonCard { card: card.clone(), photos: None, actions: None, embedded: true,
+                    PersonCard { card: card.clone(), photos: None, actions: Some(actions), embedded: true,
                         on_open: { let c = contacts.clone(); move |person: MailboxAddress| {
                             let c = c.clone();
                             spawn(async move { c.show_person(&person).await });

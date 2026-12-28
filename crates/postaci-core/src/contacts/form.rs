@@ -4,7 +4,7 @@ use super::text::preview;
 use super::view_model::split_name;
 use crate::format::recipients::parse;
 use crate::strings::{text, S};
-use postaci_ews::model::{ContactInfo, NewContact};
+use postaci_ews::model::{ContactInfo, MailboxAddress, NewContact};
 
 /// The fields of the new or edit contact dialog.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -52,6 +52,13 @@ impl ContactForm {
             mobile_phone: value(&existing.mobile_phone),
             error: None,
         }
+    }
+
+    /// "Kişilerime ekle" on a person card: a new contact with the person's name and address.
+    pub fn for_person(person: &MailboxAddress) -> ContactForm {
+        let name = person.name.as_deref().filter(|n| !n.contains('@')).unwrap_or_default();
+        let (given_name, surname) = split_name(name);
+        ContactForm { given_name, surname, email: person.address.trim().to_owned(), ..ContactForm::default() }
     }
 
     pub fn title(&self) -> &'static str {
@@ -172,5 +179,18 @@ mod tests {
     fn the_title_says_new_or_edit() {
         assert_eq!(ContactForm::new().title(), text(S::Contacts_New));
         assert_eq!(ContactForm::edit(&existing("Ayşe", None, None)).title(), text(S::Contacts_Edit));
+    }
+
+    #[test]
+    fn someone_on_a_card_fills_in_a_new_contact() {
+        let person = |name: Option<&str>| MailboxAddress { name: name.map(str::to_owned), address: "ece.tan@baska.example".into() };
+        let form = ContactForm::for_person(&person(Some("Ece Nur Tan")));
+        assert_eq!((form.given_name.as_str(), form.surname.as_str(), form.email.as_str()), ("Ece", "Nur Tan", "ece.tan@baska.example"));
+        assert!(!form.editing && form.can_save());
+        // An address is no name: it waits for one.
+        for unnamed in [person(None), person(Some("ece.tan@baska.example"))] {
+            let form = ContactForm::for_person(&unnamed);
+            assert!(form.given_name.is_empty() && form.surname.is_empty() && !form.can_save());
+        }
     }
 }

@@ -36,6 +36,12 @@ pub fn build(words: Option<&str>, filters: MailFilters) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join(" "))
 }
 
+/// The search for messages from `address`; none when it is not an e-mail address.
+pub fn from(address: &str) -> Option<String> {
+    let address = address.trim();
+    (address.contains('@') && !address.contains(|c: char| c.is_whitespace() || c == '"')).then(|| format!("from:{address}"))
+}
+
 /// The names of the filters that are on, in the order of the buttons.
 pub fn filter_names(filters: MailFilters) -> Vec<&'static str> {
     FILTER_TERMS
@@ -543,6 +549,15 @@ mod tests {
             assert_eq!(s.search_text, "");
             assert!(!s.is_search_active());
         });
+    }
+
+    #[test]
+    fn a_persons_messages_are_searched_by_address() {
+        assert_eq!(from(" ayse@sirket.com ").as_deref(), Some("from:ayse@sirket.com"));
+        for not_an_address in ["", "Ayşe Kaya", "/o=Org/cn=ayse", "a b@sirket.com", "\"a@sirket.com", "a@sirket.com\u{a0}"] {
+            let trimmed = not_an_address.trim() != not_an_address;
+            assert_eq!(from(not_an_address).is_some(), trimmed, "{not_an_address:?}");
+        }
     }
 
     #[tokio::test(start_paused = true)]

@@ -147,6 +147,8 @@ async fn run() -> bool {
 
     all &= writing().await;
     all &= card().await;
+    all &= card_mail().await;
+    all &= card_of_an_outsider().await;
 
     // The probe's own contact goes; nothing else is touched.
     press(".rail-item", "3", true).await;
@@ -297,6 +299,133 @@ async fn writing() -> bool {
     let undone = click_button(".contacts-list .undo", text(S::Mail_Undo)).await;
     let back = wait_js(&format!("const r = {row}; return !!r && r.classList.contains('on');"), Duration::from_secs(8)).await;
     all &= report("delete_and_undo_bring_it_back", gone && undone && back, &format!("gone {gone}, undone {undone}"));
+    all
+}
+
+/// The subjects a card lists under "Son yazışmalar", in `scope`.
+async fn card_subjects(scope: &str) -> Vec<String> {
+    let rows = js(&format!("return [...document.querySelectorAll({} + ' .pc-mail-row .pc-link-name')].map(e => e.textContent);", serde_json::to_string(scope).unwrap())).await;
+    rows.as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect()).unwrap_or_default()
+}
+
+/// Searches the mail for `words` and opens the first result's sender's card.
+async fn card_of_first(words: &str) -> bool {
+    press(".rail-item", "1", true).await;
+    type_into("#mail-search", words).await;
+    press("#mail-search", "Enter", false).await;
+    let person = serde_json::to_string(words.trim_start_matches("from:")).unwrap();
+    wait_js(
+        &format!(
+            "const rows = [...document.querySelectorAll('.mail-page .it[id^=row-]')]; const all = rows.length > 0 && rows.every(r => r.textContent.includes({person}));
+             if (all && rows[0].getAttribute('aria-selected') !== 'true') rows[0].click(); return all;"
+        ),
+        Duration::from_secs(8),
+    )
+    .await
+        && wait_js(&format!("const f = document.getElementById('card-from'); return !!f && f.textContent.includes({person});"), Duration::from_secs(5)).await
+        && click("#card-from").await
+        && wait_js(
+            &format!("const c = document.getElementById('person-card'); return !!c && c.style.visibility === 'visible' && c.dataset.ready === '1' && c.textContent.includes({person});"),
+            Duration::from_secs(5),
+        )
+        .await
+}
+
+/// The day's strip and the person's latest messages: one opens in the list, "Tümünü göster" shows all of them.
+async fn card_mail() -> bool {
+    press(".rail-item", "1", true).await;
+    let row = "[...document.querySelectorAll('.mail-page .it')].find(r => r.textContent.includes('Burak Şahin'))";
+    wait_js(&format!("const r = {row}; if (r) r.click(); return !!r;"), Duration::from_secs(8)).await;
+    wait_js("const f = document.getElementById('card-from'); return !!f && f.textContent.includes('Burak Şahin');", Duration::from_secs(5)).await;
+    click("#card-from").await;
+    let listed = wait_js("const c = document.getElementById('person-card'); return !!c && c.dataset.ready === '1' && c.querySelectorAll('.pc-mail-row').length > 0;", Duration::from_secs(8)).await;
+    // The strip is there until the day ends at 18.
+    let strip = js(
+        "const s = document.querySelector('#person-card .pc-strip-track'), h = new Date().getHours();
+         if (h >= 18) return !s; if (!s) return false;
+         const r = s.getBoundingClientRect(); return r.width > 200 && !!s.querySelector('.pc-strip-now') === (h >= 8);",
+    )
+    .await;
+    let mut all = report("the_card_shows_the_day_as_a_strip", strip == serde_json::Value::Bool(true), "");
+
+    let subjects = card_subjects("#person-card").await;
+    let first = serde_json::to_string(subjects.first().map(String::as_str).unwrap_or("?")).unwrap();
+    click("#person-card .pc-mail-row").await;
+    let opened = wait_js(
+        &format!(
+            "const r = document.querySelector('.mail-page .it[aria-selected=true]'), h = document.querySelector('.msg-head .subject'), p = document.getElementById('mail-items');
+             if (document.getElementById('person-card') || !r || !h || !h.textContent.includes({first})) return false;
+             const a = r.getBoundingClientRect(), b = p.getBoundingClientRect();
+             return document.activeElement === r && a.top >= b.top - 1 && a.bottom <= b.bottom + 1;"
+        ),
+        Duration::from_secs(8),
+    )
+    .await;
+    all &= report("a_message_on_the_card_opens_in_the_list", listed && opened, &format!("{subjects:?}"));
+
+    click("#card-from").await;
+    let asked = click_button("#person-card .pc-mail", text(S::Person_ShowAllMail)).await;
+    let shown = wait_js(
+        "const rows = [...document.querySelectorAll('.mail-page .it[id^=row-]')], q = document.getElementById('mail-search');
+         return !document.getElementById('person-card') && !!q && q.value.startsWith('from:') && rows.length > 0 && rows.every(r => r.textContent.includes('Burak Şahin'));",
+        Duration::from_secs(8),
+    )
+    .await;
+    all &= report("show_all_lists_the_persons_messages", asked && shown, &format!("asked {asked}"));
+    press("#mail-search", "Escape", false).await;
+    wait_js("return document.getElementById('mail-search').value === '';", Duration::from_secs(5)).await;
+
+    // On the Contacts page, whose messages open on the mail page.
+    press(".rail-item", "3", true).await;
+    let burak = row_of("Burak Şahin");
+    let found = wait_js(&format!("const r = {burak}; if (r) r.click(); return !!r;"), Duration::from_secs(8)).await
+        && wait_js("return document.querySelectorAll('.contacts-detail .pc-mail-row').length === 3;", Duration::from_secs(8)).await;
+    let subjects = card_subjects(".contacts-detail").await;
+    let last = serde_json::to_string(subjects.last().map(String::as_str).unwrap_or("?")).unwrap();
+    js("[...document.querySelectorAll('.contacts-detail .pc-mail-row')].pop()?.click(); return true;").await;
+    let opened = wait_js(
+        &format!("const h = document.querySelector('.mail-page .msg-head .subject'), r = document.querySelector('.mail-page .it[aria-selected=true]'); return !!r && !!h && h.textContent.includes({last});"),
+        Duration::from_secs(8),
+    )
+    .await;
+    all &= report("the_contacts_page_opens_a_message_too", found && opened, &format!("{subjects:?}"));
+    all
+}
+
+/// Someone outside the company: filled in from your contacts, and added to them from the card.
+async fn card_of_an_outsider() -> bool {
+    const KEMAL: &str = "Kemal Aksoy";
+    let quoted = |s: S| serde_json::to_string(text(s)).unwrap();
+    let opened = card_of_first(&format!("from:{}", "Kemal")).await;
+    let known = js(&format!(
+        "const t = document.getElementById('person-card')?.textContent || ''; return t.includes('Satın Alma Müdürü') && t.includes('Denizyolu') && t.includes({}) && !t.includes({});",
+        quoted(S::Person_InContacts),
+        quoted(S::Contacts_AddToMine)
+    ))
+    .await;
+    let mut all = report("your_contacts_fill_in_an_outsider", opened && known == serde_json::Value::Bool(true), "");
+    press("", "Escape", false).await;
+
+    // Taken off your contacts (only in this demo's memory), the card offers to add the person.
+    press(".rail-item", "3", true).await;
+    let row = row_of(KEMAL);
+    wait_js(&format!("const r = {row}; if (r) r.click(); return !!r && r.classList.contains('on');"), Duration::from_secs(8)).await;
+    click("#ct-delete").await;
+    let gone = wait_js(&format!("return !{row} && !!document.querySelector('.cl-row');"), Duration::from_secs(5)).await;
+    let offered = card_of_first("from:Kemal").await && click_button("#person-card .pc-outside", text(S::Contacts_AddToMine)).await;
+    let filled = wait_js(
+        "const v = (id) => document.getElementById(id)?.value; return !document.getElementById('person-card')
+           && v('ctd-given') === 'Kemal' && v('ctd-surname') === 'Aksoy' && v('ctd-email') === 'kemal.aksoy@denizyolu.example' && document.activeElement.id === 'ctd-given';",
+        Duration::from_secs(5),
+    )
+    .await;
+    click_button("#contact-dialog .dialog-buttons", text(S::Common_Save)).await;
+    let back = wait_js("return !document.getElementById('contact-dialog') && !!document.activeElement && document.activeElement.id === 'card-from';", Duration::from_secs(8)).await;
+    click("#card-from").await;
+    let added = wait_js(&format!("return (document.getElementById('person-card')?.textContent || '').includes({});", quoted(S::Person_InContacts)), Duration::from_secs(8)).await;
+    press("", "Escape", false).await;
+    press("#mail-search", "Escape", false).await;
+    all &= report("an_outsider_is_added_from_the_card", gone && offered && filled && back && added, &format!("gone {gone}, offered {offered}, filled {filled}, back {back}, added {added}"));
     all
 }
 

@@ -394,7 +394,7 @@ cargo run -q -p postaci-app --example preview -- settings-search light /tmp/a.ht
 cargo run -q -p postaci-app --example preview -- color-picker dark /tmp/a.html
 POSTACI_SET="Yüksek karşıtlık" cargo run -q -p postaci-app --example preview -- mail dark /tmp/a.html   # başka bir hazır takımla
 cargo run -q -p postaci-app --example settings_probe
-python3 tools/gen-strings.py --source-git <C# deposu> --commit 96d1e71                   # metinleri yeniden üretir
+python3 tools/gen-strings.py --source-git <C# deposu> --commit 99749a6                   # metinleri yeniden üretir
 ```
 
 ### Gerçek pencere denetimi (`--demo`, Fedora KDE)
@@ -723,3 +723,16 @@ Ctrl+K ya da soldaki çubuktaki büyüteç (`docs/kararlar.md`, "1.2.4 sonrası"
 |---|---|
 | "Okunmamış" açıkken gelen yeni posta listeye düşüyor (Gelen Kutusu; ayrıca "Tüm klasörler") | bekliyor |
 | İleti metnine tıkladıktan sonra Ctrl+R, Ctrl+E, Delete ve F6 çalışıyor; Ctrl+C metni kopyalıyor | bekliyor |
+
+## Kişi kartı ve geçmiş davetler (1.4.0)
+
+Başsız KWin'de art arda üç koşuda `contacts_probe` 24/24. Kartın önizlemeleri açık ve koyu temada: `preview person-card light out.html [person|outside|contact]`.
+
+| Gerçek hesapla | Sonuç |
+|---|---|
+| Gönderenin kartında günün şeridi takvimiyle aynı saatleri gösteriyor | bekliyor |
+| Son yazışmalar geliyor; tıklanan ileti listede açılıyor | bekliyor |
+| "Tümünü göster" bütün klasörlerde arıyor; aramayı kapatınca eski kapsam geri geliyor | bekliyor |
+| Kişilerde kayıtlı, şirket dışından birinin unvanı ve telefonu kartta | bekliyor |
+| "Kişilerime ekle" ile eklenen kişi kartta "Kişilerinizde kayıtlı." diye görünüyor | bekliyor |
+| Zamanı geçmiş bir davette "Bu toplantının zamanı geçti" yazıyor | bekliyor |
