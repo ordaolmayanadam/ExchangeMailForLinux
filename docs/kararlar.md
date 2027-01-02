@@ -381,3 +381,13 @@ Aşama 4b, 5 ve 6'nın son incelemelerinde ertelenen küçük bulgular, 1.0.0'da
   - Checked before release with 14,000 generated bodies in Chrome and real clicks in WebKitGTK: none reached the original host.
   - Cost: with remote pictures allowed, a message's `<link>` style sheets and SVG pictures from the web do not load while this is on. An international host is shown in its `xn--` form; one written with a named reference (`m&uuml;ller`) opens nothing. HTML code shown as text (`<a href="https://…">`) gets the mark too.
   - The browser still asks the name server for the marked host, which does not exist. The path stays on the computer, unless the browser goes through a proxy that takes whole addresses.
+
+## 1.5.0 sonrası
+
+- **The sender leads a message row** (the user's remark: the order sender, subject, message was weak next to Apple Mail's; chosen from three drafts). A read message's sender and subject were the same size and weight.
+  - Sender 14.5 px and semibold, subject 13 px, preview 12.5 px and muted. An unread message's sender and subject are each one step bolder, beside the dot: with the dot alone (Apple Mail's way) unread mail is easy to miss when skimming.
+  - A row is 76 px high instead of 79.
+- **The preview can take two lines** (`message_preview_lines`, 1 unless chosen: the user's default). Settings, Appearance, Lists. The row is then 94 px high.
+  - Every row with a preview keeps the room for both lines, also when the message is shorter: a row's height is known before it is drawn, and how a text wraps is not.
+  - Off in the compact list, which has no preview.
+- **Letters' tails are no longer cut at the largest text size** (130%): the boxes that shorten a long line leave 3 px under it.

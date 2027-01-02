@@ -672,6 +672,10 @@ pub enum S {
     Settings_LinuxDisarmLinksHint,
     Settings_LinuxPanel,
     Settings_LinuxPanelHint,
+    Settings_LinuxPreviewLines,
+    Settings_LinuxPreviewLinesHint,
+    Settings_LinuxPreviewOneLine,
+    Settings_LinuxPreviewTwoLines,
     Settings_LinuxRestartDraftFailed,
     Settings_LinuxRestartFailed,
     Settings_LinuxTitleBar,
@@ -799,7 +803,7 @@ pub enum S {
     Tray_UnreadTooltip_One,
 }
 
-pub(crate) const COUNT: usize = 793;
+pub(crate) const COUNT: usize = 797;
 
 pub(crate) static ALL: [S; COUNT] = [
     S::A11y_Collapsed,
@@ -1470,6 +1474,10 @@ pub(crate) static ALL: [S; COUNT] = [
     S::Settings_LinuxDisarmLinksHint,
     S::Settings_LinuxPanel,
     S::Settings_LinuxPanelHint,
+    S::Settings_LinuxPreviewLines,
+    S::Settings_LinuxPreviewLinesHint,
+    S::Settings_LinuxPreviewOneLine,
+    S::Settings_LinuxPreviewTwoLines,
     S::Settings_LinuxRestartDraftFailed,
     S::Settings_LinuxRestartFailed,
     S::Settings_LinuxTitleBar,
@@ -2266,6 +2274,10 @@ pub(crate) static TR: [&str; COUNT] = [
     r#"İletideki bir bağlantı tarayıcıda noclick_ eklenmiş adresle açılır (https://ornek.com.noclick_tr gibi) ve sayfa yüklenmez. Gitmek için adres çubuğundan noclick_ yazısını silin. Yanıtlarda ve iletmede bağlantılar değişmez."#,
     r#"Panelde göster"#,
     r#"Postacı Takvimi adlı panel aracı saatin yanında etkinliklerinizin başlığını, saatini ve yerini gösterir; tıklayınca burada açılır (Plasma 6). Eklemek için paneldeki saate sağ tıklayıp Alternatifleri Göster'i seçin. Özel etkinliklerin yalnız saati ve durumu görünür. Açıkken, bu oturumda çalışan başka programlar da okuyabilir."#,
+    r#"İleti önizlemesi"#,
+    r#"Rahat görünümde, konunun altında iletinin kaç satırı görünsün."#,
+    r#"1 satır"#,
+    r#"2 satır"#,
     r#"Açık bir iletinin taslağı kaydedilemedi; penceresi açık kaldı."#,
     r#"Uygulama yeniden başlatılamadı: {0}"#,
     r#"Pencere başlığı"#,
@@ -3062,6 +3074,10 @@ pub(crate) static EN: [&str; COUNT] = [
     r#"A link in a message opens in the browser with noclick_ in its address (as in https://example.noclick_com), and the page does not load. To go there, delete noclick_ in the address bar. Links stay as they are in replies and forwards."#,
     r#"Show in the panel"#,
     r#"The panel widget Postacı Calendar shows the title, time and place of your events beside the clock; a click opens them here (Plasma 6). To add it, right-click the clock in the panel and choose Show Alternatives. Private events show only their time and status. While this is on, other programs in this session can read them too."#,
+    r#"Message preview"#,
+    r#"How many lines of the message the comfortable list shows under the subject."#,
+    r#"1 line"#,
+    r#"2 lines"#,
     r#"A draft of an open message could not be saved; its window stays open."#,
     r#"The app could not be restarted: {0}"#,
     r#"Window title bar"#,

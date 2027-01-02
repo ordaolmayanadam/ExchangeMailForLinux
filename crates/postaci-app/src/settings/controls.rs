@@ -49,6 +49,7 @@ fn list(id: CardId, vm: &SettingsViewModel) -> Option<(Vec<String>, usize, Pick)
         CardId::Theme => (names(&[S::Settings_UseWindowsSetting, S::Settings_ThemeLight, S::Settings_ThemeDark]), vm.theme_index(), SettingsViewModel::set_theme_index),
         CardId::TitleBar => (names(&[S::Settings_LinuxTitleBarOwn, S::Settings_LinuxTitleBarSystem]), vm.title_bar_index(), SettingsViewModel::set_title_bar_index),
         CardId::MessageDensity => (names(&[S::Settings_DensityCompact, S::Settings_DensityComfortable]), vm.message_density_index(), SettingsViewModel::set_message_density_index),
+        CardId::PreviewLines => (names(&[S::Settings_LinuxPreviewOneLine, S::Settings_LinuxPreviewTwoLines]), vm.preview_lines_index(), SettingsViewModel::set_preview_lines_index),
         CardId::FolderDensity => (names(&[S::Settings_DensityCompact, S::Settings_DensityComfortable]), vm.folder_density_index(), SettingsViewModel::set_folder_density_index),
         // Each language in its own language.
         CardId::Language => (
@@ -93,8 +94,10 @@ pub fn control(id: CardId, label: &str, ctx: &Ctx) -> Option<Element> {
         });
     }
     if let Some((options, index, pick)) = list(id, &vm) {
+        // The compact list has no preview.
+        let disabled = id == CardId::PreviewLines && ctx.prefs.compact_message_list;
         return Some(rsx! {
-            Choice { label: label.to_owned(), options, index, on_change: move |i| pick(&vm, i) }
+            Choice { label: label.to_owned(), options, index, disabled, on_change: move |i| pick(&vm, i) }
         });
     }
     if let Some((chosen, pick)) = font(id, &vm) {

@@ -128,6 +128,7 @@ fn every_card_of_the_xaml_is_in_its_section() {
             t(S::Settings_DarkBodies),
             g(S::Settings_GroupLists),
             t(S::Settings_MessageDensity),
+            t(S::Settings_LinuxPreviewLines),
             t(S::Settings_SenderPhotos),
             t(S::Settings_FolderDensity),
             g(S::Settings_GroupLanguage),

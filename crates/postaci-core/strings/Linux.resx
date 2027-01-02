@@ -87,4 +87,8 @@
   <data name="Palette_LinuxSearchMail" xml:space="preserve"><value>İletilerde ara: {0}</value></data>
   <data name="Settings_LinuxDisarmLinks" xml:space="preserve"><value>Bağlantıları etkisizleştir</value></data>
   <data name="Settings_LinuxDisarmLinksHint" xml:space="preserve"><value>İletideki bir bağlantı tarayıcıda noclick_ eklenmiş adresle açılır (https://ornek.com.noclick_tr gibi) ve sayfa yüklenmez. Gitmek için adres çubuğundan noclick_ yazısını silin. Yanıtlarda ve iletmede bağlantılar değişmez.</value></data>
+  <data name="Settings_LinuxPreviewLines" xml:space="preserve"><value>İleti önizlemesi</value></data>
+  <data name="Settings_LinuxPreviewLinesHint" xml:space="preserve"><value>Rahat görünümde, konunun altında iletinin kaç satırı görünsün.</value></data>
+  <data name="Settings_LinuxPreviewOneLine" xml:space="preserve"><value>1 satır</value></data>
+  <data name="Settings_LinuxPreviewTwoLines" xml:space="preserve"><value>2 satır</value></data>
 </root>

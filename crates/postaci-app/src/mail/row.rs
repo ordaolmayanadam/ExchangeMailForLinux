@@ -10,6 +10,7 @@ use dioxus::prelude::*;
 use postaci_core::format::avatar::{color_index, initials};
 use postaci_core::mail::items::MessageItemViewModel;
 use postaci_core::mail::search::highlight_ranges;
+use postaci_core::preferences::UserPreferences;
 use postaci_core::session::DirectoryPhotos;
 use postaci_core::strings::{text, S};
 use std::collections::HashMap;
@@ -18,8 +19,10 @@ use std::sync::{LazyLock, Mutex};
 /// A day heading's height: 12 px above the 16 px line, 4 below.
 pub const HEADING_H: f64 = 32.0;
 const LINE_H: f64 = 20.0;
-const SECOND_LINE_H: f64 = 22.0;
-const PREVIEW_H: f64 = 20.0;
+const SECOND_LINE_H: f64 = 20.0;
+/// The preview's first line with the 1 px above it, and the line a second one adds.
+const PREVIEW_H: f64 = 19.0;
+const PREVIEW_LINE_H: f64 = 18.0;
 const AVATAR_H: f64 = 34.0;
 const PLACEHOLDER_H: f64 = 32.0;
 
@@ -28,9 +31,15 @@ const PLACEHOLDER_H: f64 = 32.0;
 pub struct RowLook {
     pub compact: bool,
     pub photos: bool,
+    /// 1 or 2.
+    pub preview_lines: u32,
 }
 
 impl RowLook {
+    pub fn new(p: &UserPreferences) -> RowLook {
+        RowLook { compact: p.compact_message_list, photos: p.show_sender_photos, preview_lines: p.message_preview_lines.clamp(1, 2) }
+    }
+
     fn padding(self) -> f64 {
         if self.compact { 4.0 } else { 8.0 }
     }
@@ -45,8 +54,14 @@ impl RowLook {
         let content = if item.is_placeholder {
             PLACEHOLDER_H
         } else {
-            let preview_area = self.shows_preview(item) || item.has_result_folder();
-            LINE_H + if item.show_subject() { SECOND_LINE_H } else { 0.0 } + if preview_area { PREVIEW_H } else { 0.0 }
+            let preview = if self.shows_preview(item) {
+                PREVIEW_H + PREVIEW_LINE_H * f64::from(self.preview_lines - 1)
+            } else if item.has_result_folder() {
+                PREVIEW_H
+            } else {
+                0.0
+            };
+            LINE_H + if item.show_subject() { SECOND_LINE_H } else { 0.0 } + preview
         };
         let avatar = if self.photos { AVATAR_H } else { 0.0 };
         2.0 * self.padding() + content.max(avatar) + 1.0
@@ -180,6 +195,7 @@ pub fn MessageRow(props: RowProps) -> Element {
     );
     let show_preview = props.look.shows_preview(item);
     let preview_area = show_preview || item.has_result_folder();
+    let preview_class = if show_preview && props.look.preview_lines > 1 { "r3 two" } else { "r3" };
     // The icons go on the second line, or by the time when the row has none (C# `PlaceRowIcons`).
     let icons_on_second = item.show_subject() || preview_area;
     let icons = rsx! {
@@ -260,7 +276,7 @@ pub fn MessageRow(props: RowProps) -> Element {
                     }
                 }
                 if preview_area {
-                    span { class: "r3",
+                    span { class: "{preview_class}",
                         if let Some(folder) = &item.result_folder {
                             span { class: "rf", "{folder.display_name}" }
                         }
@@ -275,3 +291,49 @@ pub fn MessageRow(props: RowProps) -> Element {
     }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use postaci_core::mail::items::ResultFolder;
+    use postaci_ews::model::{Importance, ItemId, MailSummary};
+
+    fn item(preview: &str) -> MessageItemViewModel {
+        let summary = MailSummary {
+            item_id: ItemId { id: "m".into(), change_key: None },
+            subject: "Ekim raporu".into(),
+            from: None,
+            display_to: String::new(),
+            received: Local::now().fixed_offset(),
+            is_read: true,
+            has_attachments: false,
+            importance: Importance::Normal,
+            preview: preview.into(),
+            item_class: "IPM.Note".into(),
+        };
+        MessageItemViewModel::for_message(summary, false)
+    }
+
+    fn look(compact: bool, lines: u32) -> RowLook {
+        RowLook::new(&UserPreferences { compact_message_list: compact, message_preview_lines: lines, ..UserPreferences::default() })
+    }
+
+    #[test]
+    fn a_row_is_as_high_as_its_preview_lines() {
+        let with = item("Merhaba, rapor ekte.");
+        assert_eq!(look(false, 1).height(&with), 76.0);
+        assert_eq!(look(false, 2).height(&with), 94.0);
+        // Without a preview, and in the compact list, the second line takes no room.
+        assert_eq!(look(false, 1).height(&item("")), look(false, 2).height(&item("")));
+        assert_eq!(look(true, 1).height(&with), look(true, 2).height(&with));
+        // The folder a search found it in is one line.
+        let mut found = item("");
+        found.result_folder = Some(ResultFolder { id: "f".into(), display_name: "Projeler".into() });
+        assert_eq!(look(false, 2).height(&found), 76.0);
+    }
+
+    #[test]
+    fn preview_lines_stay_between_one_and_two() {
+        assert_eq!((look(false, 0).preview_lines, look(false, 9).preview_lines), (1, 2));
+    }
+}

@@ -149,7 +149,7 @@ pub fn ListPane(mail: Shared<MainViewModel>, photos: Option<Shared<DirectoryPhot
     let mut focus_row = use_signal(|| Option::<String>::None);
 
     let now = Local::now();
-    let look = RowLook { compact: prefs.compact_message_list, photos: prefs.show_sender_photos };
+    let look = RowLook::new(&prefs);
     let layout_cache = use_hook(|| Rc::new(RefCell::new(LayoutCache::default())));
     let layout = layout_cache.borrow_mut().get(&state, look, &now);
     let (list, heights, t) = (&layout.entries, &layout.heights, &layout.tops);
@@ -489,8 +489,8 @@ mod tests {
     fn the_list_layout_is_kept_while_the_list_and_its_look_stay() {
         let state = Rc::new(MailState::default());
         let now = Local::now();
-        let comfortable = RowLook { compact: false, photos: true };
-        let compact = RowLook { compact: true, photos: true };
+        let comfortable = RowLook { compact: false, photos: true, preview_lines: 1 };
+        let compact = RowLook { compact: true, photos: true, preview_lines: 1 };
         let mut cache = LayoutCache::default();
         let a = cache.get(&state, comfortable, &now);
         let b = cache.get(&state, comfortable, &now);
