@@ -390,4 +390,6 @@ Aşama 4b, 5 ve 6'nın son incelemelerinde ertelenen küçük bulgular, 1.0.0'da
 - **The preview can take two lines** (`message_preview_lines`, 1 unless chosen: the user's default). Settings, Appearance, Lists. The row is then 94 px high.
   - Every row with a preview keeps the room for both lines, also when the message is shorter: a row's height is known before it is drawn, and how a text wraps is not.
   - Off in the compact list, which has no preview.
-- **Letters' tails are no longer cut at the largest text size** (130%): the boxes that shorten a long line leave 3 px under it.
+- **A row's lines grow with the interface's text size** (115% and 130%; at 90% they keep the normal height). Before, letters' tails and the dots of capital letters were cut at 130%. `RowLook` works the heights out once and gives them to the style sheet.
+  - Room under the line alone was tried first: the top of the third line, and its search highlight, showed through it.
+- **With an interface font that has only Regular and Bold** (Liberation Sans, DejaVu Sans), read and unread senders are both Bold; the subject and the dot still tell them apart.

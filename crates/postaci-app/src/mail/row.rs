@@ -18,11 +18,11 @@ use std::sync::{LazyLock, Mutex};
 
 /// A day heading's height: 12 px above the 16 px line, 4 below.
 pub const HEADING_H: f64 = 32.0;
-const LINE_H: f64 = 20.0;
-const SECOND_LINE_H: f64 = 20.0;
-/// The preview's first line with the 1 px above it, and the line a second one adds.
-const PREVIEW_H: f64 = 19.0;
-const PREVIEW_LINE_H: f64 = 18.0;
+/// The lines' heights at the normal text size; the second and third stand 1 px under the one above.
+const SENDER_H: f64 = 20.0;
+const SUBJECT_H: f64 = 19.0;
+const PREVIEW_H: f64 = 18.0;
+const LINE_GAP: f64 = 1.0;
 const AVATAR_H: f64 = 34.0;
 const PLACEHOLDER_H: f64 = 32.0;
 
@@ -33,11 +33,29 @@ pub struct RowLook {
     pub photos: bool,
     /// 1 or 2.
     pub preview_lines: u32,
+    /// The interface's text size in percent.
+    pub text_scale: u32,
 }
 
 impl RowLook {
     pub fn new(p: &UserPreferences) -> RowLook {
-        RowLook { compact: p.compact_message_list, photos: p.show_sender_photos, preview_lines: p.message_preview_lines.clamp(1, 2) }
+        RowLook {
+            compact: p.compact_message_list,
+            photos: p.show_sender_photos,
+            preview_lines: p.message_preview_lines.clamp(1, 2),
+            text_scale: p.ui_text_scale,
+        }
+    }
+
+    /// A line's height at the text size in use: larger text needs more room, or its letters are cut; smaller keeps the
+    /// normal spacing. Whole pixels, so nothing of a line left out shows under the last one.
+    fn line(self, height: f64) -> f64 {
+        (height * f64::from(self.text_scale.max(100)) / 100.0).round()
+    }
+
+    /// The lines' heights for the style sheet, set on the list.
+    pub fn line_style(self) -> String {
+        format!("--sender-line:{}px;--subject-line:{}px;--preview-line:{}px", self.line(SENDER_H), self.line(SUBJECT_H), self.line(PREVIEW_H))
     }
 
     fn padding(self) -> f64 {
@@ -55,13 +73,13 @@ impl RowLook {
             PLACEHOLDER_H
         } else {
             let preview = if self.shows_preview(item) {
-                PREVIEW_H + PREVIEW_LINE_H * f64::from(self.preview_lines - 1)
+                LINE_GAP + self.line(PREVIEW_H) * f64::from(self.preview_lines)
             } else if item.has_result_folder() {
-                PREVIEW_H
+                LINE_GAP + self.line(PREVIEW_H)
             } else {
                 0.0
             };
-            LINE_H + if item.show_subject() { SECOND_LINE_H } else { 0.0 } + preview
+            self.line(SENDER_H) + if item.show_subject() { LINE_GAP + self.line(SUBJECT_H) } else { 0.0 } + preview
         };
         let avatar = if self.photos { AVATAR_H } else { 0.0 };
         2.0 * self.padding() + content.max(avatar) + 1.0
@@ -330,6 +348,20 @@ mod tests {
         let mut found = item("");
         found.result_folder = Some(ResultFolder { id: "f".into(), display_name: "Projeler".into() });
         assert_eq!(look(false, 2).height(&found), 76.0);
+    }
+
+    #[test]
+    fn lines_grow_with_the_text_and_never_shrink() {
+        let at = |scale: u32, lines: u32| {
+            RowLook::new(&UserPreferences { ui_text_scale: scale, message_preview_lines: lines, ..UserPreferences::default() })
+        };
+        let with = item("Merhaba, rapor ekte.");
+        assert_eq!(at(90, 1).height(&with), 76.0);
+        assert_eq!(at(130, 1).height(&with), 93.0);
+        assert_eq!(at(130, 2).height(&with), 116.0);
+        // What the style sheet draws with.
+        assert_eq!(at(100, 1).line_style(), "--sender-line:20px;--subject-line:19px;--preview-line:18px");
+        assert_eq!(at(130, 1).line_style(), "--sender-line:26px;--subject-line:25px;--preview-line:23px");
     }
 
     #[test]

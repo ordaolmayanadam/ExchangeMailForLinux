@@ -11,7 +11,7 @@ Her sürümde kullanıcının göreceği değişiklikler, en yenisi üstte. Sür
 
 ### Düzeltmeler
 
-- En büyük yazı boyutunda ileti listesindeki "y", "g" ve "ş" harflerinin altı kesilmez.
+- Büyük yazı boyutlarında ileti listesinin satır aralığı da büyür, "y", "ş" ve "İ" gibi harfler kesilmez.
 
 ## 1.5.0 (2026-12-28)
 
