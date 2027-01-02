@@ -28,6 +28,11 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.6.0" date="2027-01-02">
+      <description>
+        <p>The sender stands out in the message list: larger and bolder than the subject, also once a message is read. The preview can take two lines, in Settings, Appearance; one unless you choose two.</p>
+      </description>
+    </release>
     <release version="1.5.0" date="2026-12-28">
       <description>
         <p>Disarm links, in Settings, Mail: a link in a message opens in the browser with noclick_ in its address, so its page does not load until you take that out. Off until you turn it on.</p>

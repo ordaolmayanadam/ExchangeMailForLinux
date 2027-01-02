@@ -56,6 +56,10 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xm
 %{_datadir}/plasma/plasmoids/%{app_id}.Calendar/
 
 %changelog
+* Sat Jan 02 2027 ordaolmayanadam - 1.6.0-1
+- The sender stands out in the message list; the preview can take two lines
+  (Settings, Appearance). Letters are no longer cut at the largest text size.
+
 * Mon Dec 28 2026 ordaolmayanadam - 1.5.0-1
 - Disarm links (Settings, Mail): links in messages open with noclick_ in
   their address, so the page does not load. Off until turned on.
