@@ -261,6 +261,14 @@ fn indexes_write_their_preferences() {
     assert!(p.compact_message_list);
     assert!(!p.compact_folder_list);
     assert_eq!((vm.theme_index(), vm.message_density_index(), vm.folder_density_index()), (2, 0, 1));
+    assert_eq!(vm.preview_lines_index(), 0);
+    vm.set_preview_lines_index(1);
+    assert_eq!((prefs(&vm).message_preview_lines, vm.preview_lines_index()), (2, 1));
+    // A number the list does not offer, written in the file by hand, shows the nearest choice.
+    for (stored, index) in [(0, 0), (9, 1)] {
+        vm.preferences().update(|p| p.message_preview_lines = stored);
+        assert_eq!(vm.preview_lines_index(), index);
+    }
     vm.set_meeting_hosts("  meet.sirket.example \n");
     assert_eq!(prefs(&vm).meeting_hosts, "meet.sirket.example");
 }

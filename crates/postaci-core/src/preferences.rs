@@ -60,6 +60,8 @@ pub struct UserPreferences {
     pub compact_folder_list: bool,
     /// Message rows with less spacing and without the preview line.
     pub compact_message_list: bool,
+    /// Linux only: how many lines of a message its row shows under the subject, 1 or 2.
+    pub message_preview_lines: u32,
     pub show_sender_photos: bool,
     pub conversation_view: bool,
     /// A mail search looks in all folders rather than the open one (the last choice is kept).
@@ -141,6 +143,7 @@ impl Default for UserPreferences {
             contacts_list_pane_width: 0,
             compact_folder_list: true,
             compact_message_list: false,
+            message_preview_lines: 1,
             show_sender_photos: true,
             conversation_view: false,
             search_all_folders: false,
@@ -239,6 +242,7 @@ mod tests {
         assert!(p.show_notifications);
         assert!(p.compact_folder_list);
         assert!(!p.compact_message_list);
+        assert_eq!(p.message_preview_lines, 1);
         assert!(p.show_sender_photos);
         assert_eq!(p.quiet_start, "18:00");
         assert_eq!(p.quiet_end, "09:00");

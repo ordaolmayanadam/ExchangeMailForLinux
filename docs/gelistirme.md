@@ -747,3 +747,12 @@ Başsız KWin'de üç koşuda `contacts_probe` 25/25. Kartın önizlemeleri aç�
 | Adres çubuğundan `noclick_` silinince doğru sayfa açılıyor | bekliyor |
 | Yanıtta ve iletmede bağlantı özgün hâliyle gidiyor | bekliyor |
 | "Toplantıya katıl" eskisi gibi çalışıyor | bekliyor |
+
+## İleti satırı (1.6.0)
+
+`settings_probe` önizlemeyi iki satıra alır, satırların gerçek pencerede bir satır büyüdüğünü ve üst üste binmediğini ölçer; sıkı görünümde ayarın kapalı olduğunu da denetler.
+
+| Gerçek hesapla | Sonuç |
+|---|---|
+| Okunmuş ve okunmamış iletiler listede kolay ayrılıyor | bekliyor |
+| İki satır önizlemede uzun bir listede kaydırma akıcı | bekliyor |

@@ -216,7 +216,53 @@ async fn run() -> bool {
     section(5, text(S::Settings_Application)).await;
     let shortcuts = click("#card-Shortcuts").await && wait_js("return document.querySelectorAll('.shortcut-row').length > 20;", Duration::from_secs(3)).await;
     all &= report("the_shortcut_list_opens", shortcuts, "");
+    all &= preview_lines().await;
     all & disarmed_links().await
+}
+
+/// "İleti önizlemesi": two lines make the rows higher by one line and show more of the message; the compact list has
+/// none, and the choice is off there.
+async fn preview_lines() -> bool {
+    // The first row's height, its preview's height, and whether the rows follow each other without overlapping.
+    const ROWS: &str = "const r = [...document.querySelectorAll('.mail-page .it[id^=row-]')]; if (r.length < 2) return '';
+        const b = r.map(e => e.getBoundingClientRect()).sort((a, c) => a.top - c.top), p = r[0].querySelector('.pv'), t = r[0].querySelector('.txt').getBoundingClientRect();
+        const apart = b.every((e, i) => i === 0 || e.top >= b[i - 1].bottom) && t.bottom <= r[0].getBoundingClientRect().bottom;
+        return [Math.round(b[0].height), p ? Math.round(p.getBoundingClientRect().height) : 0, apart].join(' ');";
+    let mail = format!(".rail-item[title={}]", q(text(S::Nav_Mail)));
+    let settings = format!(".rail-item[title={}]", q(text(S::Nav_Settings)));
+    let rows = async |expected: &str| {
+        click(&mail).await;
+        wait_js(&format!("return (() => {{ {ROWS} }})() === {};", q(expected)), Duration::from_secs(8)).await;
+        js(ROWS).await.as_str().unwrap_or_default().to_owned()
+    };
+    let one = rows("75 18 true").await;
+    click(&settings).await;
+    section(3, text(S::Settings_Appearance)).await;
+    choose("#card-PreviewLines select", 1).await;
+    let two = rows("93 36 true").await;
+    click(&settings).await;
+    section(3, text(S::Settings_Appearance)).await;
+    choose("#card-MessageDensity select", 0).await;
+    let off = wait_js("return document.querySelector('#card-PreviewLines select').disabled;", Duration::from_secs(3)).await;
+    choose("#card-MessageDensity select", 1).await;
+    let on = wait_js("return !document.querySelector('#card-PreviewLines select').disabled;", Duration::from_secs(3)).await;
+    // The largest text: the lines grow with it, and the preview is exactly two of them, with no room for a third.
+    section(4, text(S::Settings_Fonts)).await;
+    click("#card-Interface").await;
+    choose("#card-InterfaceSize select", 3).await;
+    let large = rows("115 46 true").await;
+    // The card is still open from before.
+    click(&settings).await;
+    section(4, text(S::Settings_Fonts)).await;
+    choose("#card-InterfaceSize select", 1).await;
+    section(3, text(S::Settings_Appearance)).await;
+    choose("#card-PreviewLines select", 0).await;
+    let back = rows("75 18 true").await;
+    report(
+        "the_preview_shows_one_or_two_lines",
+        one == "75 18 true" && two == "93 36 true" && large == "115 46 true" && off && on && back == one,
+        &format!("one {one:?}, two {two:?}, large {large:?}, off when compact {off}, on again {on}, back {back:?}"),
+    )
 }
 
 /// "Bağlantıları etkisizleştir": the open message's link carries the mark, and that is the address the browser gets.

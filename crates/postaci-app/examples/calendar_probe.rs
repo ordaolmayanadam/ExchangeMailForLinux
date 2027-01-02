@@ -143,9 +143,11 @@ async fn run() -> bool {
 
     // The quick call links to its online meeting.
     let call = serde_json::to_string("Hızlı görüşme").unwrap();
-    js(&format!("const b = [...document.querySelectorAll('.blk')].find(b => (b.getAttribute('aria-label') || '').startsWith({call})); if (b) b.click(); return !!b;")).await;
+    let found = js(&format!("const b = [...document.querySelectorAll('.blk')].find(b => (b.getAttribute('aria-label') || '').startsWith({call})); if (b) b.click(); return !!b;")).await;
     let join = serde_json::to_string(text(S::Meeting_Join)).unwrap();
-    all &= report("the_quick_call_offers_join", wait_js(&format!("return [...document.querySelectorAll('.cd-tools button')].some(b => b.textContent.includes({join}));"), Duration::from_secs(5)).await, "");
+    let offered = wait_js(&format!("return [...document.querySelectorAll('.cd-tools button')].some(b => b.textContent.includes({join}));"), Duration::from_secs(5)).await;
+    let shown = js("const d = document.querySelector('.cal-detail'); return d ? [...d.querySelectorAll('.cd-subject, .cd-tools button')].map(e => e.textContent.trim()).join(' | ') : 'no details';").await;
+    all &= report("the_quick_call_offers_join", offered, &format!("found {found}, {shown}"));
 
     // A recurring event asks first: this occurrence or the series; Cancel deletes nothing.
     let series = serde_json::to_string("Haftalık özet").unwrap();

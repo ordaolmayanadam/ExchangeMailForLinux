@@ -2,6 +2,17 @@
 
 Her sürümde kullanıcının göreceği değişiklikler, en yenisi üstte. Sürüm sayfasındaki notlar buradan gelir (`packaging/release-notes.sh`).
 
+## 1.6.0 (2027-01-02)
+
+### Yeni
+
+- **İleti listesinde gönderen öne çıkar:** gönderen konudan büyük ve kalınca yazılır, okunmuş iletide de. Okunmamış iletide gönderen ve konu bir kademe daha kalındır.
+- **İki satır önizleme:** Ayarlar › Görünüm › "İleti önizlemesi" ile rahat görünümde iletinin bir ya da iki satırı görünür. Bir satır gelir.
+
+### Düzeltmeler
+
+- Büyük yazı boyutlarında ileti listesinin satır aralığı da büyür, "y", "ş" ve "İ" gibi harfler kesilmez.
+
 ## 1.5.0 (2026-12-28)
 
 ### Yeni

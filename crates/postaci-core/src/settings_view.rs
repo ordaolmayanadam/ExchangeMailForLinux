@@ -333,6 +333,15 @@ impl SettingsViewModel {
         self.set(|p| p.compact_message_list = index == 0);
     }
 
+    /// 0 one line, 1 two.
+    pub fn preview_lines_index(&self) -> usize {
+        usize::from(self.read(|p| p.message_preview_lines) > 1)
+    }
+
+    pub fn set_preview_lines_index(&self, index: usize) {
+        self.set(|p| p.message_preview_lines = if index == 0 { 1 } else { 2 });
+    }
+
     pub fn folder_density_index(&self) -> usize {
         usize::from(!self.read(|p| p.compact_folder_list))
     }

@@ -1,6 +1,6 @@
 //! Draws a page to a static HTML file with the app's CSS and palette, to look at the layout in a browser without the
 //! window (the window cannot be captured from WSLg). Uses the demo mailbox only.
-//! `cargo run -p postaci-app --example preview -- login|mail light|dark out.html [error|conv|search|offline|empty|multi|att|remote]`
+//! `cargo run -p postaci-app --example preview -- login|mail light|dark out.html [error|conv|search|offline|empty|multi|att|remote|two-lines]`
 //! `cargo run -p postaci-app --example preview -- compose light|dark out.html [reply|attachments|tips|error]`
 //! `cargo run -p postaci-app --example preview -- calendar light|dark out.html [day|month|detail|empty|error]`
 //! `cargo run -p postaci-app --example preview -- contacts|contacts-directory light|dark out.html`
@@ -311,6 +311,7 @@ async fn mail_page(state: Option<&str>) -> MainViewModel {
             }
         }
         Some("search") => mail.search("rapor").await,
+        Some("two-lines") => mail.session().preferences.update(|p| p.message_preview_lines = 2),
         Some("offline") => mail.set_reachable(false),
         Some("empty") => {}
         // The meeting band: the first message of that class.
